@@ -31,6 +31,7 @@
 #endif
 #include "../output/autodetect/output_autodetect_diagnostics.h"
 #include "../output/output_runtime_state.h"
+#include "../output/output_persona_availability.h"
 #include "../platform/runtime/platform_menu_runtime.h"
 #include "../platform/webhid_runtime.h"
 #include "../features/output_trial/output_trial.h"
@@ -176,7 +177,12 @@ bool parseOutputMode(const char* text, outputMode_t* mode) {
       {"XBOXOG", OUTPUT_XID}, {"XBOXONE", OUTPUT_XBOXONE},
       {"XBONE", OUTPUT_XBOXONE}, {"SWITCH", OUTPUT_SWITCHPRO},
       {"SWITCHPRO", OUTPUT_SWITCHPRO}, {"GC", OUTPUT_GCWIIU},
-      {"GCWIIU", OUTPUT_GCWIIU}, {"KBD", OUTPUT_KEYBOARD},
+      {"GCWIIU", OUTPUT_GCWIIU}, {"KBD", foldUnbuiltOutputPersona(OUTPUT_KEYBOARD)},
+      // Classic2USB's Keyboard output is part of KB+Mouse; elsewhere it stays.
+      {"KEYBOARD", foldUnbuiltOutputPersona(OUTPUT_KEYBOARD)},
+      {"KEYBOARD (MAME)", foldUnbuiltOutputPersona(OUTPUT_KEYBOARD)},
+      // The output was called Mouse until it gained its keyboard.
+      {"MOUSE", OUTPUT_ROTARY_MOUSE},
   };
   for (const Alias& alias : aliases) {
     if (normalizedNameEquals(text, alias.name) &&
@@ -813,10 +819,16 @@ bool handleRemapCommand(char* text, Print& out) {
       out.println(F("ERR:CONFIRM_REQUIRED"));
       return true;
     }
-    for (uint8_t index = 0; index < REMAP_MAX_BUTTONS; ++index) {
-      active_remaps[index] = index;
+    uint8_t remaps[REMAP_MAX_BUTTONS];
+    for (uint8_t index = 0; index < REMAP_MAX_BUTTONS; ++index) remaps[index] = index;
+#ifdef ENABLE_INPUT_DREAMCAST
+    applyConnectedDreamcastTwinStickDefaults(deviceMode, configuredOutputMode, remaps);
+#endif
+    if (!writeRemapsForPair(deviceMode, configuredOutputMode, remaps)) {
+      out.println(F("ERR:REMAP_STORE_FULL"));
+      return true;
     }
-    (void)writeRemapsForPair(deviceMode, configuredOutputMode, active_remaps);
+    memcpy(active_remaps, remaps, REMAP_MAX_BUTTONS);
     out.println(F("OK:REMAP_CLEAR"));
     return true;
   }

@@ -33,6 +33,7 @@ enum class SettingsJournalTarget : uint32_t {
   // sector and the sector that holds its analog profiles.
   kHidMappings = 3,
   kAuthSector = 4,
+  kMappingExport = 5,
 };
 
 #if defined(REFLEX_HOST_TEST_SETTINGS_JOURNAL)

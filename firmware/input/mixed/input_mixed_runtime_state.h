@@ -14,3 +14,9 @@ DeviceEnum inputMixedPortMode(uint8_t port);
 bool inputMixedPortModeSupported(uint8_t port, DeviceEnum mode);
 bool inputMixedModesNeedSupervisor(DeviceEnum port0Mode, DeviceEnum port1Mode);
 
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+bool inputMixedPortChoiceSupported(DeviceEnum mode);
+bool inputMixedPortChoicesCompatible(DeviceEnum port0Mode, DeviceEnum port1Mode);
+bool configureSavedInputMixedModes(DeviceEnum port0Mode, DeviceEnum port1Mode);
+#endif
+

@@ -98,6 +98,7 @@ bool __not_in_flash_func(RZInputSaturn::poll)() {
   }
 
   beginPollCycle();
+  const bool singlePort = usesSinglePhysicalPort();
 
   uint8_t port_controller_count[input_ports] = {0};
   bool port_mouse_sample[input_ports] = {};
@@ -120,7 +121,9 @@ bool __not_in_flash_func(RZInputSaturn::poll)() {
     const bool mouseIdleSignature = ((idlePins >> wiring.d0) & 1) == 0 &&
         ((idlePins >> wiring.d1) & 1) == 0 && ((idlePins >> wiring.d2) & 1) == 0 &&
         ((idlePins >> wiring.d3) & 1) == 0 && ((idlePins >> wiring.tl) & 1) != 0;
-    nativeProbe = (getInternalMode() == 1 || getInternalMode() == 2) && base < MAX_USB_OUT && !lastTapPorts[port] &&
+    // A mixed port reads the mouse too (owner, 2026-11-28), for KB+Mouse.
+    nativeProbe = (getInternalMode() == 1 || getInternalMode() == 2) &&
+                  base < MAX_USB_OUT && !lastTapPorts[port] &&
                   (saturn_mouse_active[port] || dtype[base] == SAT_DEVICE_NONE ||
                    ((dtype[base] == SAT_DEVICE_PAD || isMegadriveType(dtype[base])) && mouseIdleSignature));
 #endif
@@ -181,6 +184,13 @@ bool __not_in_flash_func(RZInputSaturn::poll)() {
       slotLastSeenMs[i] = millis();
       uint32_t now_ms = slotLastSeenMs[i];
       SatDeviceType_Enum detectedType = stabilizeMegadriveType(i, rawDetectedType);
+      // Both switch positions of the 3D Pad produce single-controller reports.
+      // A mixed Saturn port also keeps a mouse its own reader identified.
+      if (singlePort && getInternalMode() == 2 &&
+          detectedType != SAT_DEVICE_PAD && detectedType != SAT_DEVICE_3DPAD &&
+          !(port_mouse_sample[port] && detectedType == SAT_DEVICE_MOUSE)) {
+        detectedType = SAT_DEVICE_NOTSUPPORTED;
+      }
       if (megadrivePceAlias[i].drop(isMegadriveType(detectedType), inputAutoDetectModeActive(),
                                     saturn[port]->getMultitapPorts() != 0,
                                     sc.megadrive_direction_page_seen, now_ms)) {

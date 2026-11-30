@@ -128,6 +128,9 @@ enum AutoDetectTransitionReason : uint8_t {
   // re-arm is final.
   AUTO_TRANSITION_GENERIC_REARM_AFTER_NO_CONNECT = 13,
   AUTO_TRANSITION_GENERIC_NO_CONNECT_AFTER_REARM = 14,
+  // No host connected and a PS5 signing dongle is fitted: a PS5 in rest
+  // powers its ports without enumerating, so wait for it as PS5.
+  AUTO_TRANSITION_NO_CONNECT_PS5_PROVIDER_TO_PS5 = 15,
 };
 
 void auto_detect_persist_probe_stage(AutoDetectProbeStage stage);

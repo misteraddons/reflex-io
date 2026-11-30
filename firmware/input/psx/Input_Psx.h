@@ -85,8 +85,8 @@ enum class PSXMemoryCardBlockResult {
   WRITE_ERROR,
 };
 
-void psxMemoryCardBridgeNoteActivity(uint16_t holdMs = 250);
-bool psxMemoryCardBridgeActive();
+void psxMemoryCardBridgeNoteActivity(uint16_t holdMs = 250, uint8_t portMask = 0x03);
+bool psxMemoryCardBridgeActive(uint8_t portMask = 0x03);
 class Print;
 
 inline void setPsxControllerTypeName(controller_state_t& frame, const char* name) {
@@ -96,6 +96,13 @@ inline void setPsxControllerTypeName(controller_state_t& frame, const char* name
 class RZInputPSX : public RZInputModule {
   private:
       static const uint8_t input_ports { sizeof(input_psx_config) / sizeof(input_psx_config_t) };
+      bool usesSinglePhysicalPort() const {
+        return !physical_port_enabled(0) || !physical_port_enabled(1);
+      }
+      uint8_t singleControllerPort() const { return physical_port_enabled(0) ? 0 : 1; }
+      uint8_t memoryCardPollMask() const { return usesSinglePhysicalPort() ? physical_port_mask : 0x03; }
+      static bool supportsMixedPadProtocol(PsxControllerProtocol proto);
+      void applyMixedPollCadence(uint32_t startedUs);
       static constexpr uint8_t multitap_slots = 4;
       static constexpr uint8_t logical_slots = MAX_USB_OUT;
       static const uint16_t SLOT_DISCONNECT_DEBOUNCE_MS = 120;
@@ -197,6 +204,7 @@ class RZInputPSX : public RZInputModule {
       void configureControllerFrame(uint8_t i);
       void stopRumble(uint8_t i);
       void tryEnableRumble(uint8_t i);
+      void invalidateRumbleAfterDigitalReports(uint8_t i, PsxControllerProtocol proto);
       bool tryEnableAnalogMode(uint8_t i);
       void armAnalogProbe(uint8_t i);
       void serviceAnalogProbe(uint8_t i);
@@ -248,16 +256,13 @@ class RZInputPSX : public RZInputModule {
 
   public:
 #if defined(ADAPT_FEATURE_JOGCON_CAPTURE)
-    void captureStopJogconMotor() { if (isJogcon && haveController[0]) stopRumble(0); }
+    void captureStopJogconMotor() {
+      const uint8_t port = singleControllerPort();
+      if (isJogcon && haveController[port]) stopRumble(port);
+    }
 #endif
     RZInputPSX();
-    ~RZInputPSX() override {
-      if (isJogcon && haveController[0]) stopRumble(0);
-      releaseInputPortObjects(psx);
-      releaseInputPortObjects(psxmulti);
-      releaseInputPortObjects(psxControllerDriver);
-      releaseInputPortObjects(psxDriver);
-    }
+    ~RZInputPSX() override;
 
     const char* getUsbId() override;
     void configureBcdDeviceVersion() override;

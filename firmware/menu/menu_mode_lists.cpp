@@ -1,7 +1,7 @@
 #include "../product_config.h"
 #include "menu_mode_lists.h"
 
-#if defined(ADAPT_FEATURE_FIRST_BOOT_SETUP)
+#if defined(ADAPT_FEATURE_MANUAL_MODE_LISTS)
 #include "../core/settings_store.h"
 #include "../output/output_runtime_state.h"
 #include "../platform/buzzer.h"
@@ -10,14 +10,132 @@
 #include "menu_list_navigation.h"
 #include "menu_input_mode.h"
 #include "menu_mode_state.h"
-#include "menu_setup_wizard.h"
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+#include "../core/mixed_port_settings.h"
+#include "../input/mixed/input_mixed_runtime_state.h"
+#endif
 
 namespace {
-enum Page : uint8_t { Closed, Root, Inputs, Outputs, PickInput, PickOutput };
+enum Page : uint8_t { Closed, Root, Inputs, Outputs, PickInput, PickOutput, MixedPorts, PickMixedPort };
 Page page = Closed;
 uint8_t cursor = 0;
 bool redraw = true;
 MenuModeVisibilityRecord working{};
+
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+MixedPortSettings mixedPorts{};
+uint8_t mixedPort = 0;
+const char* mixedStatus = nullptr;
+
+uint8_t mixedChoiceCount() {
+  uint8_t count = 0;
+  for (uint8_t ordinal = 0; ordinal < RZORD_LAST; ++ordinal) {
+    if (inputMixedPortChoiceSupported(static_cast<DeviceEnum>(ordinal))) ++count;
+  }
+  return count;
+}
+
+DeviceEnum mixedChoiceAt(uint8_t index) {
+  for (uint8_t ordinal = 0; ordinal < RZORD_LAST; ++ordinal) {
+    const auto mode = static_cast<DeviceEnum>(ordinal);
+    if (inputMixedPortChoiceSupported(mode) && index-- == 0) return mode;
+  }
+  return RZORD_AUTODETECT;
+}
+
+void renderMixedPorts(uint8_t count) {
+  display.clear();
+  display.setFont(System5x7);
+  display.set1X();
+  printCenteredMenuTitle(display, page == MixedPorts ? "Mixed Ports" :
+      mixedPort == 0 ? "Port 1 protocol" : "Port 2 protocol");
+  if (page == MixedPorts) {
+    for (uint8_t port = 0; port < 2; ++port) {
+      display.setCursor(0, port + 1);
+      beginMenuCursorRow(display, cursor == port);
+      display.print(port == 0 ? "Port 1 " : "Port 2 ");
+      display.print(getInputModeName(mixedPorts.port[port]));
+      finishMenuListRow(display);
+    }
+    display.setCursor(0, 3);
+    beginMenuCursorRow(display, cursor == 2);
+    display.print("Save");
+    finishMenuListRow(display);
+    display.setCursor(0, 5);
+    display.print("Input Auto + DInput");
+    display.setCursor(0, 6);
+    display.print(mixedStatus ? mixedStatus : "Apply at power-on");
+  } else {
+    const uint8_t first = menu_list_navigation::firstVisible(cursor, count);
+    for (uint8_t row = 0; row < menu_list_navigation::kVisibleRows && first + row < count; ++row) {
+      const auto mode = mixedChoiceAt(first + row);
+      printMenuChoiceRow(display, row + 1, cursor == first + row,
+                         mode == mixedPorts.port[mixedPort], getInputModeName(mode));
+    }
+  }
+  display.setCursor(0, 7);
+  printMenuButton(display, "Back", cursor == count);
+  redraw = false;
+}
+
+void saveMixedPorts() {
+  if (!inputMixedPortChoicesCompatible(mixedPorts.port[0], mixedPorts.port[1])) {
+    mixedStatus = "Incompatible pair";
+    buzzer.playError();
+  } else if (!saveMixedPortSettings(mixedPorts)) {
+    mixedStatus = "Save failed";
+    buzzer.playError();
+  } else {
+    mixedStatus = "Saved: reboot";
+    buzzer.playSave();
+  }
+}
+
+void handleMixedPorts(const MenuControllerInput& ctrl, bool navigate, bool select,
+                      uint8_t selected, uint8_t scroll, bool bottomRight) {
+  const uint8_t count = page == MixedPorts ? 3 : mixedChoiceCount();
+  if (redraw) renderMixedPorts(count);
+  if (navigate || ctrl.downJust) {
+    cursor = menu_list_navigation::step(cursor, count + 1, 1);
+  } else if (ctrl.upJust) {
+    cursor = menu_list_navigation::step(cursor, count + 1, -1);
+  } else if (ctrl.bJust || ((select || ctrl.aJust) && cursor == count)) {
+    if (page == MixedPorts) {
+      page = Closed;
+      renderMenu(selected, scroll, bottomRight);
+      return;
+    }
+    page = MixedPorts;
+    cursor = mixedPort;
+  } else if (select || ctrl.aJust) {
+    if (page == PickMixedPort) {
+      mixedPorts.port[mixedPort] = mixedChoiceAt(cursor);
+      mixedStatus = nullptr;
+      page = MixedPorts;
+      cursor = mixedPort;
+    } else if (cursor == 2) {
+      saveMixedPorts();
+      redraw = true;
+      return;
+    } else {
+      mixedPort = cursor;
+      page = PickMixedPort;
+      const uint8_t choices = mixedChoiceCount();
+      cursor = 0;
+      for (uint8_t i = 0; i < choices; ++i) {
+        if (mixedChoiceAt(i) == mixedPorts.port[mixedPort]) {
+          cursor = i;
+          break;
+        }
+      }
+    }
+  } else {
+    return;
+  }
+  redraw = true;
+  buzzer.playMenuNav();
+}
+#endif
 
 uint8_t count() {
   return page == Root ? 3 :
@@ -37,7 +155,7 @@ void render() {
   for (uint8_t row = 0; row < 5 && first + row < n; ++row) {
     const uint8_t i = first + row;
     display.setCursor(0, row + 1);
-    display.print(cursor == i ? '>' : ' ');
+    beginMenuCursorRow(display, cursor == i);
     const char* name;
     if (page == Root) {
       name = i == 0 ? "Inputs >" : i == 1 ? "Outputs >" : "Show all";
@@ -55,6 +173,7 @@ void render() {
     }
     const uint8_t limit = page == Inputs || page == Outputs ? 17 : 19;
     for (uint8_t c = 0; name[c] && c < limit; ++c) display.print(name[c]);
+    finishMenuListRow(display);
   }
   display.setCursor(0, 6);
   display.print(page == Inputs || page == Outputs ? "Auto stays available" : "Changes need Save");
@@ -65,10 +184,20 @@ void render() {
 }  // namespace
 
 bool handleMenuModeListsItem(menu_item_enum item, menu_item_action action) {
-  if (item == menu_item_setup_guide) {
-    if (action == item_action_change) beginSetupWizard();
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  if (item == menu_item_mixed_ports) {
+    if (action == item_action_display) {
+      display.print(">");
+    } else if (action == item_action_change || action == item_action_change_prev) {
+      mixedPorts = readMixedPortSettings();
+      mixedStatus = nullptr;
+      page = MixedPorts;
+      cursor = 0;
+      redraw = true;
+    }
     return true;
   }
+#endif
   if (item != menu_item_mode_lists && item != menu_item_input_mode && item != menu_item_output_mode) return false;
   if (item == menu_item_mode_lists && action == item_action_reset) {
     (void)readMenuModeVisibility(working);
@@ -90,6 +219,12 @@ bool handleMenuModeListsItem(menu_item_enum item, menu_item_action action) {
 bool handleMenuModeLists(const MenuControllerInput& ctrl, bool navigate, bool select,
                          uint8_t selected, uint8_t scroll, bool bottomRight) {
   if (page == Closed) return false;
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  if (page == MixedPorts || page == PickMixedPort) {
+    handleMixedPorts(ctrl, navigate, select, selected, scroll, bottomRight);
+    return true;
+  }
+#endif
   const uint8_t n = count();
   if (redraw) render();
   if (navigate || ctrl.downJust) {

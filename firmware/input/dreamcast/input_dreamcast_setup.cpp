@@ -1,4 +1,5 @@
 #include "Input_Dreamcast.h"
+#include "../../core/classic_keyboard_state.h"
 
 #if defined(ENABLE_INPUT_AUTODETECT)
 #include "../../platform/buzzer.h"
@@ -28,7 +29,8 @@ void resetDreamcastPins(uint8_t pinA, uint8_t pinB) {
 }
 
 void releaseJoybusPioForDreamcast() {
-#if defined(ENABLE_INPUT_N64) || defined(ENABLE_INPUT_GAMECUBE) || defined(ENABLE_INPUT_GBA)
+#if !ADAPT_POLICY_MAPLE_COMPACT_TX && \
+    (defined(ENABLE_INPUT_N64) || defined(ENABLE_INPUT_GAMECUBE) || defined(ENABLE_INPUT_GBA))
   joybus_pio_unload(pio0);
   joybus_pio_unload(pio1);
 #endif
@@ -52,7 +54,8 @@ void prepareDreamcastManualBus() {
   delay(2);
 }
 
-bool beginDreamcastPort(MaplePort& port, uint8_t pinA, uint8_t pinB) {
+bool beginDreamcastPort(MaplePort& port, uint8_t pinA, uint8_t pinB,
+                        bool allowJoybusRecovery = true) {
   if (pinB != pinA + 1) {
     return false;
   }
@@ -61,6 +64,7 @@ bool beginDreamcastPort(MaplePort& port, uint8_t pinA, uint8_t pinB) {
   if (port.begin(pinA)) {
     return true;
   }
+  if (!allowJoybusRecovery) return false;
 
   // Match AUTO's recovery path: if Joybus left PIO state behind, unload and retry.
   releaseJoybusPioForDreamcast();
@@ -120,6 +124,8 @@ RZInputDreamcast::~RZInputDreamcast() {
   for (uint8_t i = 0; i < input_ports; ++i) {
     delete maple[i];
     maple[i] = nullptr;
+    clearClassicKeyboardKeys(i);
+    clearClassicKeyboardText(i);
   }
 }
 
@@ -138,11 +144,14 @@ const char* RZInputDreamcast::getDescription() {
 
 void RZInputDreamcast::setup() {
   setInputPortCount(input_ports);
+  const bool singlePort = !physical_port_enabled(0) || !physical_port_enabled(1);
   // MaplePort applies its own connected/empty cadence. Keep the outer module
   // scheduler deterministic so Dreamcast never inherits another input mode's
   // static poll interval during a live Auto-mode transition.
   pollInterval = 500;
-  prepareDreamcastManualBus();
+  // The legacy single-driver path can reset both connectors and reclaim
+  // stale Joybus storage. A mixed child must leave the peer alone.
+  if (!singlePort) prepareDreamcastManualBus();
 
 #if DREAMCAST_SERIAL_DEBUG
   #if !defined(ADAPT_OUTPUT_USB_DEVICE)
@@ -151,14 +160,15 @@ void RZInputDreamcast::setup() {
 #endif
 
   for (uint8_t i = 0; i < input_ports; ++i) {
+    if (!physical_port_enabled(i)) continue;
     maple[i] = new MaplePort();
 
     uint8_t pinA = input_dreamcast_config[i].pinA;
     uint8_t pinB = input_dreamcast_config[i].pinB;
 
-    warmupDreamcastPort(pinA, pinB);
-    initSuccess[i] = beginDreamcastPort(*maple[i], pinA, pinB);
-    if (initSuccess[i]) {
+    if (!singlePort) warmupDreamcastPort(pinA, pinB);
+    initSuccess[i] = beginDreamcastPort(*maple[i], pinA, pinB, !singlePort);
+    if (!singlePort && initSuccess[i]) {
       warmupActiveDreamcastPort(*maple[i]);
     }
 
@@ -182,6 +192,7 @@ void RZInputDreamcast::setup() {
 
 void RZInputDreamcast::setup2() {
   for (uint8_t i = 0; i < input_ports && i < MAX_USB_OUT; ++i) {
+    if (!maple[i]) continue;
     setPortLed(i, initSuccess[i] ? HIGH : LOW);
     controller_state_t& frame = inputFrame(i);
     setInputFrameTypeName(frame, getDebugStatus(i));

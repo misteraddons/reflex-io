@@ -71,7 +71,10 @@ struct PadButton {
 
 void drawDpadCentersForLayout(const PadButton* layout, uint8_t count, uint8_t colOffset, uint8_t rowOffset);
 bool isGameCubePadLayout(const PadButton* layout);
-void drawDpadCentersForLayoutState(const PadButton* layout, uint8_t count, uint32_t state, uint8_t colOffset, uint8_t rowOffset);
+void drawDpadCentersForLayoutState(const PadButton* layout, uint8_t count,
+                                  uint32_t state, uint8_t colOffset, uint8_t rowOffset,
+                                  const pad_dpad_graphics::Stick* stick = nullptr);
+bool homeDpadOwnsGlyph(const PadButton* layout, uint8_t count, const PadButton& button);
 bool isDrivingFallbackActive();
 bool getSharedControllerTypePadLayout(const char* typeName, const PadButton** layout, uint8_t* layoutCount);
 void getPadLayoutForMode(DeviceEnum mode, const PadButton** layout, uint8_t* count, const char** name);

@@ -8,7 +8,10 @@
 // program and the pin's input inversion.
 namespace cdi_receiver {
 
-bool start(uint8_t port, uint8_t pin, uint32_t baud);
+enum class PioBlock : int8_t { Automatic = -1, Pio0 = 0, Pio1 = 1 };
+
+bool start(uint8_t port, uint8_t pin, uint32_t baud,
+           PioBlock block = PioBlock::Automatic);
 // Clears the FIFO and the framing flag and restarts at a new baud rate.
 void restart(uint8_t port, uint32_t baud);
 void stop(uint8_t port);

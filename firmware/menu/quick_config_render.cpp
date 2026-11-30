@@ -49,7 +49,7 @@ uint8_t quickConfigValueStartColumn(const char* name, bool submenu) {
   }
 
   const uint8_t nameColumns = (uint8_t)strlen(name ? name : "");
-  const uint8_t startColumn = (uint8_t)(1 + nameColumns + 2);  // selector + ": "
+  const uint8_t startColumn = (uint8_t)(1 + nameColumns + 2);  // inset + ": "
   return startColumn < kQuickConfigTextColumns ? startColumn : kQuickConfigTextColumns;
 }
 
@@ -68,37 +68,39 @@ void renderQuickConfigValueMarquee(SSD1306AsciiWire& display, const char* value,
                        selected, quickConfigMarqueeStartMs);
 }
 
-void clearQuickConfigValueField(SSD1306AsciiWire& display, uint8_t row,
-                                const char* name, bool submenu) {
+bool refreshQuickConfigListValue(SSD1306AsciiWire& display, uint8_t row,
+                                 const char* name, const char* value, bool submenu) {
   const uint8_t startColumn = quickConfigValueStartColumn(name, submenu);
-  if (startColumn >= kQuickConfigTextColumns) {
-    return;
+  if (startColumn >= kQuickConfigTextColumns || !value ||
+      strlen(value) <= static_cast<size_t>(kQuickConfigTextColumns - startColumn)) {
+    return false;
   }
 
-  const uint8_t startPixel = quickConfigColumnPixel(startColumn);
-  display.clear(startPixel, 127, row, row);
-  display.setCursor(startPixel, row);
+  display.setCursor(quickConfigColumnPixel(startColumn), row);
+  display.setInvertMode(true);
+  renderQuickConfigValueMarquee(display, value, startColumn, true);
+  finishMenuListRow(display);
+  return true;
 }
 
 void renderQuickConfigOptionRow(SSD1306AsciiWire& display, const char* name,
                                 const char* value, bool submenu, bool selected) {
   const char* safeName = name ? name : "";
 
-  display.print(selected ? F(">") : F(" "));
-  if (submenu) {
-    display.print(safeName);
-    display.print(F(" >"));
-  } else {
-    display.print(safeName);
+  beginMenuListRow(display, safeName, selected, submenu);
+  if (!submenu) {
     display.print(F(": "));
     renderQuickConfigValueMarquee(display, value, quickConfigValueStartColumn(safeName, false), selected);
   }
-
+  finishMenuListRow(display, submenu);
   display.println();
 }
 }
 
 void QuickConfigMenu::render(SSD1306AsciiWire& display) {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  if (mixed_menu_session) refreshMixedMenuPorts();
+#endif
   if (state == QC_RANGE_TEST) {
     renderRangeTest(display);
     return;
@@ -236,14 +238,11 @@ bool QuickConfigMenu::renderMarqueeTick(SSD1306AsciiWire& display) {
 
       const uint8_t row = (uint8_t)(1 + selected_index - start_index);
       const QuickConfigItem item = visible_items[selected_index];
-      clearQuickConfigValueField(display, row, getItemName(item), isSubmenu(item));
-      renderQuickConfigValueMarquee(
-        display,
-        getItemValue(item),
-        quickConfigValueStartColumn(getItemName(item), isSubmenu(item)),
-        true
-      );
-      return true;
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+      if (mixed_menu_session && item != QCI_TRIGGERS && item != QCI_MOUSE_GAIN) return false;
+#endif
+      return refreshQuickConfigListValue(display, row, getItemName(item), getItemValue(item),
+                                         isSubmenu(item));
     }
 
     case QC_SETTING_EDIT: {
@@ -273,14 +272,8 @@ bool QuickConfigMenu::renderMarqueeTick(SSD1306AsciiWire& display) {
 
       const uint8_t row = (uint8_t)(1 + analog_index - start_index);
       const QuickConfigItem item = analog_items[analog_index];
-      clearQuickConfigValueField(display, row, getItemName(item), isSubmenu(item));
-      renderQuickConfigValueMarquee(
-        display,
-        getItemValue(item),
-        quickConfigValueStartColumn(getItemName(item), isSubmenu(item)),
-        true
-      );
-      return true;
+      return refreshQuickConfigListValue(display, row, getItemName(item), getItemValue(item),
+                                         isSubmenu(item));
     }
 
     case QC_HOTKEYS_SUBMENU: {
@@ -297,14 +290,8 @@ bool QuickConfigMenu::renderMarqueeTick(SSD1306AsciiWire& display) {
 
       const uint8_t row = (uint8_t)(1 + hotkey_index - start_index);
       const QuickConfigItem item = hotkey_items[hotkey_index];
-      clearQuickConfigValueField(display, row, getItemName(item), isSubmenu(item));
-      renderQuickConfigValueMarquee(
-        display,
-        getItemValue(item),
-        quickConfigValueStartColumn(getItemName(item), isSubmenu(item)),
-        true
-      );
-      return true;
+      return refreshQuickConfigListValue(display, row, getItemName(item), getItemValue(item),
+                                         isSubmenu(item));
     }
 
     default:
@@ -313,6 +300,39 @@ bool QuickConfigMenu::renderMarqueeTick(SSD1306AsciiWire& display) {
 }
 
 void QuickConfigMenu::renderMainMenu(SSD1306AsciiWire& display) {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  if (mixed_menu_session) {
+    char label[22];
+    if (mixed_menu_port == kNoMixedPort) {
+      printCenteredMenuTitle(display, "Quick Menu");
+    } else {
+      snprintf(label, sizeof(label), "Port %u %.14s",
+               (unsigned)mixed_menu_port + 1, mixedPortLabel(mixed_menu_port));
+      printCenteredMenuTitle(display, label);
+    }
+    for (uint8_t i = 0; i < visible_count; ++i) {
+      const QuickConfigItem item = visible_items[i];
+      bool submenu = isSubmenu(item);
+      if (item == QCI_MIXED_PORT_1 || item == QCI_MIXED_PORT_2) {
+        const uint8_t port = item - QCI_MIXED_PORT_1;
+        snprintf(label, sizeof(label), "%s %.11s", getItemName(item), getItemValue(item));
+        submenu = mixed_port_drafts[port].connected;
+      } else if (item == QCI_OUTPUT_MODE) {
+        snprintf(label, sizeof(label), "Output %.11s", getItemValue(item));
+      } else if (item == QCI_TRIGGERS || item == QCI_MOUSE_GAIN) {
+        renderQuickConfigOptionRow(display, getItemName(item), getItemValue(item),
+                                   false, i == selected_index);
+        continue;
+      } else {
+        snprintf(label, sizeof(label), "%s", getItemName(item));
+      }
+      beginMenuListRow(display, label, i == selected_index, submenu);
+      finishMenuListRow(display, submenu);
+      display.println();
+    }
+    return;
+  }
+#endif
 #if ADAPT_POLICY_QUICK_SELECTED_CONTROLLER
   const uint8_t player = selectedControllerPlayer();
   const controller_state_t& frame = selectedControllerFrame();
@@ -400,12 +420,14 @@ void QuickConfigMenu::renderTurboList(SSD1306AsciiWire& display) {
     uint8_t item = start_index + row;
     bool is_selected = (item == turbo_index);
 
-    display.print(is_selected ? F(">") : F(" "));
+    beginMenuCursorRow(display, is_selected);
 
     uint8_t btn_index = getTurboButtonIndexForVisibleIndex(item);
     display.print(getTurboButtonNameForVisibleIndex(item));
     display.print(F(": "));
-    display.println((btn_index == 0xFF) ? "?" : getTurboRateName(temp_rates[btn_index]));
+    display.print((btn_index == 0xFF) ? "?" : getTurboRateName(temp_rates[btn_index]));
+    finishMenuListRow(display);
+    display.println();
   }
 
   display.setCursor(0, 7);
@@ -423,10 +445,12 @@ void QuickConfigMenu::renderTurboRate(SSD1306AsciiWire& display) {
 
   for (uint8_t row = 0; row < visible_rows && (start_index + row) < TURBO_RATE_LAST; row++) {
     uint8_t r = start_index + row;
-    display.print(r == turbo_rate_selection ? F(">") : F(" "));
+    beginMenuCursorRow(display, r == turbo_rate_selection);
     display.print(r);
     display.print(F(": "));
-    display.println(getTurboRateFullName(getTurboRateForMenuIndex(r)));
+    display.print(getTurboRateFullName(getTurboRateForMenuIndex(r)));
+    finishMenuListRow(display);
+    display.println();
   }
 
   display.setCursor(0, 7);
@@ -509,10 +533,12 @@ void QuickConfigMenu::renderDualMergeMap(SSD1306AsciiWire& display) {
 
   for (uint8_t row = 0; row < visible_rows && (start_index + row) < getDualMergeMenuCount(); ++row) {
     const uint8_t item = start_index + row;
-    display.print(item == dual_merge_index ? F(">") : F(" "));
+    beginMenuCursorRow(display, item == dual_merge_index);
     if (item == 0) {
       display.print(F("Enabled: "));
-      display.println(temp_classic_dual_merge ? F("On") : F("Off"));
+      display.print(temp_classic_dual_merge ? F("On") : F("Off"));
+      finishMenuListRow(display);
+      display.println();
       continue;
     }
 
@@ -520,7 +546,9 @@ void QuickConfigMenu::renderDualMergeMap(SSD1306AsciiWire& display) {
     const uint32_t mask = getClassicDualMergeButtonMask(temp_input_mode, buttonIndex);
     display.print(getClassicDualMergeButtonName(temp_input_mode, buttonIndex));
     display.print(F(": P"));
-    display.println((temp_classic_dual_merge_p2_mask & mask) ? 2 : 1);
+    display.print((temp_classic_dual_merge_p2_mask & mask) ? 2 : 1);
+    finishMenuListRow(display);
+    display.println();
   }
 
   display.setCursor(0, 7);
@@ -537,40 +565,42 @@ void QuickConfigMenu::renderRumbleSubmenu(SSD1306AsciiWire& display) {
     if (!isRumbleMenuItemVisible(item)) {
       continue;
     }
-    display.print(i == rumble_index ? F(">") : F(" "));
+    beginMenuCursorRow(display, i == rumble_index);
     switch (item) {
       case QCI_RUMBLE_LEVEL:
         if (hasVariableRumbleStrength()) {
           display.print(F("Level: "));
-          display.println(levelNames[temp_rumble <= RUMBLE_MODE_MAX ? temp_rumble : RUMBLE_MODE_VARIABLE]);
+          display.print(levelNames[temp_rumble <= RUMBLE_MODE_MAX ? temp_rumble : RUMBLE_MODE_VARIABLE]);
         } else {
           display.print(F("Enabled: "));
-          display.println(temp_rumble == 0 ? F("Off") : F("On"));
+          display.print(temp_rumble == 0 ? F("Off") : F("On"));
         }
         break;
       case QCI_RUMBLE_TEST_HEAVY:
-        display.println(F("Test Heavy"));
+        display.print(F("Test Heavy"));
         break;
       case QCI_RUMBLE_TEST_LIGHT:
-        display.println(F("Test Light"));
+        display.print(F("Test Light"));
         break;
       case QCI_RUMBLE_TEST_BOTH:
-        display.println(motors <= 1 ? F("Test Motor") : F("Test Both"));
+        display.print(motors <= 1 ? F("Test Motor") : F("Test Both"));
         break;
       case QCI_RUMBLE_RAMP_HEAVY:
         display.print(motors <= 1 ? F("Motor Ramp: ") : F("Heavy Ramp: "));
         {
           uint8_t rampLevel = 0;
           if (rumbleTestGetHeavyRampLevel(&rampLevel)) {
-            display.println(rampLevel);
+            display.print(rampLevel);
           } else {
-            display.println(F("0-255"));
+            display.print(F("0-255"));
           }
         }
         break;
       default:
         break;
     }
+    finishMenuListRow(display);
+    display.println();
   }
 
   display.setCursor(0, 7);
@@ -581,13 +611,17 @@ void QuickConfigMenu::renderGunconAdjust(SSD1306AsciiWire& display) {
   printCenteredMenuTitle(display, "GunCon Alignment");
   display.println();
 
-  display.print(guncon_edit_axis == 0 ? F("> ") : F("  "));
+  beginMenuCursorRow(display, guncon_edit_axis == 0);
   display.print(F("X Alignment: "));
-  display.println(temp_guncon_x);
+  display.print(temp_guncon_x);
+  finishMenuListRow(display);
+  display.println();
 
-  display.print(guncon_edit_axis == 1 ? F("> ") : F("  "));
+  beginMenuCursorRow(display, guncon_edit_axis == 1);
   display.print(F("Y Alignment: "));
-  display.println(temp_guncon_y);
+  display.print(temp_guncon_y);
+  finishMenuListRow(display);
+  display.println();
 
   display.println();
   display.println(F("L/R = Adjust"));
@@ -598,6 +632,24 @@ void QuickConfigMenu::renderGunconAdjust(SSD1306AsciiWire& display) {
 
 void QuickConfigMenu::renderRangeTest(SSD1306AsciiWire& display) {
   (void)display;
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  if (mixed_menu_session && mixed_menu_port != kNoMixedPort) {
+    const uint32_t now = millis();
+    if (range_last_draw_ms == 0 ||
+        (uint32_t)(now - range_last_draw_ms) >= ANALOG_TEST_FRAME_INTERVAL_MS) {
+      const auto& frame = controllerFrameConst(mixed_menu_port);
+      const AnalogTestValue values[] = {
+        { "Stick X", frame.LX }, { "Stick Y", frame.LY },
+        { "L", frame.ANALOG_L2 }, { "R", frame.ANALOG_R2 },
+      };
+      renderAnalogValueTestScreen("Analog Test", mixed_menu_port, values,
+                                  frame.HAS_ANALOG_TRIGGERS ? 4 : 2, false);
+      range_last_draw_ms = now;
+      needs_redraw = false;
+    }
+    return;
+  }
+#endif
   const uint8_t frameCount =
     max_devices < MAX_USB_OUT ? max_devices : MAX_USB_OUT;
   AnalogDiagnosticTarget target = analogDiagnosticTargetForPort(
@@ -826,17 +878,8 @@ void QuickConfigMenu::renderStickCal(SSD1306AsciiWire& display) {
     display.print(F("                    "));
   }
 
-  display.setCursor(0, 7);
-  display.print(cal_selection == 0 ? F(">") : F(" "));
-  display.print(F("Cancel"));
-
-  display.setCursor(48, 7);
-  display.print(cal_selection == 1 ? F(">") : F(" "));
-  display.print(F("Save"));
-
-  display.setCursor(84, 7);
-  display.print(cal_selection == 2 ? F(">") : F(" "));
-  display.print(F("Clear"));
+  static const char* const kCalButtons[] = { "Cancel", "Save", "Clear" };
+  renderMenuButtonRow(7, kCalButtons, 3, cal_selection <= 2 ? static_cast<int8_t>(cal_selection) : -1);
 }
 
 const char* QuickConfigMenu::remapRowTarget(uint8_t index) {
@@ -861,7 +904,7 @@ void QuickConfigMenu::renderRemapList(SSD1306AsciiWire& display) {
     uint8_t item = start_index + row;
     bool is_selected = (item == remap_index);
 
-    display.print(is_selected ? F(">") : F(" "));
+    beginMenuCursorRow(display, is_selected);
 
     const uint8_t source_slot = getRemapButtonSlot(temp_input_mode, item);
     const char* name = getRemapButtonName(temp_input_mode, item);
@@ -876,6 +919,7 @@ void QuickConfigMenu::renderRemapList(SSD1306AsciiWire& display) {
     if (source_slot != 0xFF && transaction.remaps()[source_slot] != source_slot) {
       display.print(F("!"));
     }
+    finishMenuListRow(display);
     display.println();
   }
 

@@ -74,16 +74,8 @@ AutoDetectResult AutoDetector::probeJoybus(const autodetect_pins_t& pins, uint8_
     }
   }
 
-  pio_sm_set_enabled(pins.joybus_pio, pins.joybus_sm, false);
-  pio_sm_clear_fifos(pins.joybus_pio, pins.joybus_sm);
-  gpio_set_oeover(pins.joybus_dat, GPIO_OVERRIDE_NORMAL);
-  gpio_set_outover(pins.joybus_dat, GPIO_OVERRIDE_NORMAL);
-  gpio_set_function(pins.joybus_dat, GPIO_FUNC_SIO);
-  gpio_init(pins.joybus_dat);
-  gpio_set_dir(pins.joybus_dat, GPIO_IN);
-  gpio_pull_up(pins.joybus_dat);
+  joybus_pio_program_deinit(instance);
   delay(5);
-  joybus_pio_unload(pins.joybus_pio);
 
   return result;
 }

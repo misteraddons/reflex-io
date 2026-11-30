@@ -9,6 +9,7 @@
 #include "Input_AutoDetect.h"
 #include "../saturn/saturn_capture_update.h"
 #include "../../src/SnesLib/SnesReportIdentity.h"
+#include "../snes/snes_mouse_reader.h"
 
 #ifdef ENABLE_INPUT_AUTODETECT
 namespace {
@@ -193,6 +194,28 @@ AutoDetectResult AutoDetector::probeSNES(const autodetect_pins_t& pins, uint8_t 
   }
   // A lone result is not an identity: a damaged NES tail can resemble VB.
   // Without two agreeing reads, leave Auto scanning instead of accepting noise.
+#ifdef ENABLE_EXPERIMENTAL_CONSOLE_MOUSE
+  if (final_result == AUTODETECT_NONE && snes_hits == 0 && nes_hits == 0 && vboy_hits == 0) {
+    // A Hyperkin mouse cannot follow the pad-speed probe above; read it at
+    // its own speed (snes_mouse_reader.h), which needs the full signature
+    // twice. This is how a mixed port beside another console finds it
+    // (owner's SNES mouse beside a Dreamcast keyboard, 2026-11-28).
+    struct Bus {
+      const autodetect_pins_t& pins;
+      void clock(bool high) { gpio_put(pins.snes_clk, high); }
+      void latch(bool high) { gpio_put(pins.snes_lat, high); }
+      bool data() { return gpio_get(pins.snes_dat); }
+      void waitUs(unsigned us) { delayMicroseconds(us); }
+    } bus{pins};
+    SnesMouseReport report;
+    uint8_t mouse_hits = 0;
+    for (uint8_t pass = 0; pass < 2; ++pass) {
+      if (readSnesMouseReport(bus, report)) ++mouse_hits;
+      delayMicroseconds(250);
+    }
+    if (mouse_hits == 2) final_result = AUTODETECT_SNES;
+  }
+#endif
 
   #ifdef AUTODETECT_DEBUG
   if (debug_port < kAutoDetectDebugPortCount) {

@@ -95,6 +95,17 @@ const char* QuickConfigMenu::rotaryGainLabel(uint8_t gain) {
   return kRotaryGainChoices[rotaryGainChoiceIndex(gain)].label;
 }
 
+// The staged Gain of the mouse this page edits. A mixed port's page is not a
+// live selection, so it reads that port's own frame.
+uint8_t QuickConfigMenu::tempMouseGain() {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  if (mixed_menu_session && mixed_menu_port != kNoMixedPort) {
+    return rotaryMouseNativeGain(temp_mouse, controllerFrameConst(mixed_menu_port));
+  }
+#endif
+  return rotaryMouseNativeGain(temp_mouse, selectedControllerFrame());
+}
+
 const char* QuickConfigMenu::mouseWheelName(uint8_t wheel) {
   return kMouseWheelLabels[mouseWheelChoiceIndex(wheel)];
 }
@@ -158,7 +169,7 @@ void QuickConfigMenu::cycleTempMouseAxis(bool forward) {
 uint8_t QuickConfigMenu::choicePickerCount() const {
   if (editing_item == QCI_TOUCHPAD_MOUSE) return POINTER_MOUSE_SPEED_MAX;
 #if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
-  if (editing_item == QCI_PADDLE_GAIN) return kRotaryGainChoiceCount;
+  if (editing_item == QCI_PADDLE_GAIN || editing_item == QCI_MOUSE_GAIN) return kRotaryGainChoiceCount;
   if (editing_item == QCI_MOUSE_WHEEL) return kMouseWheelChoiceCount;
   // None, then the input mode's buttons in Button Remap order.
   if (isMouseButtonItem(editing_item)) {
@@ -199,7 +210,7 @@ uint8_t QuickConfigMenu::fillRemapChoices() {
   if (usb2db15ArcadeSessionReady()) before_first = 0xFF;
 #endif
   return walkChoices(remaps[source], before_first, choice_values, kChoiceCapacity, [&] {
-    remaps[source] = nextRemapTarget(temp_input_mode, source, remaps[source], true);
+    remaps[source] = nextRemapTarget(temp_input_mode, output, source, remaps[source], true);
   });
 }
 
@@ -249,6 +260,11 @@ uint8_t QuickConfigMenu::fillChoiceValues(QuickConfigItem item, uint8_t* values)
         if (isTempDpadModeAllowed(mode)) add(mode);
       }
       break;
+#ifdef ENABLE_INPUT_DREAMCAST
+    case QCI_DPAD2_MODE:
+      addRange(0, 4);
+      break;
+#endif
     case QCI_MOUSE_SOURCE:
       for (uint8_t source = 0; source < 4; ++source) {
         if (pointerSourceAvailable(source)) add(source);
@@ -294,6 +310,9 @@ uint8_t QuickConfigMenu::swapChoiceValue(uint8_t value) {
     case QCI_JOGCON_FORCE: return swapStaged(temp_jogcon_force, value);
     case QCI_NSO_SPECIAL: return swapStaged(temp_nso_special, value);
     case QCI_DPAD_BUTTONS: return swapStaged(temp_dpad_mode, value);
+#ifdef ENABLE_INPUT_DREAMCAST
+    case QCI_DPAD2_MODE: return swapTempDpad2Mode(value);
+#endif
     case QCI_MOUSE_SOURCE: return swapStaged(temp_pointer_source, value);
 #ifdef ENABLE_INPUT_PSX
     case QCI_NEGCON_GAIN: return swapStaged(temp_negcon_gain, value);
@@ -329,6 +348,7 @@ uint8_t QuickConfigMenu::choicePickerCurrent() {
   if (editing_item == QCI_PADDLE_GAIN) {
     return rotaryGainChoiceIndex(getTempRotaryTuning(temp_input_mode).gain);
   }
+  if (editing_item == QCI_MOUSE_GAIN) return rotaryGainChoiceIndex(tempMouseGain());
   if (editing_item == QCI_MOUSE_WHEEL) return mouseWheelChoiceIndex(tempMouseWheel(false));
   if (isMouseButtonItem(editing_item)) {
     const uint8_t slot = tempMouseButtonSlot(mouseRoleForItem(editing_item));
@@ -348,7 +368,7 @@ uint8_t QuickConfigMenu::choicePickerCurrent() {
 const char* QuickConfigMenu::choicePickerLabel(uint8_t index) {
   if (editing_item == QCI_TOUCHPAD_MOUSE) return kPointerSpeedLabels[index];
 #if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
-  if (editing_item == QCI_PADDLE_GAIN) return kRotaryGainChoices[index].label;
+  if (editing_item == QCI_PADDLE_GAIN || editing_item == QCI_MOUSE_GAIN) return kRotaryGainChoices[index].label;
   if (editing_item == QCI_MOUSE_WHEEL) return kMouseWheelLabels[index];
   if (isMouseButtonItem(editing_item)) {
     return index == 0 ? "None" : getRemapButtonName(temp_input_mode, static_cast<uint8_t>(index - 1));
@@ -395,6 +415,10 @@ void QuickConfigMenu::confirmChoicePicker() {
 #if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
     if (editing_item == QCI_PADDLE_GAIN) {
       setTempRotaryGain(kRotaryGainChoices[index].gain);
+    } else if (editing_item == QCI_MOUSE_GAIN) {
+      // Stored as chosen, 1x included: 0 means unset, which an SNES mouse
+      // reads as 8x.
+      temp_mouse.gain = kRotaryGainChoices[index].gain;
     } else if (editing_item == QCI_MOUSE_WHEEL) {
       const uint8_t wheel = kMouseWheelChoices[index];
       temp_mouse.wheel = wheel == tempMouseWheel(true)

@@ -164,6 +164,7 @@ void initializeCoreRuntimeSettingsFromStorage(const GlobalSettingsRecord& global
   menu_system_menu_hotkey = (uint8_t)loadSettingValue(SettingId::SystemMenuHotkey, RZORD_NONE);
   menu_home_hotkey = (uint8_t)loadSettingValue(SettingId::HomeHotkey, RZORD_NONE);
   menu_hold_start_hotkey = (uint8_t)loadSettingValue(SettingId::HoldStartHotkey, RZORD_NONE);
+  menu_start_hold_time = (uint8_t)readRecordSettingValue(globalSettings, SettingId::StartHoldTime);
   menu_capture_hotkey = (uint8_t)loadSettingValue(SettingId::CaptureHotkey, RZORD_NONE);
   menu_kiosk_mode = (uint8_t)loadSettingValue(SettingId::KioskMode, RZORD_NONE);
 #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
@@ -330,7 +331,7 @@ void beginPersistentStorage() {
   // The firmware build stamp follows the last chained store.
   const uint16_t mappedStorageEnd =
       max(occupiedStorageEnd, firmwareBuildStampStorageRequiredEnd());
-#if defined(ADAPT_FEATURE_FIRST_BOOT_SETUP)
+#if defined(ADAPT_FEATURE_MANUAL_MODE_LISTS)
   EEPROM.begin(max(mappedStorageEnd,
                    menuModeVisibilityStorageRequiredEnd()));
   initializeMenuModeVisibilityFromStorage(occupiedStorageEnd);

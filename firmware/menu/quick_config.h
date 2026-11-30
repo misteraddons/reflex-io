@@ -14,6 +14,9 @@
 #include "../core/controller_settings_state.h"
 #include "../core/device_runtime_state.h"
 #include "../core/dpad_mode.h"
+#ifdef ENABLE_INPUT_DREAMCAST
+#include "../core/dreamcast_twin_stick.h"
+#endif
 #include "../core/controller_frame_state.h"
 #include "../core/firmware_support.h"
 #include "../core/nes_device_mode.h"
@@ -80,6 +83,9 @@ enum QuickConfigItem : uint8_t {
   QCI_DEADZONE,
   QCI_RANGE_TEST,
   QCI_DPAD_BUTTONS,
+#ifdef ENABLE_INPUT_DREAMCAST
+  QCI_DPAD2_MODE,
+#endif
   QCI_SOCD,
   QCI_STICK_INVERT,
   QCI_RUMBLETECH,
@@ -140,6 +146,13 @@ enum QuickConfigItem : uint8_t {
   QCI_JVS_HOME_HOTKEY,
   QCI_PS2_REMOTE_OUTPUT,
   QCI_JVS_HOLD_START,
+  QCI_MOUSE_GAIN,        // Mouse output: a console mouse's pointer gain
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  QCI_MIXED_PORT_1,
+  QCI_MIXED_PORT_2,
+  QCI_MIXED_BACK,
+  QCI_MIXED_SAVE,
+#endif
   QCI_COUNT
 };
 
@@ -284,6 +297,37 @@ private:
   DeviceEnum transaction_runtime_mode;
   DeviceEnum transaction_staged_mode;
 
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  static constexpr uint8_t kNoMixedPort = 0xFF;
+  struct MixedPortDraft {
+    DeviceEnum mode = RZORD_NONE;
+    char controllerType[sizeof(controller_state_t::controller_type_name)] = {};
+    bool connected = false;
+    bool loaded = false;
+    bool settingsChanged = false;
+    bool remapsChanged = false;
+    uint8_t turboRates[TURBO_BTN_COUNT] = {};
+    uint8_t triggers = 0;
+    QuickConfigRemaps remaps = {};
+#if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
+    bool mouseChanged = false;
+    RotaryMouseSettings mouse = {};
+#endif
+  };
+  bool mixed_menu_session = false;
+  uint8_t mixed_menu_port = kNoMixedPort;
+  MixedPortDraft mixed_port_drafts[2] = {};
+
+  void openMixedMenu();
+  void buildMixedMenuItems();
+  void refreshMixedMenuPorts();
+  void openMixedPort(uint8_t port);
+  void leaveMixedPort();
+  void stageMixedPort();
+  void restageMixedRemapsForOutput();
+  const char* mixedPortLabel(uint8_t port) const;
+#endif
+
   // Stick calibration state
   int8_t cal_lx_min, cal_lx_max;  // Tracked min/max during calibration
   int8_t cal_ly_min, cal_ly_max;
@@ -320,6 +364,7 @@ private:
   RotaryTuning getTempRotaryTuning(DeviceEnum mode);
   void setTempRotaryGain(uint8_t gain);
   static const char* rotaryGainLabel(uint8_t gain);
+  uint8_t tempMouseGain();
   void cycleTempMouseAxis(bool forward);
   bool mousePageActive();
   static uint8_t mouseRoleForItem(QuickConfigItem item);
@@ -356,6 +401,11 @@ private:
   uint8_t getDpadModeMax(outputMode_t mode);
   bool isTempDpadModeAllowed(uint8_t mode);
   void cycleTempDpadMode(bool forward);
+#ifdef ENABLE_INPUT_DREAMCAST
+  uint8_t tempDpad2Mode() const;
+  uint8_t swapTempDpad2Mode(uint8_t mode);
+  void cycleTempDpad2Mode(bool forward);
+#endif
   void cyclePointerMouseSource(bool forward);
   uint8_t getStickInvertMax(DeviceEnum mode);
   uint8_t getTriggerModeMax(outputMode_t mode);
@@ -433,6 +483,9 @@ private:
   }
 
   bool isSubmenu(QuickConfigItem item) {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+    if (item == QCI_MIXED_PORT_1 || item == QCI_MIXED_PORT_2) return true;
+#endif
     return item == QCI_INPUT_MODE || item == QCI_OUTPUT_MODE ||
            item == QCI_TURBO || item == QCI_REMAP || item == QCI_RANGE_TEST ||
            item == QCI_RESET_DINPUT_MAP ||
@@ -574,6 +627,10 @@ public:
   // Saves the staged remaps to the selected input+output pair.
   bool saveStagedRemaps();
   bool saveStagedMouseSettings();
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  bool hasMixedSettingsSession() const { return mixed_menu_session; }
+  bool saveMixedStagedSettings();
+#endif
   outputMode_t getTempOutputMode() { return temp_output_mode; }
   uint8_t getTempDeadzone() { return temp_deadzone * 5; }
   socdMode_t getTempSocd() { return temp_socd; }

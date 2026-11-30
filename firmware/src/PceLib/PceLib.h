@@ -482,7 +482,7 @@ class PcePort {
     }
 #endif
 
-    void __not_in_flash_func(update)(){
+    void __not_in_flash_func(update)(bool allowMultitap = true){
       //keep last data
       for (uint8_t i = 0; i < PCE_MAX_CTRL; i++) {
         getPceController(i).copyCurrentToLast();
@@ -494,7 +494,13 @@ class PcePort {
       
       //resetAll();
       
+#ifdef PCE_ENABLE_MULTITAP
+      if (allowMultitap) readPcePort();
+      else readSinglePcePort();
+#else
+      (void)allowMultitap;
       readPcePort();
+#endif
 
       //if device changed without connect/disconnect. eg: 2btn <> 6btn
       for (uint8_t i = 0; i < joyCount; i++) {

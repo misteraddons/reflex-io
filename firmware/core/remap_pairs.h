@@ -31,6 +31,12 @@ bool remapPairOutputResolved(outputMode_t selected);
 // USB2DB15 combined bindings are kept). True when anything changed.
 bool sanitizeRemapValuesForMode(DeviceEnum mode, uint8_t* remaps);
 
+#ifdef ENABLE_INPUT_DREAMCAST
+void setDreamcastTwinStickDefaults(uint8_t* remaps, outputMode_t output);
+void applyConnectedDreamcastTwinStickDefaults(DeviceEnum input, outputMode_t output,
+                                               uint8_t* remaps);
+#endif
+
 // The input's unmoved legacy remaps if any (they are newer than any pair),
 // else the pair's stored remaps, else identity. Never writes.
 // The tables are the full remap width; the 19-entry per-mode record goes

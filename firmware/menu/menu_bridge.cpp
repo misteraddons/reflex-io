@@ -51,6 +51,7 @@ void showSavedRebootMessage() {
   u8g2.clearBuffer();
   u8g2.setFont(u8g2_font_7x14B_tr);
   u8g2.drawStr(15, 20, "SETTINGS SAVED");
+  u8g2.drawHLine(0, 24, 128);
   u8g2.setFont(u8g2_font_6x10_tr);
   u8g2.drawStr(28, 38, "Rebooting...");
   u8g2.sendBuffer();

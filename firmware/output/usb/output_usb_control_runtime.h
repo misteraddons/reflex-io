@@ -13,9 +13,21 @@ bool xinput_handle_ms_os_descriptor_request_c(
 #include "../xinput/output_xinput_capabilities_runtime.h"
 #include "../playstation/output_ps3_native_control_runtime.h"
 
+#ifdef ENABLE_OUTPUT_PS5
+#include "../playstation/output_ps5_dualsense_runtime.h"
+extern "C" void ps5UsbOutputService() {
+  ps5ServiceUsbIdentity();
+  ps5ServiceDualSenseProxy();
+}
+#endif
+
 static const usbd_class_driver_t usbd_drivers_wired[] {
 #if defined(ADAPT_FEATURE_NATIVE_PS3_OUTPUT)
   ps3_native_driver,
+#endif
+#if defined(ENABLE_OUTPUT_PS5) && PS_AUTH_S5_PS5_PROVIDER
+  // Claims interfaces only while the S5's DualSense identity is presented.
+  ps5_dualsense_driver,
 #endif
   // Claims its HID and vendor interfaces only in Switch 2 Pro output.
   *switch2pro_get_driver(),

@@ -14,6 +14,7 @@ bool setupWizardShouldOpen();
 // System menu around it.
 void beginSetupWizard();
 bool setupWizardActive();
+bool setupWizardTutorialActive();
 // Owns physical button gestures during the safe, fake-settings tutorial.
 // Call before the normal menu hold actions. True consumes this UI pass.
 bool handleSetupWizardTutorialButtons(bool leftPressed, bool rightPressed,

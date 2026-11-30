@@ -65,11 +65,24 @@ void RZInputGC64::setup() {
 
   joybus_pio_set_timeout_ms(1);
 
+  const bool mixedChild = !physical_port_enabled(0) || !physical_port_enabled(1);
+  JoybusControllerFamily family = JoybusControllerFamily::Any;
+  if (mixedChild) {
+    switch (deviceMode) {
+      case RZORD_N64: family = JoybusControllerFamily::N64; break;
+      case RZORD_GAMECUBE: family = JoybusControllerFamily::GameCube; break;
+      case RZORD_GBA: family = JoybusControllerFamily::GBA; break;
+      default: break;
+    }
+  }
+
   for (uint8_t i = 0; i < MAX_USB_OUT; ++i) {
+    if (!physical_port_enabled(i)) continue;
     setInputFrameConnected(i, false);
     clearInputFrameTypeName(i);
   }
   for (uint8_t i = 0; i < input_ports; ++i) {
+    if (!physical_port_enabled(i)) continue;
     dtype[i] = JOYBUS_DEVICE_NONE;
     n64RumbleLabelShown[i] = false;
     if (i < GC64_DEBUG_PORTS) {
@@ -88,12 +101,9 @@ void RZInputGC64::setup() {
   }
 
   for (uint8_t i = 0; i < input_ports; ++i) {
-    if (!physical_port_enabled(i)) {
-      joybus[i] = nullptr;
-      continue;
-    }
-    input_gc64_config_t c = input_gc64_config[i];
-    joybus[i] = new JoybusPort(c.pio, c.sm, c.dat);
+    if (!physical_port_enabled(i)) continue;
+    const input_gc64_config_t& c = input_gc64_config[i];
+    joybus[i] = new JoybusPort(c.pio, c.sm, c.dat, family);
     joybus[i]->begin();
     if (i < MAX_USB_OUT) {
       controller_state_t& frame = inputFrame(i);

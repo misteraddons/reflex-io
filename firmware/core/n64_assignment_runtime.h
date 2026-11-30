@@ -122,14 +122,21 @@ inline uint32_t applyN64DpadAssignments(uint32_t buttons, const uint8_t* remaps)
   }
   return (buttons & ~cleared) | added;
 }
-inline void applyN64OutputAssignments(controller_state_t& frame) {
-  if (!n64AssignmentActive() || !controllerFrameTypeNameIsN64(frame) || frame.n64_output_assigned) return;
+inline void applyN64OutputAssignments(controller_state_t& frame, const uint8_t* remaps,
+                                      bool cButtons) {
+  if (!controllerFrameTypeNameIsN64(frame) || frame.n64_output_assigned) return;
   uint8_t targets[n64_assignment::count];
   n64_assignment::resolve(remapOutputFamily(get_effective_output_mode(), output_uses_switch_n64_profile()),
-      output_maps_n64_c_buttons_to_face_buttons(), active_remaps, targets);
+      cButtons, remaps, targets);
   frame.digital_buttons = n64_assignment::project(frame.digital_buttons, targets);
   // Output slots are frame bits here, so assigned directions land after the
   // projection, which leaves the D-pad bits untouched.
-  frame.digital_buttons = applyN64DpadAssignments(frame.digital_buttons, active_remaps);
+  if (remaps) frame.digital_buttons = applyN64DpadAssignments(frame.digital_buttons, remaps);
   frame.n64_output_assigned = true;
+}
+
+inline void applyN64OutputAssignments(controller_state_t& frame) {
+  if (n64AssignmentActive()) {
+    applyN64OutputAssignments(frame, active_remaps, output_maps_n64_c_buttons_to_face_buttons());
+  }
 }

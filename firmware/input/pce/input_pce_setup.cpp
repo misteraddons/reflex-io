@@ -33,6 +33,17 @@ __force_inline uint8_t __not_in_flash_func(readPcePin)(uint8_t pin) {
 
 RZInputPce::RZInputPce() : RZInputModule() {}
 
+RZInputPce::~RZInputPce() {
+  if (usesSinglePhysicalPort()) {
+    for (uint8_t i = 0; i < input_ports; ++i) {
+      if (pce[i] == nullptr) continue;
+      pinMode(input_pce_config[i].sel, INPUT_PULLUP);
+      pinMode(input_pce_config[i].clr, INPUT_PULLUP);
+    }
+  }
+  releaseInputPortObjects(pce);
+}
+
 const char* RZInputPce::getUsbId() {
   return "RZRPce";
 }
@@ -47,7 +58,7 @@ const char* RZInputPce::getDescription() {
 }
 
 bool __not_in_flash_func(RZInputPce::rawControllerPresent)(uint8_t port) const {
-  if (port >= input_ports) {
+  if (port >= input_ports || !physical_port_enabled(port)) {
     return false;
   }
 
@@ -74,8 +85,10 @@ void RZInputPce::setup() {
   setInputPortCount(input_ports);
 
   pollInterval = 125;
+  const bool singlePort = usesSinglePhysicalPort();
 
   for (uint8_t i = 0; i < MAX_USB_OUT; ++i) {
+    if (singlePort && (i >= input_ports || !physical_port_enabled(i))) continue;
     dtype[i] = PCE_DEVICE_NONE;
     clearPendingDeviceType(i);
     slotLastSeenMs[i] = 0;
@@ -88,6 +101,8 @@ void RZInputPce::setup() {
   }
 
   for (uint8_t i = 0; i < input_ports; ++i) {
+    portSlotCapacity[i] = 1;
+    if (!physical_port_enabled(i)) continue;
 #ifdef ENABLE_EXPERIMENTAL_CONSOLE_MOUSE
     mouseIdlePending[i] = false;
     mouseIdleStartUs[i] = 0;
@@ -101,10 +116,10 @@ void RZInputPce::setup() {
     input_pce_config_t c = input_pce_config[i];
     pce[i] = new PcePort(c.sel, c.clr, c.d0, c.d1, c.d2, c.d3);
     pce[i]->begin();
-    portSlotCapacity[i] = 1;
   }
 
   #ifdef PCE_ENABLE_MULTITAP
+    if (singlePort) return;
     bool found_mtap = false;
     delay(16);
     uint8_t total_controller_ports = 0;
@@ -125,5 +140,5 @@ void RZInputPce::setup() {
 
 void RZInputPce::setup2() {
   for (uint8_t i = 0; i < input_ports; ++i)
-    setPortLed(i, HIGH);
+    if (physical_port_enabled(i)) setPortLed(i, HIGH);
 }

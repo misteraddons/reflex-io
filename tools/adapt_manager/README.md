@@ -227,7 +227,7 @@ supports multiple firmware backends and product families.
 
 ## Adding Adapt Products
 
-MODERN2USB, JVSIO2USB, and later products should extend this manager instead of
+JVSIO2USB and later products should extend this manager instead of
 shipping additional updater scripts or Downloader databases. Each product adds:
 
 1. A stable product ID, USB detection identity, display name, and installer

@@ -12,7 +12,7 @@ namespace {
 
 constexpr MenuModeVisibilityRecord defaultVisibility() {
   MenuModeVisibilityRecord visibility{};
-#if defined(ADAPT_FEATURE_FIRST_BOOT_SETUP) && ADAPT_POLICY_HIDE_UNADAPTED_KEYPAD_INPUTS
+#if defined(ADAPT_FEATURE_MANUAL_MODE_LISTS) && ADAPT_POLICY_HIDE_UNADAPTED_KEYPAD_INPUTS
   // Keep adapter-dependent protocols available to owners who enable them.
 #ifdef ENABLE_INPUT_INTV
   visibility.hidden_input_modes |= 1UL << (uint8_t)RZORD_INTV;
@@ -30,7 +30,7 @@ constexpr MenuModeVisibilityRecord defaultVisibility() {
 MenuModeVisibilityRecord activeVisibility = defaultVisibility();
 bool visibilityStorageAvailable = false;
 
-#if defined(ADAPT_FEATURE_FIRST_BOOT_SETUP)
+#if defined(ADAPT_FEATURE_MANUAL_MODE_LISTS)
 constexpr uint32_t maskForCount(uint8_t count) {
   return count >= 32u ? UINT32_MAX : ((1UL << count) - 1UL);
 }
@@ -48,7 +48,7 @@ MenuModeVisibilityRecord sanitizeVisibility(MenuModeVisibilityRecord visibility)
 #endif
 
 bool readStoredVisibility(MenuModeVisibilityRecord& visibility) {
-#if defined(ADAPT_FEATURE_FIRST_BOOT_SETUP)
+#if defined(ADAPT_FEATURE_MANUAL_MODE_LISTS)
   if (!visibilityStorageAvailable) {
     visibility = defaultVisibility();
     return false;
@@ -74,28 +74,15 @@ bool readStoredVisibility(MenuModeVisibilityRecord& visibility) {
 }
 
 #if defined(ADAPT_FEATURE_FIRST_BOOT_SETUP)
+template <typename Record>
 uint16_t targetRecordAddress(
     uint16_t recordBase,
     uint16_t recordSize,
     uint16_t magic,
-    const GlobalSettingsRecord&) {
+    const Record&) {
   uint8_t currentSlot = 0;
   uint16_t currentGeneration = 0;
-  GlobalSettingsRecord current{};
-  const bool hasCurrent = readLatestPersistedRecordAB(
-      recordBase, recordSize, magic, currentSlot, currentGeneration, current);
-  const uint8_t targetSlot = hasCurrent ? (uint8_t)(currentSlot ^ 0x01u) : 0;
-  return recordBase + targetSlot * recordSize;
-}
-
-uint16_t targetRecordAddress(
-    uint16_t recordBase,
-    uint16_t recordSize,
-    uint16_t magic,
-    const MenuModeVisibilityRecord&) {
-  uint8_t currentSlot = 0;
-  uint16_t currentGeneration = 0;
-  MenuModeVisibilityRecord current{};
+  Record current{};
   const bool hasCurrent = readLatestPersistedRecordAB(
       recordBase, recordSize, magic, currentSlot, currentGeneration, current);
   const uint8_t targetSlot = hasCurrent ? (uint8_t)(currentSlot ^ 0x01u) : 0;
@@ -116,6 +103,9 @@ void restoreBytes(uint16_t address, const uint8_t (&bytes)[N]) {
   }
 }
 
+#endif
+
+#if defined(ADAPT_FEATURE_MANUAL_MODE_LISTS)
 bool saveVisibilityOnly(const MenuModeVisibilityRecord& requested) {
   if (!visibilityStorageAvailable) {
     return false;
@@ -235,7 +225,7 @@ bool saveGlobalAndVisibility(
 }  // namespace
 
 void initializeMenuModeVisibilityFromStorage(uint16_t occupiedStorageEnd) {
-#if defined(ADAPT_FEATURE_FIRST_BOOT_SETUP)
+#if defined(ADAPT_FEATURE_MANUAL_MODE_LISTS)
 #if defined(REFLEX_HOST_TEST_EEPROM_AUTH) || \
     defined(REFLEX_HOST_TEST_EEPROM_BONDS)
   // The host durability suite deliberately relocates the production raw-flash
@@ -265,7 +255,7 @@ bool readMenuModeVisibility(MenuModeVisibilityRecord& visibility) {
 }
 
 bool saveMenuModeVisibility(const MenuModeVisibilityRecord& visibility) {
-#if defined(ADAPT_FEATURE_FIRST_BOOT_SETUP)
+#if defined(ADAPT_FEATURE_MANUAL_MODE_LISTS)
   return saveVisibilityOnly(visibility);
 #else
   (void)visibility;
@@ -274,7 +264,7 @@ bool saveMenuModeVisibility(const MenuModeVisibilityRecord& visibility) {
 }
 
 bool clearMenuModeVisibility() {
-#if defined(ADAPT_FEATURE_FIRST_BOOT_SETUP)
+#if defined(ADAPT_FEATURE_MANUAL_MODE_LISTS)
   if (!visibilityStorageAvailable) {
     activeVisibility = defaultVisibility();
     return false;
@@ -306,7 +296,7 @@ bool clearMenuModeVisibility() {
 bool saveGlobalSettingsWithMenuModeVisibility(
     const GlobalSettingsRecord& settings,
     const MenuModeVisibilityRecord& visibility) {
-#if defined(ADAPT_FEATURE_FIRST_BOOT_SETUP)
+#if defined(ADAPT_FEATURE_MANUAL_MODE_LISTS)
   return saveGlobalAndVisibility(settings, visibility);
 #else
   (void)settings;
@@ -322,8 +312,24 @@ bool saveFirstBootSetupSettings(
   GlobalSettingsRecord completed = staged;
   sanitizeGlobalSettings(completed);
   completed.menu_ok_back = markFirstBootSetupComplete(completed.menu_ok_back);
-  return saveGlobalAndVisibility(completed, visibility) &&
-         firstBootSetupCompleteTagFromRaw(completed.menu_ok_back);
+#if defined(ADAPT_FEATURE_MANUAL_MODE_LISTS)
+  return saveGlobalAndVisibility(completed, visibility);
+#else
+  // These products own only the existing global A/B record. Undo the RAM
+  // shadow on failure so a later EEPROM commit cannot publish a failed Save.
+  (void)visibility;
+  if (settingsPersistenceHasPending()) return false;
+  const uint16_t target = targetRecordAddress(SETTINGS_GLOBAL_RECORD_BASE,
+      GLOBAL_SETTINGS_RECORD_SIZE, PERSISTED_BLOCK_MAGIC_GLOBAL, completed);
+  uint8_t prior[GLOBAL_SETTINGS_RECORD_SIZE];
+  captureBytes(target, prior);
+  const bool retryWasPending = eeprom_commit_retry_pending();
+  if (ensurePersistedRecordAB(SETTINGS_GLOBAL_RECORD_BASE, GLOBAL_SETTINGS_RECORD_SIZE,
+                              PERSISTED_BLOCK_MAGIC_GLOBAL, completed)) return true;
+  restoreBytes(target, prior);
+  eeprom_commit_retry_pending() = retryWasPending;
+  return false;
+#endif
 #else
   (void)staged;
   (void)visibility;
@@ -332,7 +338,7 @@ bool saveFirstBootSetupSettings(
 }
 
 bool menuModeVisibilityInputHidden(uint8_t mode) {
-#if defined(ADAPT_FEATURE_FIRST_BOOT_SETUP)
+#if defined(ADAPT_FEATURE_MANUAL_MODE_LISTS)
   if (mode >= (uint8_t)RZORD_LAST || mode >= 32u ||
       mode == (uint8_t)RZORD_NONE) {
     return false;
@@ -350,7 +356,7 @@ bool menuModeVisibilityInputHidden(uint8_t mode) {
 }
 
 bool menuModeVisibilityOutputHidden(uint8_t mode) {
-#if defined(ADAPT_FEATURE_FIRST_BOOT_SETUP)
+#if defined(ADAPT_FEATURE_MANUAL_MODE_LISTS)
   if (mode >= (uint8_t)OUTPUT_LAST || mode >= 32u ||
       mode == (uint8_t)OUTPUT_AUTO) {
     return false;

@@ -16,6 +16,15 @@ const int8_t RZInputSms::drivingQuadTable[16] = {
 
 RZInputSms::RZInputSms() : RZInputModule() {}
 
+RZInputSms::~RZInputSms() {
+  for (uint8_t p = 0; p < input_ports; ++p) {
+    if (!physical_port_enabled(p)) continue;
+    const input_sms_config_t& pins = input_sms_config[p];
+    if (isJPC) pinMode(pins.tr, INPUT_PULLUP);
+    if (sportsPad[p].active) pinMode(pins.th, INPUT_PULLUP);
+  }
+}
+
 uint8_t RZInputSms::getInternalMode() {
   switch (deviceMode) {
     #if defined(ENABLE_INPUT_SMS)
@@ -48,6 +57,7 @@ void RZInputSms::setup() {
   isJPC = (getInternalMode() == 1);
 
   for (uint8_t p = 0; p < input_ports; ++p) {
+    if (!physical_port_enabled(p)) continue;
     const input_sms_config_t& pins = input_sms_config[p];
 
     pinMode(pins.up, INPUT_PULLUP);
@@ -87,5 +97,5 @@ void RZInputSms::setup() {
 
 void RZInputSms::setup2() {
   for (uint8_t i = 0; i < input_ports; ++i)
-    setPortLed(i, HIGH);
+    if (physical_port_enabled(i)) setPortLed(i, HIGH);
 }

@@ -108,6 +108,32 @@ void psxDebugRawPoll(const input_psx_config_t& c, byte* in, size_t len) {
 
 RZInputPSX::RZInputPSX() : RZInputModule() { }
 
+RZInputPSX::~RZInputPSX() {
+  const uint8_t port = singleControllerPort();
+  const bool singlePort = usesSinglePhysicalPort();
+  if ((isJogcon || singlePort) && haveController[port]) stopRumble(port);
+  if (singlePort && psxControllerDriver[port] != nullptr) {
+    const input_psx_config_t& pins = input_psx_config[port];
+    if (pins.spi) SPI1.end();
+    else SPI.end();
+    pinMode(pins.att, INPUT_PULLUP);
+    pinMode(pins.cmd, INPUT_PULLUP);
+    pinMode(pins.clk, INPUT_PULLUP);
+    pinMode(pins.dat, INPUT_PULLUP);
+    pinMode(pins.ack, INPUT_PULLUP);
+    psxMemoryCardBridgeNoteActivity(0, physical_port_mask);
+  }
+  releaseInputPortObjects(psx);
+  releaseInputPortObjects(psxmulti);
+  releaseInputPortObjects(psxControllerDriver);
+  releaseInputPortObjects(psxDriver);
+}
+
+bool RZInputPSX::supportsMixedPadProtocol(PsxControllerProtocol proto) {
+  return proto == PSPROTO_DIGITAL || proto == PSPROTO_DUALSHOCK ||
+         proto == PSPROTO_DUALSHOCK2 || proto == PSPROTO_FLIGHTSTICK;
+}
+
 const char* RZInputPSX::getUsbId() {
   return output_effective_psx_usb_id(isIRRemote);
 }
@@ -144,6 +170,17 @@ void RZInputPSX::stopRumble(uint8_t i) {
   psx[i]->read();
 }
 
+void RZInputPSX::invalidateRumbleAfterDigitalReports(uint8_t i, PsxControllerProtocol proto) {
+  // A DualShock can lose its motor mapping on Analog -> Digital. Require two
+  // valid Digital reports so a single transient reply cannot force setup.
+  if (proto == PSPROTO_DIGITAL && lastProto[i] == PSPROTO_DIGITAL &&
+      rumbleConfiguredProto[i] == PSPROTO_DUALSHOCK) {
+    rumbleConfiguredProto[i] = PSPROTO_UNKNOWN;
+    nextRumbleConfigMs[i] = 0;
+    psx[i]->setRumble(false, 0);
+  }
+}
+
 void RZInputPSX::tryEnableRumble(uint8_t i) {
   if (i >= input_ports || psx[i] == nullptr) {
     return;
@@ -154,9 +191,9 @@ void RZInputPSX::tryEnableRumble(uint8_t i) {
     return;
   }
 
-  // DualShock and DualShock 2 use the same rumble configuration. Preserve the
-  // latch across transient protocol reads and protocol-family transitions;
-  // a confirmed disconnect is responsible for clearing it.
+  // Keep the motor mapping across effects and changes between analog report
+  // types. The poll path invalidates it after consecutive DualShock Digital
+  // replies, and disconnect always clears it.
   if (psxProtocolSupportsDualShockRumble(rumbleConfiguredProto[i])) {
     return;
   }
@@ -573,8 +610,10 @@ void RZInputPSX::applyFishingExperimentalMapping(uint8_t i, PsxControllerData& c
 }
 
 bool RZInputPSX::ensurePsxBusDriversReady(bool configureFrames) {
+  const bool singlePort = usesSinglePhysicalPort();
   if (configureFrames && !psxControllerFramesConfigured) {
     for (uint8_t i = 0; i < logical_slots; ++i) {
+      if (singlePort && (i >= input_ports || !physical_port_enabled(i))) continue;
       configureControllerFrame(i);
     }
     psxControllerFramesConfigured = true;
@@ -585,6 +624,7 @@ bool RZInputPSX::ensurePsxBusDriversReady(bool configureFrames) {
   }
 
   for (uint8_t i = 0; i < input_ports; ++i) {
+    if (!physical_port_enabled(i)) continue;
     if (psxDriver[i] == nullptr) {
       input_psx_config_t c = input_psx_config[i];
 #if defined(ADAPT_FEATURE_PSX_IDENTIFICATION_CAPTURE)
@@ -609,7 +649,7 @@ bool RZInputPSX::ensurePsxBusDriversReady(bool configureFrames) {
     if (psx[i] == nullptr) {
       psx[i] = new PsxSingleController();
     }
-    if (psxmulti[i] == nullptr) {
+    if (!singlePort && psxmulti[i] == nullptr) {
       psxmulti[i] = new PsxMultiController();
     }
   }
@@ -619,6 +659,7 @@ bool RZInputPSX::ensurePsxBusDriversReady(bool configureFrames) {
 
 bool RZInputPSX::refreshPsxBusDrivers() {
   for (uint8_t i = 0; i < input_ports; ++i) {
+    if (!physical_port_enabled(i)) continue;
     if (psxDriver[i] == nullptr || !psxDriver[i]->begin()) {
       return false;
     }
@@ -630,6 +671,7 @@ bool RZInputPSX::refreshPsxBusDrivers() {
 
 bool RZInputPSX::initializePsxControllerDrivers() {
   for (uint8_t i = 0; i < input_ports; ++i) {
+    if (!physical_port_enabled(i)) continue;
     if (psxControllerDriver[i] == nullptr || !psxControllerDriver[i]->begin()) {
       return false;
     }
@@ -731,12 +773,14 @@ const char* RZInputPSX::physicalConnectionDisplayName() const {
 
 void RZInputPSX::setup() {
   setInputPortCount(input_ports);
+  const bool singlePort = usesSinglePhysicalPort();
 
   empty_port_behaviour = EMPTY_PORT_USE_INTERVAL;
   polling_empty_interval_ms = 500;
 
   controllerType = CONT_NONE;
   for (uint8_t i = 0; i < logical_slots; ++i) {
+    if (singlePort && (i >= input_ports || !physical_port_enabled(i))) continue;
     isMouse[i] = false;
     resetClassicMouseMotion(i);
     setDualShock2PressureState(i, false);
@@ -745,7 +789,7 @@ void RZInputPSX::setup() {
 
   // Force dance pad mode if selected as input mode
   #ifdef ENABLE_INPUT_PSX_DANCE
-  if (deviceMode == RZORD_PSX_DANCE) {
+  if (!singlePort && deviceMode == RZORD_PSX_DANCE) {
     for (uint8_t i = 0; i < input_ports; ++i) {
       isDancePad[i] = true;
     }
@@ -754,9 +798,9 @@ void RZInputPSX::setup() {
   }
   #endif
 
-  // Match RetroZordReborn: initialize both physical SPI buses once, then keep
-  // their controller objects alive for direct empty-port retries.
-  if (!ensurePsxBusDriversReady(true) || !initializePsxControllerDrivers()) {
+  // Keep the initialized SPI drivers alive for direct empty-port retries.
+  if (!ensurePsxBusDriversReady(true) ||
+      !(singlePort ? refreshPsxBusDrivers() : initializePsxControllerDrivers())) {
     #ifdef USE_I2C_DISPLAY
       Wire.begin();
       display.clear();
@@ -764,6 +808,27 @@ void RZInputPSX::setup() {
       Wire.end();
     #endif
     panic("Cannot initialize psx driver");
+  }
+
+  if (singlePort) {
+    const uint8_t port = singleControllerPort();
+    pollInterval = psx_poll::pollIntervalUs(psx_poll_timing, 500);
+    isJogcon = deviceMode == RZORD_PSX_JOG;
+    if (isJogcon) {
+      jogconSetup();
+      init_jogcon();
+      if (haveController[port]) markControllerAlive(port);
+    } else if (psx[port]->begin(*psxControllerDriver[port]) &&
+               supportsMixedPadProtocol(psx[port]->getProtocol())) {
+      haveController[port] = true;
+      armControllerStartupGrace(port);
+      markControllerAlive(port);
+      armAnalogProbe(port);
+      tryEnableDualShock2Pressure(port);
+      lastProto[port] = psx[port]->getProtocol();
+      updateControllerAttentionInterval(port, lastProto[port]);
+    }
+    return;
   }
 
 #if defined(ADAPT_FEATURE_PS2_IR_CAPTURE)
@@ -968,7 +1033,7 @@ void RZInputPSX::setup() {
 void RZInputPSX::setup2() {
   if (isNeGcon) {
     negconSetup2();
-  } else if (isJogcon) {
+  } else if (isJogcon && !usesSinglePhysicalPort()) {
     jogconSetup2();
   } else if (isGuncon) {
     gunconSetup2();
@@ -978,7 +1043,7 @@ void RZInputPSX::setup2() {
   // physical connector, so the normal physical-port LED pass does not apply.
   if (!isMultitap)
     for (uint8_t i = 0; i < input_ports; ++i)
-      setPortLed(i, HIGH);
+      if (physical_port_enabled(i)) setPortLed(i, HIGH);
 }
 
 void RZInputPSX::noteStickActivity(uint8_t port, uint8_t lx, uint8_t ly, uint8_t rx, uint8_t ry) {

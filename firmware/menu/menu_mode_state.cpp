@@ -168,7 +168,7 @@ bool output_has_rumble() {
 
 bool should_hide_output_mode(outputMode_t mode) {
   if (shouldHideMenuOutputMode(mode)) return true;
-#if defined(ADAPT_FEATURE_FIRST_BOOT_SETUP)
+#if defined(ADAPT_FEATURE_MANUAL_MODE_LISTS)
   return mode != OUTPUT_AUTO && menuModeVisibilityOutputHidden((uint8_t)mode);
 #else
   return false;

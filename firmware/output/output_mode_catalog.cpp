@@ -59,11 +59,10 @@ uint8_t get_max_output_for_mode(outputMode_t mode) {
     case OUTPUT_MISTER_SPINNER:   return productHidOutputSlots();
     case OUTPUT_REMOTE:          return productHidOutputSlots();
     case OUTPUT_ROTARY_MOUSE:
-#if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
-      return rotaryMouseOutputPlayerCount();
-#else
-      return productHidOutputSlots();
-#endif
+      // Two frames even at Mouse Players 1P, as Keyboard output had: port 2's
+      // keys need its remap, turbo and hotkeys. output_usb_player_count()
+      // decides how many mice the host sees.
+      return 2;
     case OUTPUT_MISTER_GUNCON:    return 1;
     case OUTPUT_RESERVED_JOGCON:  return productHidOutputSlots();
     case OUTPUT_RESERVED_MOUSE:   return 1;
@@ -111,7 +110,7 @@ const char* get_mode_name(outputMode_t mode) {
     case OUTPUT_MISTER_NEGCON:    return "MiSTer neGcon";
     case OUTPUT_MISTER_PADDLE:    return "MiSTer Paddle";
     case OUTPUT_MISTER_SPINNER:   return "MiSTer Spinner";
-    case OUTPUT_ROTARY_MOUSE:     return "Mouse";
+    case OUTPUT_ROTARY_MOUSE:     return "KB+Mouse";
     case OUTPUT_REMOTE:           return "Remote (64 buttons)";
     case OUTPUT_MISTER_GUNCON:    return "MiSTer GunCon";
     case OUTPUT_RESERVED_MOUSE:   return "DInput";

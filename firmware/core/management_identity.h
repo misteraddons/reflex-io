@@ -9,6 +9,9 @@
 #include <string.h>
 #include <stdio.h>
 #include <pico/unique_id.h>
+#if defined(ADAPT_JVS_IMAGE_IDENTITY)
+#include "jvs_image_identity.h"
+#endif
 
 #ifndef PRODUCT_IDENTITY_KEY
 #error "Product must define PRODUCT_IDENTITY_KEY"
@@ -69,8 +72,13 @@ inline uint16_t report(uint8_t id, uint8_t* out) {
   if (id == report_identity) {
     out[2] = capabilities & 255; out[3] = capabilities >> 8;
     uid(out + 4);
+#if defined(ADAPT_JVS_IMAGE_IDENTITY)
+    for (size_t i = 0; i < 16; ++i) out[12 + i] = adaptJvsImageIdentity.product[i];
+    for (size_t i = 0; i < 24; ++i) out[28 + i] = adaptJvsImageIdentity.target[i];
+#else
     memcpy(out + 12, PRODUCT_IDENTITY_KEY, sizeof(PRODUCT_IDENTITY_KEY));
     memcpy(out + 28, PRODUCT_HARDWARE_TARGET, sizeof(PRODUCT_HARDWARE_TARGET));
+#endif
     out[52] = 1; // RP2040
     out[53] = ADAPT_PRODUCT_USB_VID & 255; out[54] = ADAPT_PRODUCT_USB_VID >> 8;
     out[55] = ADAPT_PRODUCT_USB_PID & 255; out[56] = ADAPT_PRODUCT_USB_PID >> 8;

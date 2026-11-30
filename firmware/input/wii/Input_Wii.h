@@ -83,14 +83,7 @@ class RZInputWii : public RZInputModule {
 
   public:
     RZInputWii();
-    ~RZInputWii() override {
-      releaseInputPortObjects(wii_classic);
-      releaseInputPortObjects(wii_nchuk);
-      #ifdef ENABLE_WII_GUITAR
-      releaseInputPortObjects(wii_guitar);
-      #endif
-      releaseInputPortObjects(wii);
-    }
+    ~RZInputWii() override;
 
     const char* getUsbId() override;
     void configureBcdDeviceVersion() override;

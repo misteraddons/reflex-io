@@ -6,6 +6,7 @@ bool RZInputIntv::poll() {
   beginPollCycle();
 
   for (uint8_t port = 0; port < input_ports; ++port) {
+    if (!physical_port_enabled(port)) continue;
     const uint8_t raw = readController(port);
     // Accept a state once two consecutive polls agree: membrane contacts
     // bounce, and this costs one poll of latency.

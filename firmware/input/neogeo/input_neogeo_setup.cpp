@@ -37,6 +37,7 @@ void RZInputNeoGeo::setup() {
   setInputPortCount(input_ports);
 
   for (uint8_t i = 0; i < input_ports; ++i) {
+    if (!physical_port_enabled(i)) continue;
     input_neogeo_config_t c = input_neogeo_config[i];
     uint32_t buttonsMask = 0;
     for (uint8_t j = 0; j < sizeof(c.btnArray); ++j) {
@@ -75,5 +76,5 @@ void RZInputNeoGeo::setup() {
 
 void RZInputNeoGeo::setup2() {
   for (uint8_t i = 0; i < input_ports; ++i)
-    setPortLed(i, HIGH);
+    if (physical_port_enabled(i)) setPortLed(i, HIGH);
 }

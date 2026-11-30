@@ -57,21 +57,34 @@ inline uintptr_t reflexHidMappingFlashSectorAddress() {
 // mappings keep the addresses they already have on a device in the field.
 #if defined(ADAPT_CAP_MAPPING_EXPORT_STORE)
 inline uintptr_t reflexMappingExportFlashSectorAddress() {
-#if ADAPT_POLICY_FIXED_END_RESERVED_FLASH_LAYOUT
+#if defined(ADAPT_BRIDGE_USB_TO_DB15)
+  return XIP_BASE + 0x164000u;
+#elif ADAPT_POLICY_FIXED_END_RESERVED_FLASH_LAYOUT
   return REFLEX_RP2040_PHYSICAL_FLASH_END - (4u * FLASH_SECTOR_SIZE);
 #else
   return reflexEepromSectorAddress() - (4u * FLASH_SECTOR_SIZE);
 #endif
 }
+#if defined(ADAPT_BRIDGE_USB_TO_DB15)
+inline uintptr_t reflexLegacyMappingExportFlashSectorAddress() {
+  return reflexEepromSectorAddress() - (4u * FLASH_SECTOR_SIZE);
+}
+#endif
 #endif
 
 // Two sectors for the settings journal. The standard layout takes them below
 // the existing three, so stored data keeps its address on a device in the field.
 #if defined(ADAPT_CAP_SETTINGS_JOURNAL)
-#if defined(ADAPT_CAP_MAPPING_EXPORT_STORE)
+#if defined(ADAPT_CAP_MAPPING_EXPORT_STORE) && !defined(ADAPT_BRIDGE_USB_TO_DB15)
 #error "The settings journal and the mapping export store want the same sector"
 #endif
-#if ADAPT_POLICY_FIXED_END_RESERVED_FLASH_LAYOUT
+#if defined(ADAPT_BRIDGE_USB_TO_DB15)
+// Below the logger's 0x10167000 start. Existing stores retain their addresses.
+constexpr uintptr_t USB2DB15_SETTINGS_JOURNAL_DATA = XIP_BASE + 0x165000u;
+constexpr uintptr_t USB2DB15_SETTINGS_JOURNAL_CONTROL = XIP_BASE + 0x166000u;
+inline uintptr_t reflexSettingsJournalDataSectorAddress() { return USB2DB15_SETTINGS_JOURNAL_DATA; }
+inline uintptr_t reflexSettingsJournalControlSectorAddress() { return USB2DB15_SETTINGS_JOURNAL_CONTROL; }
+#elif ADAPT_POLICY_FIXED_END_RESERVED_FLASH_LAYOUT
 // MODERN2USB's flash below its stores is the updater's LittleFS, so its
 // journal takes the first two sectors of the unused 64 KiB between the
 // rollback recovery records (end 0x144000) and LittleFS (0x154000). The

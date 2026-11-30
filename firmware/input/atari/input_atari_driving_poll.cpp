@@ -15,6 +15,7 @@ bool RZInputDriving::poll() {
   }
 
   for (uint8_t port = 0; port < input_ports && port < MAX_USB_OUT; ++port) {
+    if (!physical_port_enabled(port)) continue;
     const input_driving_config_t& pins = input_driving_config[port];
     uint8_t currState = drivingReadEncoderState(pins.enc_a, pins.enc_b);
     uint8_t tableIndex = (lastState[port] << 2) | currState;

@@ -91,7 +91,7 @@ inline constexpr uint16_t firmwareBuildStampStorageLimit() {
   // The durability harness maps raw-flash stores into fake EEPROM past 4 KiB
   // and moves the menu visibility pair beyond them (settings_layout.h).
   return menuModeVisibilityRecordBase();
-#elif defined(ADAPT_FEATURE_FIRST_BOOT_SETUP)
+#elif defined(ADAPT_FEATURE_MANUAL_MODE_LISTS)
   return MENU_MODE_VISIBILITY_RECORD_BASE;
 #else
   return ADAPT_EEPROM_EMULATION_SIZE;

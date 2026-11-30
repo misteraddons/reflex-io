@@ -5,6 +5,10 @@
 
 #include "button_remap.h"
 #include "device_runtime_state.h"
+#ifdef ENABLE_INPUT_DREAMCAST
+#include "deferred_mode_saves.h"
+#include "../input/runtime/input_frame_runtime.h"
+#endif
 #include "remap_pair_store.h"
 #include "settings_store.h"
 #include "../output/output_capabilities.h"
@@ -24,6 +28,17 @@ namespace {
 bool loadedValid = false;
 DeviceEnum loadedInput = RZORD_NONE;
 outputMode_t loadedOutput = OUTPUT_MISTER;
+#ifdef ENABLE_INPUT_DREAMCAST
+bool loadedTwinStick = false;
+
+bool dreamcastTwinStickConnected(DeviceEnum input) {
+  if (input != RZORD_DREAMCAST || deviceMode != input) return false;
+  for (uint8_t port = 0; port < inputPortCount(); ++port) {
+    if (controllerFrameIsDreamcastTwinStick(inputFrameConst(port))) return true;
+  }
+  return false;
+}
+#endif
 
 #if !ADAPT_REMAPS_PER_OUTPUT
 void writeRecordRemaps(DeviceEnum input, const uint8_t (&remaps)[REMAP_MAX_BUTTONS]) {
@@ -74,6 +89,29 @@ bool sanitizeRemapValuesForMode(DeviceEnum mode, uint8_t* remaps) {
   return changed;
 }
 
+#ifdef ENABLE_INPUT_DREAMCAST
+void setDreamcastTwinStickDefaults(uint8_t* remaps, outputMode_t output) {
+  if (dreamcastTwinStickModeIsEncoded(remaps[DREAMCAST_TWIN_STICK_MODE_SLOT])) return;
+  output = remapPairOutputFor(output);
+  if (!dreamcastTwinStickOutputSupportsRouting(output)) return;
+
+  remaps[DREAMCAST_TWIN_STICK_MODE_SLOT] = dreamcastTwinStickModeEncoding(DPAD_MODE_BUTTONS);
+  if (dreamcastTwinStickXInputOutput(output)) {
+    // Keep any existing custom bindings from a pre-Twin Stick remap record.
+    if (remaps[16] == 16) remaps[16] = 4;   // Up -> LB
+    if (remaps[14] == 14) remaps[14] = 5;   // Down -> RB
+    if (remaps[17] == 17) remaps[17] = 8;   // Left -> LS
+    if (remaps[18] == 18) remaps[18] = 9;   // Right -> RS
+    if (remaps[15] == 15) remaps[15] = 11;  // Pause -> Back
+  }
+}
+
+void applyConnectedDreamcastTwinStickDefaults(DeviceEnum input, outputMode_t output,
+                                               uint8_t* remaps) {
+  if (dreamcastTwinStickConnected(input)) setDreamcastTwinStickDefaults(remaps, output);
+}
+#endif
+
 void readRemapsForPair(DeviceEnum input, outputMode_t selected, uint8_t (&remaps)[REMAP_MAX_BUTTONS]) {
   for (uint8_t i = 0; i < REMAP_MAX_BUTTONS; ++i) remaps[i] = i;
   if (!isConcreteModeForPerSettings(input)) return;
@@ -86,6 +124,9 @@ void readRemapsForPair(DeviceEnum input, outputMode_t selected, uint8_t (&remaps
     remapTableFromRecord(remaps, settings.remaps);
   }
   sanitizeRemapValuesForMode(input, remaps);
+#ifdef ENABLE_INPUT_DREAMCAST
+  applyConnectedDreamcastTwinStickDefaults(input, selected, remaps);
+#endif
 }
 
 bool remapsFitForPair(DeviceEnum input, outputMode_t selected,
@@ -136,9 +177,19 @@ void noteActiveRemapPair(DeviceEnum input, outputMode_t output) {
   loadedValid = true;
   loadedInput = input;
   loadedOutput = output;
+#ifdef ENABLE_INPUT_DREAMCAST
+  loadedTwinStick = dreamcastTwinStickConnected(input);
+#endif
 }
 
 bool activeRemapPairIsStale(DeviceEnum input) {
-  return loadedValid && loadedInput == input &&
-         loadedOutput != remapPairOutputFor(configuredOutputMode);
+  if (!loadedValid || loadedInput != input) return false;
+  if (loadedOutput != remapPairOutputFor(configuredOutputMode)) return true;
+#ifdef ENABLE_INPUT_DREAMCAST
+  // A deferred single-row write still needs the live table. The same pair can
+  // reload on a controller change after that write settles.
+  return loadedTwinStick != dreamcastTwinStickConnected(input) && !deferredModeSavesHasPending();
+#else
+  return false;
+#endif
 }

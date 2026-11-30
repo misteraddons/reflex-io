@@ -8,6 +8,21 @@ constexpr uint32_t kAutoDetectSaturnTapCarryMs = 4000;
 
 RZInputSaturn::RZInputSaturn() : RZInputModule() {}
 
+RZInputSaturn::~RZInputSaturn() {
+  if (usesSinglePhysicalPort()) {
+    for (uint8_t port = 0; port < input_ports; ++port) {
+      if (!saturn[port]) continue;
+      pinMode(input_saturn_config[port].th, INPUT_PULLUP);
+      pinMode(input_saturn_config[port].tr, INPUT_PULLUP);
+    }
+  }
+  releaseInputPortObjects(saturn);
+}
+
+bool RZInputSaturn::usesSinglePhysicalPort() const {
+  return physical_port_enabled(0) != physical_port_enabled(1);
+}
+
 void RZInputSaturn::setPhysicalPortMask(uint8_t mask) {
   RZInputModule::setPhysicalPortMask(mask);
 }
@@ -137,8 +152,10 @@ const char* RZInputSaturn::physicalConnectionDisplayName() const {
 void RZInputSaturn::setup() {
   setInputPortCount(input_ports);
   lastMegadriveTransactionFinishedUs = 0;
+  const bool singlePort = usesSinglePhysicalPort();
 
   for (uint8_t i = 0; i < MAX_USB_OUT; ++i) {
+    if (singlePort && (i >= input_ports || !physical_port_enabled(i))) continue;
     controller_state_t& frame = inputFrame(i);
     dtype[i] = SAT_DEVICE_NONE;
     stableMegadriveType[i] = SAT_DEVICE_NONE;
@@ -158,7 +175,6 @@ void RZInputSaturn::setup() {
     frame.HAS_BTN_START = 1;
     frame.sticks_precision_bits = ANALOG_STICK_PRECISION_8;
   }
-
   // Manual modes should only parse their selected protocol. Leaving both
   // enabled lets some MegaDrive button patterns look like Saturn IDs.
   switch (getInternalMode()) {
@@ -171,6 +187,10 @@ void RZInputSaturn::setup() {
     default:
       satlibconfig = SatLibConfig_default;
       break;
+  }
+  if (singlePort) {
+    satlibconfig.enable_sattap = false;
+    satlibconfig.enable_megatap = false;
   }
 
   for (uint8_t i = 0; i < input_ports; ++i) {
@@ -231,5 +251,7 @@ void RZInputSaturn::setup2() {
     setPortLed(i, HIGH);
   }
 
-  output_apply_automatic_switch_profile_for_input_mode(deviceMode);
+  if (!usesSinglePhysicalPort()) {
+    output_apply_automatic_switch_profile_for_input_mode(deviceMode);
+  }
 }

@@ -62,6 +62,9 @@
 #include "../input/autodetect/Input_AutoDetect.h"
 #include "../input/autodetect/input_autodetect_benchmark.h"
 #endif
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+#include "../input/mixed/input_mixed_runtime_state.h"
+#endif
 #include "../menu/quick_config.h"
 #include "../menu/menu_bridge.h"
 #include "../menu/menu_idle_runtime.h"
@@ -169,6 +172,12 @@ bool handleAutodetectSerialCommand(const char* command, Print& out) {
       !serialTokenEquals(command, "ADSCAN")) {
     return false;
   }
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  if (inputMixedModeActive()) {
+    out.println(F("ERR:AUTODETECT MIXED_ACTIVE"));
+    return true;
+  }
+#endif
 
   const DeviceEnum detectedMode = runAutoDetection(true);
   out.print(F("AUTODETECT RESULT="));
@@ -193,6 +202,12 @@ bool handleThreeDoProbeSerialCommand(const char* command, Print& out) {
   if (!serialTokenEquals(command, "3DOPROBE")) {
     return false;
   }
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  if (inputMixedModeActive()) {
+    out.println(F("ERR:3DOPROBE MIXED_ACTIVE"));
+    return true;
+  }
+#endif
 
   constexpr uint8_t kFrameCount = 4;
   for (uint8_t port = 0; port < kAutoDetectPortCount; ++port) {
@@ -1078,6 +1093,9 @@ bool handleSerialDebugCommand(const char* command, Print& out) {
     out.print(F(",CARD"));
 #endif
     out.print(F(",AUTODETECT,ADSCAN,3DOPROBE,UI <MENU|UP|DOWN|LEFT|RIGHT|OK|BACK|RESET>,OLED,OLED ON,OLED OFF,OLED RATE <HZ>,OLED FRAME"));
+#ifdef ENABLE_SERIAL_UI_BUTTONS
+    out.print(F(",UI BUTTON <LEFT|RIGHT|BOTH> <100..5000 ms>"));
+#endif
     featureModulesAppendSerialHelp(out);
     out.println();
     return true;

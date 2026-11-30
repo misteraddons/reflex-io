@@ -90,15 +90,16 @@ inline bool pixel(const Button& b, int x, int y, bool pressed, uint8_t fill=0) {
 }
 template<class Display> void draw(Display& display, Button b, bool pressed,
                                   int16_t col, int8_t panelOffset, uint8_t row=3,
-                                  uint8_t fill=0, const uint8_t* label=nullptr) {
+                                  uint8_t fill=0, const uint8_t* label=nullptr,
+                                  uint8_t panelTop=25, uint8_t panelBottom=63) {
   if (!b.w || !b.h || b.shape==Shape::Hidden) return;
   const bool labelOnly=label && b.shape!=Shape::Bar && (b.w<9 || b.h<9);
   if (labelOnly) b=labelBounds(b);
   const int16_t top=row*8+panelOffset+b.y;
   // Clip the write to this button's box, not the whole SSD1306 page. Updating a
   // lower button must never erase an adjacent upper button on the same page.
-  oled_pixel::Origin origin(panelOffset+b.y, top<25?25:top,
-                            top+b.h-1>63?63:top+b.h-1);
+  oled_pixel::Origin origin(panelOffset+b.y, top<panelTop?panelTop:top,
+                            top+b.h-1>panelBottom?panelBottom:top+b.h-1);
   for (uint8_t page=0;page<(b.h+7)/8;++page) {
     for (uint8_t x=0;x<b.w;++x) {
       const int16_t screenX=col+b.x+x;

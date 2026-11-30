@@ -1,6 +1,7 @@
 #include "Input_Snes.h"
 #include "famicom_network_reader.h"
 #include "../../core/device_runtime_state.h"
+#include "../mixed/input_mixed_runtime_state.h"
 
 namespace {
 
@@ -32,7 +33,15 @@ bool RZInputSnes::tryPollFamicomNetwork(uint8_t port) {
   if (!fcnet_active[port] && is_port_connected(port)) return false;
   SnesController& pad = snes_fcnet[port];
   const uint32_t now = micros();
-  if (int32_t(now - fcnet_next_read_us[port]) < 0) {
+  // A read waits only while its time is at most one probe interval ahead. The
+  // stamp is not moved while another controller holds the port, and a new
+  // session starts from zero, so it can be any age. micros() wraps every 71.6
+  // minutes, and a signed comparison took an old stamp for a read still to
+  // come through half of every period.
+  static_assert(FCNET_ACTIVE_POLL_US <= FCNET_PROBE_INTERVAL_US,
+                "the probe interval is the longest wait");
+  const uint32_t untilDue = fcnet_next_read_us[port] - now;
+  if (untilDue != 0 && untilDue <= FCNET_PROBE_INTERVAL_US) {
     if (!fcnet_active[port]) return false;
     pad.copyCurrentToLast();
     return true;
@@ -68,6 +77,10 @@ void RZInputSnes::resetFamicomNetworkPorts() {
 }
 
 void printFamicomNetworkRawDump(Print& out) {
+  if (inputMixedModeActive()) {
+    out.println(F("ERR:FCNET_UNAVAILABLE_IN_MIXED_INPUT"));
+    return;
+  }
   if (deviceMode != RZORD_NES && deviceMode != RZORD_SNES) {
     out.println(F("ERR:FCNET_NEEDS_NES_OR_SNES_INPUT"));
     return;

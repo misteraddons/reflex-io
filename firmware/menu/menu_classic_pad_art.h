@@ -3,6 +3,9 @@
 #include "oled_button_art.h"
 #include "menu_mouse_art.h"
 #include "menu_fishing_pad_art.h"
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+#include "../input/mixed/input_mixed_runtime_state.h"
+#endif
 
 // Classic-only physical artwork. These masks are display slots, not USB button
 // numbers. Existing electrical decoding and output mapping are unchanged.
@@ -11,11 +14,19 @@ using oled_button_art::Button;
 using oled_button_art::Shape;
 #if !defined(ARDUINO) || defined(PRODUCT_CLASSIC2USB)
 using namespace menu_pad_layouts_internal;
+inline bool compactN64(const PadButton* layout) {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT && defined(ENABLE_INPUT_N64)
+  return layout == padLayoutN64 && inputMixedModeActive();
+#else
+  (void)layout;
+  return false;
+#endif
+}
 #ifdef ENABLE_INPUT_PSX
 inline const PadButton flight[] = {
  {GPAD_UP,1,6,PAD_UP_ON,PAD_UP_OFF}, {GPAD_DOWN,3,6,PAD_DOWN_ON,PAD_DOWN_OFF},
  {GPAD_LEFT,2,0,PAD_LEFT_ON,PAD_LEFT_OFF}, {GPAD_RIGHT,2,12,PAD_RIGHT_ON,PAD_RIGHT_OFF},
- {GPAD_SELECT,1,15,PAD_RECT_ON,PAD_RECT_OFF}, {GPAD_START,1,27,PAD_RECT_ON,PAD_RECT_OFF},
+ {GPAD_SELECT,1,34,PAD_RECT_ON,PAD_RECT_OFF}, {GPAD_START,1,44,PAD_RECT_ON,PAD_RECT_OFF},
  {GPAD_L1,2,24,PAD_FACE_ON,PAD_FACE_OFF}, {GPAD_X,2,34,PAD_FACE_ON,PAD_FACE_OFF},
  {GPAD_Y,2,44,PAD_FACE_ON,PAD_FACE_OFF}, {GPAD_R1,2,54,PAD_FACE_ON,PAD_FACE_OFF},
  {GPAD_L2,3,24,PAD_FACE_ON,PAD_FACE_OFF}, {GPAD_A,3,34,PAD_FACE_ON,PAD_FACE_OFF},
@@ -66,7 +77,8 @@ inline const PadButton mission[] = {
  {GPAD_R1,2,48,PAD_FACE_ON,PAD_FACE_OFF},
 };
 #endif
-inline bool get(const PadButton* layout, const PadButton& key, Button& b) {
+inline bool get(const PadButton* layout, const PadButton& key, Button& b,
+                bool leftScreenEdge = false) {
   if (mouse_art::button(layout,key,b)) return true;
   const uint32_t m=key.mask;
   b={int8_t(key.col),int8_t(key.row*8),5,5,Shape::Round};
@@ -90,6 +102,20 @@ inline bool get(const PadButton* layout, const PadButton& key, Button& b) {
     b={int8_t(m==GPAD_B?40:51),16,9,9,Shape::Round};return true;
   }
   if (layout==padLayoutN64) {
+    if (compactN64(layout)) {
+      switch (m) {
+        case GPAD_L1: b = {21, 0, 5, 5, Shape::Rect}; return true;
+        case GPAD_L2: b = {29, 0, 7, 5, Shape::Rect}; return true;
+        case GPAD_R1: b = {39, 0, 5, 5, Shape::Rect}; return true;
+        case GPAD_START: b = {28, 8, 5, 5, Shape::Round}; return true;
+        case GPAD_B: b = {32, 16, 7, 7, Shape::Round}; return true;
+        case GPAD_A: b = {39, 24, 7, 7, Shape::Round}; return true;
+        case GPAD_X: b = {49, 1, 5, 5, Shape::Round}; return true;
+        case GPAD_Y: b = {44, 7, 5, 5, Shape::Round}; return true;
+        case GPAD_SELECT: b = {54, 7, 5, 5, Shape::Round}; return true;
+        case GPAD_R2: b = {49, 13, 5, 5, Shape::Round}; return true;
+      }
+    }
     if (m==GPAD_START) {b={27,8,5,5,Shape::Round};return true;}
     if (m==GPAD_L1 || m==GPAD_R1) {b={int8_t(m==GPAD_L1?18:36),0,5,5,Shape::Rect};return true;}
     if (m==GPAD_L2) {b={26,0,7,5,Shape::Rect};return true;}
@@ -103,7 +129,8 @@ inline bool get(const PadButton* layout, const PadButton& key, Button& b) {
     if (m==GPAD_Y) {b={40,10,12,7,Shape::KidneyH};return true;}
     if (m==GPAD_X) {b={54,18,7,12,Shape::KidneyV};return true;}
   }
-  bool sega=layout==padLayoutSaturn || layout==padLayoutSaturn3D;
+  const bool saturn=layout==padLayoutSaturn || layout==padLayoutSaturn3D;
+  bool sega=saturn;
 #ifdef ENABLE_INPUT_MEGADRIVE
   sega=sega || layout==padLayoutGenesis6;
   if (layout==padLayoutGenesis3) {
@@ -116,7 +143,9 @@ inline bool get(const PadButton* layout, const PadButton& key, Button& b) {
 #endif
   if (sega) {
     if (m==GPAD_START) {
-      b={21,18,7,5,Shape::Pill};
+      // The round gate shifts two columns inward when its left tip would clip.
+      // Match that shift for Start and center it between X and A.
+      b={int8_t((leftScreenEdge ? 23 : 21) + saturn),21,7,5,Shape::Pill};
       return true;
     }
     const bool upper=m==GPAD_X || m==GPAD_Y || m==GPAD_L1;
@@ -240,12 +269,36 @@ inline bool get(const PadButton* layout, const PadButton& key, Button& b) {
   return false;
 }
 inline int8_t directionShift(const PadButton* layout) {
+  if (compactN64(layout)) return 3;
 #ifdef ENABLE_INPUT_SMS
   if (layout==padLayoutSMS) return 6;
 #endif
   return 0;
 }
 inline int16_t column(const PadButton* layout, int16_t col) {
+#ifdef ENABLE_INPUT_MEGADRIVE
+  if (layout == padLayoutGenesis3 || layout == padLayoutGenesis6) return col + 1;
+#endif
+#if ADAPT_POLICY_MIXED_RETRO_INPUT && defined(ENABLE_INPUT_DREAMCAST)
+  if (layout == padLayoutDreamcast && inputMixedModeActive()) return col + 3;
+#endif
+  if (col == 0) {
+    // Preserve the gap to the next button when the wider D-pad hits the edge.
+    if (layout == padLayoutNES
+#ifdef ENABLE_INPUT_3DO
+        || layout == padLayout3DO
+#endif
+#ifdef ENABLE_INPUT_JPC
+        || layout == padLayoutJPC
+#endif
+#ifdef ENABLE_INPUT_PCE
+        || layout == padLayoutPCE
+#endif
+    ) return 2;
+#ifdef ENABLE_INPUT_JAGUAR
+    if (layout == padLayoutJaguar) return 3;
+#endif
+  }
   // The analog panel owns x=0..53 even where it is blank. Never place digital
   // ink in that erase span; the visible outer margins differ by only one pixel.
   return layout==padLayoutN64 && col==60 ? 54 : col;
@@ -297,7 +350,8 @@ template<class Display> void decoration(Display& display, const PadButton* layou
 #endif
 }
 #else
-inline bool get(const PadButton*, const PadButton&, Button&) {return false;}
+inline bool get(const PadButton*, const PadButton&, Button&, bool = false) {return false;}
+inline bool compactN64(const PadButton*) { return false; }
 inline int8_t directionShift(const PadButton*) {return 0;}
 inline int16_t column(const PadButton*, int16_t col) {return col;}
 #endif

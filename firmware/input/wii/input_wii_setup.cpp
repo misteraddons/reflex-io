@@ -2,6 +2,18 @@
 
 RZInputWii::RZInputWii() : RZInputModule() {}
 
+RZInputWii::~RZInputWii() {
+  if (initializedBusPort < input_ports) {
+    input_wii_config[initializedBusPort].wire->end();
+  }
+  releaseInputPortObjects(wii_classic);
+  releaseInputPortObjects(wii_nchuk);
+  #ifdef ENABLE_WII_GUITAR
+  releaseInputPortObjects(wii_guitar);
+  #endif
+  releaseInputPortObjects(wii);
+}
+
 bool RZInputWii::portEnabled(uint8_t port) const {
   return port < input_ports && (activePortMask & (uint8_t)(1u << port));
 }
@@ -90,7 +102,8 @@ void RZInputWii::setup() {
   initializedBusPair = INPUT_WII_PIN_PAIR_INVALID;
 
   for (uint8_t i = 0; i < input_ports; ++i) {
-    input_wii_config_t c = input_wii_config[i];
+    if (!portEnabled(i)) continue;
+    const input_wii_config_t& c = input_wii_config[i];
     haveController[i] = false;
     publishedController[i] = false;
     updateFailCount[i] = 0;
@@ -102,14 +115,6 @@ void RZInputWii::setup() {
     wii_last_digital_state[i] = 0;
     wii_last_analog_sticks_state[i] = 0;
     wii_last_analog_buttons_state[i] = 0;
-
-    if (!portEnabled(i)) {
-      if (i < MAX_USB_OUT) {
-        setInputFrameConnected(inputFrame(i), false);
-        clearInputFrameTypeName(inputFrame(i));
-      }
-      continue;
-    }
 
     wii[i] = new ExtensionPort(*c.wire);
     wii_classic[i] = new ClassicController::Shared(*wii[i]);

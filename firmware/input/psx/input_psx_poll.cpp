@@ -535,6 +535,15 @@ bool RZInputPSX::shouldPollController(uint8_t port, uint32_t nowUs) {
   return true;
 }
 
+void RZInputPSX::applyMixedPollCadence(uint32_t startedUs) {
+  // The child scheduler timestamps the start of a poll, while the SPI driver
+  // enforces attention spacing from its last transaction's end. Leave that
+  // gap in the scheduler to avoid busy-waiting with the peer ready to poll.
+  const PsxDriver& driver = *psxControllerDriver[singleControllerPort()];
+  const uint32_t safeInterval = micros() - startedUs + driver.getAttentionInterval() + 1;
+  pollInterval = max(pollInterval, safeInterval);
+}
+
 bool RZInputPSX::poll() {
 #if defined(ADAPT_FEATURE_PS2_IR_CAPTURE)
   // Also hold after restore/freeze: normal acquisition would send 61/04 again.
@@ -542,8 +551,10 @@ bool RZInputPSX::poll() {
 #endif
   debugPollLoops++;
   beginPollCycle();
+  const bool singlePort = usesSinglePhysicalPort();
+  const uint32_t startedUs = singlePort ? micros() : 0;
 
-  if (psxMemoryCardBridgeActive()) {
+  if (psxMemoryCardBridgeActive(memoryCardPollMask())) {
     return endPollCycle();
   }
 
@@ -560,49 +571,56 @@ bool RZInputPSX::poll() {
   }
 
   if (isJogcon) {
+    const uint8_t port = singleControllerPort();
     // Match the protocol-safe PSX cadence. A zero interval continuously
     // retriggers SPI/ACK transactions and can starve the cooperative runtime
     // until serial, OLED, and controller delivery all stop responding.
     pollInterval = 500; // 0.5 ms
     pollInterval = psx_poll::pollIntervalUs(psx_poll_timing, pollInterval);
-    updateControllerAttentionInterval(0, lastProto[0]);
-    controller_state_t& frame = inputFrame(0);
-    if (!haveController[0]) {
+    updateControllerAttentionInterval(port, lastProto[port]);
+    controller_state_t& frame = inputFrame(port);
+    if (!haveController[port]) {
       init_jogcon();
-      if (haveController[0]) {
-        markControllerAlive(0);
+      if (haveController[port]) {
+        markControllerAlive(port);
       }
-    } else if (!psx[0]->read()) {
+    } else if (!psx[port]->read()) {
       // Input-presence grace must not also be a motor-command grace period.
       queueJogconMotorStop();
-      stopRumble(0);  // Best effort now; the next regular poll also sends STOP.
-      if (shouldDropController(0)) {
-        markControllerDisconnected(0);
+      stopRumble(port);  // Best effort now; the next regular poll also sends STOP.
+      if (shouldDropController(port)) {
+        markControllerDisconnected(port);
       }
     } else {
-      markControllerAlive(0);
-      handleJogconData();
+      const PsxControllerProtocol proto = psx[port]->getProtocol();
+      if (singlePort && proto != PSPROTO_JOGCON && proto != PSPROTO_DIGITAL) {
+        markControllerDisconnected(port);
+      } else {
+        markControllerAlive(port);
+        handleJogconData();
+      }
     }
 
-    setInputFrameConnected(frame, haveController[0]);
-    if (haveController[0])
+    setInputFrameConnected(frame, haveController[port]);
+    if (haveController[port])
       update_jogcon_display_name();
     else
       clearInputFrameTypeName(frame);
-    if (haveController[0]) {
+    if (haveController[port]) {
       input_psx_debug_update_slot(
-        0,
+        port,
         true,
-        (uint8_t)psx[0]->getProtocol(),
+        (uint8_t)psx[port]->getProtocol(),
         jogcon_newbtn,
         0,
-        psxDebugFlags(isMultitap, isNeGcon, isJogcon, isGuncon, isMouse[0],
-                      isIRRemote, isDancePad[0])
+        psxDebugFlags(isMultitap, isNeGcon, isJogcon, isGuncon, isMouse[port],
+                      isIRRemote, isDancePad[port])
       );
     } else {
-      input_psx_debug_clear_slot(0);
+      input_psx_debug_clear_slot(port);
     }
-    setUpdated(0);
+    setUpdated(port);
+    if (singlePort) applyMixedPollCadence(startedUs);
     return endPollCycle();
   }
 
@@ -627,9 +645,10 @@ bool RZInputPSX::poll() {
       // from being acquired. This matches RetroZordReborn's proven 2P path.
       bool found = psx[i] != nullptr && psxControllerDriver[i] != nullptr &&
                    psx[i]->begin(*psxControllerDriver[i]);
+      if (singlePort && found && !supportsMixedPadProtocol(psx[i]->getProtocol())) found = false;
       // The receiver can remain in 61-only mode across a warm restart.
       // Probe at a bounded cadence after normal-address acquisition fails.
-      if (!found && psx[i] != nullptr && psxControllerDriver[i] != nullptr &&
+      if (!singlePort && !found && psx[i] != nullptr && psxControllerDriver[i] != nullptr &&
           static_cast<int32_t>(millis() - nextIrProbeMs[i]) >= 0) {
         nextIrProbeMs[i] = millis() + 100;
         found = psx[i]->detectIR();
@@ -642,7 +661,7 @@ bool RZInputPSX::poll() {
         markControllerAlive(i);
         resetFishingState(i);
         clearPhysicalFallbackLatches();
-        if (psx[i]->getProtocol() == PSPROTO_DIGITAL && psx[i]->detectIR()) {
+        if (!singlePort && psx[i]->getProtocol() == PSPROTO_DIGITAL && psx[i]->detectIR()) {
           isIRRemote = true;
         } else if (psx[i]->getProtocol() != PSPROTO_IRREMOTE) {
           armAnalogProbe(i);
@@ -724,6 +743,12 @@ bool RZInputPSX::poll() {
         markControllerAlive(i);
         resetState(i);
         proto = psx[i]->getProtocol();
+        if (singlePort && !supportsMixedPadProtocol(proto)) {
+          markControllerDisconnected(i);
+          clearInputFrameTypeName(frame);
+          input_psx_debug_clear_slot(i);
+          continue;
+        }
         const bool mouseNow = proto == PSPROTO_MOUSE;
         if (isMouse[i] != mouseNow) {
           if (!mouseNow) {
@@ -733,6 +758,7 @@ bool RZInputPSX::poll() {
           resetClassicMouseMotion(i);
           isMouse[i] = mouseNow;
         }
+        invalidateRumbleAfterDigitalReports(i, proto);
         if (lastProto[i] != proto) resetFishingState(i);
         lastProto[i] = proto;
         setClassicMouseInput(i, isMouse[i]);
@@ -812,7 +838,7 @@ bool RZInputPSX::poll() {
           //  0 X X 0 0
           // A hitbox without SOCD can produce the same combo briefly, so it
           // must be held continuously before this port switches mapping.
-          if (!isCrazyHit[i] && specialDpadMask[i] == 0 && !isDancePad[i] &&
+          if (!singlePort && !isCrazyHit[i] && specialDpadMask[i] == 0 && !isDancePad[i] &&
               proto == PSPROTO_DIGITAL &&
               psx[i]->buttonPressed(PSB_PAD_UP) && psx[i]->buttonPressed(PSB_PAD_LEFT) &&
               psx[i]->buttonPressed(PSB_PAD_RIGHT) && psx[i]->buttonPressed(PSB_PAD_DOWN) &&
@@ -828,7 +854,7 @@ bool RZInputPSX::poll() {
           } else {
             crazyHitComboSinceMs[i] = 0;
           }
-          if (!isCrazyHit[i] && specialDpadMask[i] == 0 && !isDancePad[i]) {
+          if (!singlePort && !isCrazyHit[i] && specialDpadMask[i] == 0 && !isDancePad[i]) {
             updateBeatmaniaPicture(i, proto);
             updateBeatmaniaTurntable(i);
           }
@@ -951,7 +977,7 @@ bool RZInputPSX::poll() {
     // Guitar Freaks: L+R held on Digital mode, or on DualShock with the
     // right analog X axis pinned to max (0xFF)
     // Both must be held since the pad connected (konamiDpadSignature()).
-    if (haveController[i] && !isMouse[i] && specialDpadMask[i] == 0 && !isCrazyHit[i] && !isDancePad[i]) {
+    if (!singlePort && haveController[i] && !isMouse[i] && specialDpadMask[i] == 0 && !isCrazyHit[i] && !isDancePad[i]) {
       specialDpadMask[i] = konamiDpadSignature(i, psx[i]->getProtocol());
     }
 
@@ -968,7 +994,7 @@ bool RZInputPSX::poll() {
     // Note: Auto-detection may not be reliable; a dance pad that never holds
     // the pair that long needs D-pad set to Buttons by hand
     // Once detected, stays detected until controller disconnects
-    if (haveController[i] && !isMouse[i] && !isDancePad[i] && !isCrazyHit[i] && specialDpadMask[i] == 0) {
+    if (!singlePort && haveController[i] && !isMouse[i] && !isDancePad[i] && !isCrazyHit[i] && specialDpadMask[i] == 0) {
       const bool upDown = isReadSuccess && frame.PAD_U && frame.PAD_D;
       const bool leftRight = frame.PAD_L && frame.PAD_R;
       if (upDown && !leftRight) {
@@ -1053,7 +1079,7 @@ bool RZInputPSX::poll() {
     setUpdated(i); //todo only updade when state changes
   } // end for ports
 
-  updateTransientDancePadOverride();
+  if (!singlePort) updateTransientDancePadOverride();
 
   //pollInterval = 16000; // 16 ms
   //pollInterval = 1000; // 1 ms
@@ -1080,6 +1106,7 @@ bool RZInputPSX::poll() {
   }
   // A Poll Rate or Cmd Gap chosen in Adapt.html or over serial replaces the choice above.
   pollInterval = psx_poll::pollIntervalUs(psx_poll_timing, pollInterval);
+  if (singlePort) applyMixedPollCadence(startedUs);
 
 #if defined(ADAPT_FEATURE_PS2_IR_CAPTURE)
   // Slow only normal single-controller polling; keep its transport and settings.

@@ -6,6 +6,7 @@
 
 #include "MapleLib.h"
 #include "MapleMouseProtocol.h"
+#include "MapleKeyboardProtocol.h"
 #include "hardware/pio.h"
 #include "hardware/dma.h"
 #include "hardware/irq.h"
@@ -14,7 +15,13 @@
 #include "../../platform/latency_trace_gpio.h"
 
 // Include PIO programs
+#if ADAPT_POLICY_MAPLE_COMPACT_TX
+#include "MapleCompactTx.h"
+#include "maple_compact_out.pio.h"
+static const auto& maple_out_program = maple_compact_out_program;
+#else
 #include "maple_out.pio.h"
+#endif
 #include "maple_in.pio.h"
 
 // Timing constants
@@ -182,6 +189,20 @@ static bool loadPioPrograms() {
     maple_pio0_free = countPioFreeSlots(pio0);
     maple_pio1_free = countPioFreeSlots(pio1);
 
+#if ADAPT_POLICY_MAPLE_COMPACT_TX
+    static_assert(sizeof(maple_compact_out_program_instructions) +
+                  sizeof(maple_in_program_instructions) == 32 * sizeof(uint16_t));
+    // Keep PIO0 available for Joybus or CD-i. Both Maple programs together
+    // occupy all of PIO1, so first verify that the entire block is free.
+    if (maple_pio1_free != 32) {
+        maple_init_fail_reason = 1;
+        return false;
+    }
+    pio_out = pio_in = pio1;
+    maple_pio_out_block = maple_pio_in_block = 1;
+    maple_out_offset = pio_add_program(pio_out, &maple_out_program);
+    maple_in_offset = pio_add_program(pio_in, &maple_in_program);
+#else
     // Try to find a PIO block for the output program (31 instructions)
     // Try pio0 first, then pio1
     pio_out = nullptr;
@@ -213,6 +234,7 @@ static bool loadPioPrograms() {
         return false;
     }
     maple_in_offset = pio_add_program(pio_in, &maple_in_program);
+#endif
 
     pio_programs_loaded = true;
     return true;
@@ -249,6 +271,9 @@ bool MaplePort::begin(uint _pinA) {
     if (sm_o < 0 || sm_i < 0) {
         if (sm_o >= 0) pio_sm_unclaim(pio_out, sm_o);
         if (sm_i >= 0) pio_sm_unclaim(pio_in, sm_i);
+#if ADAPT_POLICY_MAPLE_COMPACT_TX
+        unloadPioProgramsIfUnused();
+#endif
         maple_init_fail_reason = (sm_o < 0) ? 3 : 4;  // sm_out or sm_in fail
         return false;
     }
@@ -265,6 +290,9 @@ bool MaplePort::begin(uint _pinA) {
         if (dma_read_channel >= 0) dma_channel_unclaim(dma_read_channel);
         pio_sm_unclaim(pio_out, sm_out);
         pio_sm_unclaim(pio_in, sm_in);
+#if ADAPT_POLICY_MAPLE_COMPACT_TX
+        unloadPioProgramsIfUnused();
+#endif
         maple_init_fail_reason = (dma_write_channel < 0) ? 5 : 6;  // dma_write or dma_read fail
         return false;
     }
@@ -278,7 +306,11 @@ bool MaplePort::begin(uint _pinA) {
     gpio_pull_up(pinB);
 
     // Initialize PIO state machines
+#if ADAPT_POLICY_MAPLE_COMPACT_TX
+    maple_compact_out_program_init(pio_out, sm_out, maple_out_offset, pinA);
+#else
     maple_out_program_init(pio_out, sm_out, maple_out_offset, pinA);
+#endif
     maple_in_program_init(pio_in, sm_in, maple_in_offset, pinA);
 
     // Configure write DMA (memory -> PIO TX FIFO)
@@ -428,7 +460,82 @@ void MaplePort::resetPio() {
     pio_sm_exec(pio_in, sm_in, pio_encode_jmp(maple_in_offset));
 }
 
+#if ADAPT_POLICY_MAPLE_COMPACT_TX
+// The input loop and serial accessory operations execute synchronously on the
+// same core. Reuse one scratch buffer for both physical ports in this target.
+static uint32_t compact_tx_samples[maple_compact_tx::MaxSampleWords];
+static_assert(maple_compact_tx::MaxWireWords + 1 == MAPLE_MAX_PACKET_WORDS);
+
+template <typename OnRelease>
+static bool transmitCompactMaple(uint sm, uint pin_a, int dma, const uint32_t* wire,
+                                 size_t wire_words, OnRelease on_release) {
+    const size_t samples = maple_compact_tx::encode(
+        wire, wire_words, compact_tx_samples, maple_compact_tx::MaxSampleWords);
+    if (!samples) {
+        maple_write_fail++;
+        return false;
+    }
+
+    pio_sm_set_enabled(pio_out, sm, false);
+    pio_sm_clear_fifos(pio_out, sm);
+    pio_sm_restart(pio_out, sm);
+    pio_interrupt_clear(pio_out, sm);
+    pio_sm_exec(pio_out, sm, pio_encode_jmp(maple_out_offset));
+    const uint32_t pin_mask = 3u << pin_a;
+    pio_sm_set_pins_with_mask(pio_out, sm, pin_mask, pin_mask);
+    pio_gpio_init(pio_out, pin_a);
+    pio_gpio_init(pio_out, pin_a + 1);
+    pio_sm_set_consecutive_pindirs(pio_out, sm, pin_a, 2, true);
+
+    pio_sm_put(pio_out, sm, samples - 1);
+    pio_sm_exec_wait_blocking(pio_out, sm, pio_encode_pull(false, true));
+    pio_sm_exec_wait_blocking(pio_out, sm, pio_encode_out(pio_x, 32));
+    // Prime the buffer before enabling the SM so OUT cannot stall at startup.
+    pio_sm_put(pio_out, sm, compact_tx_samples[0]);
+    const uint32_t stall_flag = 1u << (PIO_FDEBUG_TXSTALL_LSB + sm);
+    pio_out->fdebug = stall_flag;
+    dma_channel_set_read_addr(dma, compact_tx_samples + 1, false);
+    dma_channel_set_trans_count(dma, (samples + 15) / 16 - 1, false);
+    dma_channel_start(dma);
+    pio_sm_set_enabled(pio_out, sm, true);
+
+    const uint32_t start = micros();
+    bool saw_low_a = false;
+    bool saw_low_b = false;
+    bool completed;
+    do {
+        completed = pio_interrupt_get(pio_out, sm);
+        if (completed) break;
+        saw_low_a |= !gpio_get(pin_a);
+        saw_low_b |= !gpio_get(pin_a + 1);
+    } while (micros() - start <= MAPLE_WRITE_TIMEOUT_US);
+
+    const bool success = completed && !(pio_out->fdebug & stall_flag);
+    if (success) {
+        // Both SMs already see the same GPIO mux. Start RX immediately once
+        // TX signals that its pins have been released.
+        on_release();
+    }
+    pio_sm_set_enabled(pio_out, sm, false);
+    pio_interrupt_clear(pio_out, sm);
+    if (!success) {
+        dma_channel_abort(dma);
+        pio_sm_set_consecutive_pindirs(pio_out, sm, pin_a, 2, false);
+        releaseMaplePins(pin_a, pin_a + 1);
+        maple_write_fail++;
+        return false;
+    }
+
+    if (saw_low_a) maple_tx_low_seen_a++;
+    if (saw_low_b) maple_tx_low_seen_b++;
+    return true;
+}
+#endif
+
 bool MaplePort::writePacket(uint8_t cmd, uint8_t recipient, const uint32_t* data, uint8_t len) {
+#if ADAPT_POLICY_MAPLE_COMPACT_TX
+    if (len > MAPLE_MAX_PACKET_WORDS - 3) return false;
+#endif
     // Build packet in write buffer
     // Format: [bit_count] [frame_word] [data...] [crc_byte]
     //
@@ -480,6 +587,12 @@ bool MaplePort::writePacket(uint8_t cmd, uint8_t recipient, const uint32_t* data
         return false;  // Bus busy
     }
 
+#if ADAPT_POLICY_MAPLE_COMPACT_TX
+    if (!transmitCompactMaple(sm_out, pinA, dma_write_channel, write_buffer + 1,
+                              words_to_send - 1, [] {})) {
+        return false;
+    }
+#else
     // Reset and configure output PIO
     pio_sm_set_enabled(pio_out, sm_out, false);
     pio_sm_clear_fifos(pio_out, sm_out);
@@ -534,6 +647,7 @@ bool MaplePort::writePacket(uint8_t cmd, uint8_t recipient, const uint32_t* data
 
     // Disable output state machine
     pio_sm_set_enabled(pio_out, sm_out, false);
+#endif
 
     // Ensure pins are back to input mode for receiving response
     gpio_set_dir(pinA, GPIO_IN);
@@ -547,6 +661,7 @@ bool MaplePort::writePacket(uint8_t cmd, uint8_t recipient, const uint32_t* data
 
 bool MaplePort::readPacket(uint32_t* data, uint8_t* len, uint32_t timeout_us) {
     mouse_rx_checksum_valid = false;
+    keyboard_rx_checksum_valid = false;
     // Input PIO is already running (started by writeAndRead).
     // Wait for first data up to timeout_us, then drain with inter-word timeout.
     uint32_t start_wait = micros();
@@ -669,6 +784,7 @@ bool MaplePort::readPacket(uint32_t* data, uint8_t* len, uint32_t timeout_us) {
     }
 
     mouse_rx_checksum_valid = mapleMouseChecksumValid(data, words_received, irq_seen);
+    keyboard_rx_checksum_valid = mapleKeyboardChecksumValid(data, words_received, irq_seen);
     maple_read_ok++;
     *len = pkt_len + 1;  // +1 for frame word
 
@@ -678,6 +794,9 @@ bool MaplePort::readPacket(uint32_t* data, uint8_t* len, uint32_t timeout_us) {
 // Combined write and read - starts input PIO BEFORE transmitting to catch immediate response
 bool MaplePort::writeAndRead(uint8_t cmd, uint8_t recipient, const uint32_t* txData, uint8_t txLen,
                               uint32_t* rxData, uint8_t* rxLen, uint32_t timeout_us) {
+#if ADAPT_POLICY_MAPLE_COMPACT_TX
+    if (txLen > MAPLE_MAX_PACKET_WORDS - 3) return false;
+#endif
     // Build packet in write buffer (same as writePacket)
     uint32_t frame = ((uint32_t)cmd << 24) | ((uint32_t)recipient << 16) | (0x00 << 8) | txLen;
     uint32_t total_bits = 32 + (txLen * 32) + 8;
@@ -738,6 +857,12 @@ bool MaplePort::writeAndRead(uint8_t cmd, uint8_t recipient, const uint32_t* txD
         // Pre-arm input capture before transmit.
         prepare_input_capture();
 
+#if ADAPT_POLICY_MAPLE_COMPACT_TX
+        if (!transmitCompactMaple(sm_out, pinA, dma_write_channel, write_buffer + 1,
+                                  words_to_send - 1, start_input_capture)) {
+            return false;
+        }
+#else
         // Configure and start output PIO
         pio_sm_set_enabled(pio_out, sm_out, false);
         pio_sm_clear_fifos(pio_out, sm_out);
@@ -826,6 +951,7 @@ bool MaplePort::writeAndRead(uint8_t cmd, uint8_t recipient, const uint32_t* txD
 
         // Start RX after TX has fully completed so we don't lock onto host TX.
         start_input_capture();
+#endif
     }
 
     // Optional low-level Maple bus diagnostic. Keep disabled for normal input
@@ -971,9 +1097,14 @@ void MaplePort::update() {
                 bool swapped_is_controller = (func_swapped & MAPLE_FUNC_CONTROLLER) != 0;
                 bool native_is_mouse = (func_native & MAPLE_FUNC_MOUSE) != 0;
                 bool swapped_is_mouse = (func_swapped & MAPLE_FUNC_MOUSE) != 0;
+                bool native_is_keyboard = (func_native & MAPLE_FUNC_KEYBOARD) != 0;
+                bool swapped_is_keyboard = (func_swapped & MAPLE_FUNC_KEYBOARD) != 0;
                 bool use_swapped = !native_is_controller && swapped_is_controller;
                 if (!native_is_controller && !swapped_is_controller)
                     use_swapped = !native_is_mouse && swapped_is_mouse;
+                if (!native_is_controller && !swapped_is_controller &&
+                    !native_is_mouse && !swapped_is_mouse)
+                    use_swapped = !native_is_keyboard && swapped_is_keyboard;
 
                 device_info.func = use_swapped ? func_swapped : func_native;
                 last_seen_func = device_info.func;
@@ -989,9 +1120,10 @@ void MaplePort::update() {
                 device_info.standby_power = mapleInfoBe16(response, len, use_swapped, 92);
                 device_info.max_power = mapleInfoBe16(response, len, use_swapped, 94);
 
-                if (device_info.func & (MAPLE_FUNC_CONTROLLER | MAPLE_FUNC_MOUSE)) {
+                if (device_info.func & (MAPLE_FUNC_CONTROLLER | MAPLE_FUNC_MOUSE | MAPLE_FUNC_KEYBOARD)) {
                     mouse = DreamcastMouseCondition{};
                     mouse_fresh = false;
+                    keyboard = DreamcastKeyboardCondition{};
                     connected = true;
                     uint8_t candidate_addr = response_sender;
                     if (candidate_addr != 0x20 && candidate_addr != 0x40 && candidate_addr != 0x80) {
@@ -1022,7 +1154,9 @@ void MaplePort::update() {
     // If connected, poll controller
     if (connected) {
         // Send get condition command
-        uint32_t func = (device_info.func & MAPLE_FUNC_CONTROLLER) ? MAPLE_FUNC_CONTROLLER : MAPLE_FUNC_MOUSE;
+        uint32_t func = (device_info.func & MAPLE_FUNC_CONTROLLER) ? MAPLE_FUNC_CONTROLLER
+                      : (device_info.func & MAPLE_FUNC_MOUSE) ? MAPLE_FUNC_MOUSE
+                      : MAPLE_FUNC_KEYBOARD;
         uint32_t response[MAPLE_MAX_PACKET_WORDS];
         uint8_t len = 0;
 
@@ -1038,6 +1172,17 @@ void MaplePort::update() {
                     decodeMapleMouseCondition(response, len, device_addr, decoded)) {
                     mouse = decoded;
                     mouse_fresh = true;
+                    consecutive_fail_count = 0;
+                    status = MapleBusStatus::READ_COMPLETE;
+                } else {
+                    status = MapleBusStatus::ERROR;
+                    register_failure();
+                }
+            } else if (func == MAPLE_FUNC_KEYBOARD) {
+                DreamcastKeyboardCondition decoded = keyboard;
+                if (keyboard_rx_checksum_valid &&
+                    decodeMapleKeyboardCondition(response, len, device_addr, decoded)) {
+                    keyboard = decoded;
                     consecutive_fail_count = 0;
                     status = MapleBusStatus::READ_COMPLETE;
                 } else {

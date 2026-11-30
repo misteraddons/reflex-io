@@ -147,7 +147,7 @@ def build_catalog(legacy_repo: Path) -> dict[str, object]:
                 "id": "jvsio2usb",
                 "display_name": "Reflex Adapt JVSIO2USB",
                 "backend": "rp2040-uf2",
-                # MiSTer mode; 16d0:14f7 is shared with the Reflex Nova.
+                # MiSTer mode; 16d0:14f7 is shared with another device.
                 "runtime_vid_pid": ["16d0:1460"],
                 "release_feed": (
                     "https://api.github.com/repos/misteraddons/reflex-io/releases"

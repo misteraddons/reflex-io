@@ -48,8 +48,8 @@ licenses and are listed below.
 | [FreeRTOS Kernel](https://github.com/FreeRTOS/FreeRTOS-Kernel) V10.5.1, through ESP-IDF | Modern2USB ESP32 image: scheduler | MIT; `third_party/licenses/FreeRTOS-Kernel-LICENSE.md` |
 | [http_parser](https://github.com/nodejs/http-parser), through ESP-IDF | Modern2USB ESP32 image: HTTP request parsing for the portal; based on NGINX | MIT-style; `third_party/licenses/http_parser-LICENSE.txt` |
 | [SPIFFS by Peter Andersson](https://github.com/pellepl/spiffs), through ESP-IDF | Modern2USB ESP32 image: BlueRetro configuration storage | MIT; `third_party/licenses/SPIFFS-LICENSE` |
-| [TLSF by Matthew Conte](https://github.com/mattconte/tlsf), through ESP-IDF | Modern2USB ESP32 image: heap allocator | BSD-3-Clause; SPDX header in ESP-IDF's `components/heap/tlsf/tlsf.c` |
-| Xtensa port and HAL by Cadence Design Systems, through ESP-IDF | Modern2USB ESP32 image: interrupt vectors and `libxt_hal` | MIT; license text in ESP-IDF's `components/xtensa/include/xtensa_context.h` |
+| [TLSF by Matthew Conte](https://github.com/mattconte/tlsf), through ESP-IDF | Modern2USB ESP32 image: heap allocator | BSD-3-Clause; `third_party/licenses/TLSF-BSD-3-Clause-LICENSE` (copyright and SPDX identifier from ESP-IDF `components/heap/tlsf/tlsf.c`) |
+| Xtensa port and HAL by Cadence Design Systems, through ESP-IDF | Modern2USB ESP32 image: interrupt vectors and `libxt_hal` | MIT; `third_party/licenses/Cadence-Xtensa-MIT-LICENSE` (copied from ESP-IDF `components/xtensa/include/xtensa_context.h`) |
 | [newlib](https://sourceware.org/newlib/), in the Espressif Xtensa toolchain 14.2.0 | Modern2USB ESP32 image: C library (`libc`, `libm`) | Collection of permissive licenses; `third_party/licenses/newlib-COPYING.NEWLIB` |
 | [GCC runtime libraries](https://gcc.gnu.org/), in the same toolchain | Modern2USB ESP32 image: `libgcc` and `libstdc++` | GPL-3.0 with the GCC Runtime Library Exception; `third_party/licenses/GCC-COPYING.RUNTIME` |
 | [Pico-PIO-USB by sekigon-gonnoc](https://github.com/sekigon-gonnoc/Pico-PIO-USB) | RP2040 PIO USB support | `third_party/Pico_PIO_USB/LICENSE` |
@@ -100,8 +100,8 @@ bucanero/dreamcast-saves use the GPL-3.0 license copies noted above.
 No license copy is bundled for the ndeadly research (none is declared
 upstream), SDL (no SDL source is vendored) or PicoSwitch2 (nothing is copied).
 liblfds publishes no license file, so its terms are recorded in
-`third_party/licenses/liblfds-license-statement.md`. TLSF and the Cadence Xtensa
-port state their terms in source headers rather than a license file.
+`third_party/licenses/liblfds-license-statement.md`. TLSF and the Cadence Xtensa port state their terms in source headers;
+their license notices are also copied under `third_party/licenses/`.
 Our own Switch 2 Pro research is under
 `third_party/licenses/Reflex-Switch2-Pro-Research-LICENSE`, which does not
 cover the ndeadly material.

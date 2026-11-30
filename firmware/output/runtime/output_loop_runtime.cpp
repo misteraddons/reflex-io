@@ -57,10 +57,45 @@
 static_assert(CFG_TUD_HID == 6, "CFG_TUD_HID must be 6 for 6-player multitap support");
 #endif
 
+#ifdef ENABLE_OUTPUT_PS5
+// The S5's DualSense identity and its held feature reads
+// (output_ps5_dualsense_runtime.h, defined with C linkage inside out_usb.h).
+extern "C" void ps5UsbOutputService();
+#endif
+
 namespace {
 
 UsbDeviceRuntimeDiagnostics usbDeviceDiag{};
 uint32_t lastUsbTaskUs = 0;
+#ifdef ENABLE_OUTPUT_PS5
+constexpr uint32_t kPs5UsbDisconnectMs = 250;
+bool ps5UsbDetachedForReconnect = false;
+uint32_t ps5UsbDetachedAtMs = 0;
+
+void servicePs5UsbReconnect() {
+  if (get_effective_output_mode() != OUTPUT_PS5 ||
+      !productOutputTransportAllowsUsbConnect()) {
+    return;
+  }
+  if (ps5UsbDetachedForReconnect) {
+    if (millis() - ps5UsbDetachedAtMs < kPs5UsbDisconnectMs ||
+        !ps_auth_dongle_ps5_signer_connected()) {
+      return;
+    }
+    UsbDeviceLock lock;
+    tud_connect();
+    ps5UsbDetachedForReconnect = false;
+    return;
+  }
+  if (tud_mounted() && !tud_suspended() &&
+      ps_auth_dongle_take_ps5_usb_reconnect()) {
+    UsbDeviceLock lock;
+    tud_disconnect();
+    ps5UsbDetachedForReconnect = true;
+    ps5UsbDetachedAtMs = millis();
+  }
+}
+#endif
 #ifdef ADAPT_OUTPUT_USB_DEVICE
 uint32_t lastWakeButtons = 0;
 
@@ -73,6 +108,7 @@ bool outputModeAllowsRemoteWakeup(outputMode_t mode) {
     case OUTPUT_XINPUT:
     case OUTPUT_XINPUT2P:
     case OUTPUT_KEYBOARD:
+    case OUTPUT_ROTARY_MOUSE:
       return true;
     default:
       return false;
@@ -159,6 +195,11 @@ int8_t outputUsbSourcePortForInterfaceNumber(uint8_t interfaceNumber) {
 #ifdef ADAPT_OUTPUT_USB_DEVICE
 extern "C" void tud_mount_cb(void) {
   usbDeviceDiag.mount_count++;
+#ifdef ENABLE_OUTPUT_PS5
+  if (get_effective_output_mode() == OUTPUT_PS5) {
+    ps_auth_dongle_ps5_usb_host_mounted();
+  }
+#endif
   // Queue the active sources for the next normal prepare/send pass. Sending
   // here would expose raw frames before remaps, SOCD, turbo and hotkeys finish.
   requestFreshUsbCurrentStateDelivery();
@@ -190,6 +231,10 @@ void __not_in_flash_func(runOutputTransportSyncTasks)() {
   productOutputTransportTask();
   #ifdef ADAPT_OUTPUT_USB_DEVICE
   if (productOutputTransportIsActive()) return;
+  #ifdef ENABLE_OUTPUT_PS5
+  servicePs5UsbReconnect();
+  ps5UsbOutputService();
+  #endif
   #if defined(ARDUINO_ARCH_RP2040) && !defined(ARDUINO_ARCH_MBED)
   TinyUSB_Device_Task();
   #else

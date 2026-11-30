@@ -34,7 +34,9 @@ inline bool persistentEepromCommit() {
   eeprom_commit_retry_pending() = !committed;
   return committed;
 #else
-  return EEPROM.commit();
+  const bool committed = EEPROM.commit();
+  eeprom_commit_retry_pending() = !committed;
+  return committed;
 #endif
 }
 

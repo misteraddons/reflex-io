@@ -297,7 +297,7 @@ outputMode_t configuredHostOutputMode(uint8_t preference,
     return is_xinput2p_output_enabled() ? OUTPUT_XINPUT2P : dinputMode;
   }
   static const uint8_t modes[] = {
-    OUTPUT_KEYBOARD,
+    foldUnbuiltOutputPersona(OUTPUT_KEYBOARD),
     productWindowsXboxOnePreferenceMode(dinputMode),
     OUTPUT_PS3,
     OUTPUT_PS4,

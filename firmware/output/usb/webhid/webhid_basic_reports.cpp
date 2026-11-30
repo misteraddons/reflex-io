@@ -6,6 +6,9 @@
 #include "../../../core/device_runtime_state.h"
 #include "../../../firmware_build_info.h"
 #include "../../../input/autodetect/input_autodetect_runtime_state.h"
+#if ADAPT_POLICY_MIXED_RETRO_INPUT && defined(ENABLE_INPUT_DREAMCAST)
+#include "../../../input/mixed/input_mixed_runtime_state.h"
+#endif
 #include "../../../menu/menu_input_mode.h"
 #include "../../../menu/menu_mode_labels.h"
 #include "../../../menu/menu_mode_state.h"
@@ -161,6 +164,24 @@ uint16_t webhid_get_device_info_report(uint8_t* buffer) {
   info.reserved[5] = (output_autodetect_last_ms >> 8) & 0xFF;
   info.reserved[6] = output_autodetect_last_flags;
   info.reserved[7] = (uint8_t)autoDetectState;
+#if ADAPT_POLICY_MIXED_RETRO_INPUT && defined(ENABLE_INPUT_DREAMCAST)
+  if (inputMixedModeActive()) {
+    const DeviceEnum first = inputMixedPortMode(0);
+    const DeviceEnum second = inputMixedPortMode(1);
+    if (first == RZORD_DREAMCAST || second == RZORD_DREAMCAST) {
+      info.card_flags = WEBHID_INFO_FLAG_MIXED_VMU_DISABLED;
+      const DeviceEnum other = first == RZORD_DREAMCAST ? second : first;
+#ifdef ENABLE_INPUT_N64
+      if (other == RZORD_N64) info.card_flags |= WEBHID_INFO_FLAG_MIXED_N64_CARD;
+#endif
+#ifdef ENABLE_INPUT_PSX
+      if (other == RZORD_PSX || other == RZORD_PSX_JOG || other == RZORD_PSX_DANCE) {
+        info.card_flags |= WEBHID_INFO_FLAG_MIXED_PSX_CARD;
+      }
+#endif
+    }
+  }
+#endif
 
   memcpy(buffer, &info, sizeof(info));
   return WEBHID_REPORT_SIZE;

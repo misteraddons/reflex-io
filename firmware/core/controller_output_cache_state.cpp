@@ -27,6 +27,9 @@ void captureRawAnalogInputSnapshots(DeviceEnum mode) {
       snapshot.ly = frame.LY;
       snapshot.rx = frame.RX;
       snapshot.ry = frame.RY;
+      snapshot.paddle = frame.paddle;
+      snapshot.analog_buttons = frame.analog_buttons;
+      snapshot.analog_pad = frame.analog_pad;
     }
   }
 }

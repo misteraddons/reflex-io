@@ -1,4 +1,5 @@
 #include "Input_ColecoVision.h"
+#include "input_colecovision_runtime_state.h"
 
 const input_colecovision_config_t input_colecovision_config[2] = {
   { .up = HDMI_1_01, .down = HDMI_1_02, .left = HDMI_1_03, .right = HDMI_1_04,
@@ -46,7 +47,9 @@ uint8_t readNibble(const input_colecovision_config_t& pins) {
 RZInputColecoVision::RZInputColecoVision() : RZInputModule() {}
 
 RZInputColecoVision::~RZInputColecoVision() {
-  for (const input_colecovision_config_t& pins : input_colecovision_config) {
+  for (uint8_t p = 0; p < input_ports; ++p) {
+    if (!physical_port_enabled(p)) continue;
+    const input_colecovision_config_t& pins = input_colecovision_config[p];
     releaseSelect(pins.keypadSelect);
     releaseSelect(pins.joystickSelect);
   }
@@ -70,6 +73,7 @@ void RZInputColecoVision::setup() {
   setInputPortCount(input_ports);
 
   for (uint8_t p = 0; p < input_ports; ++p) {
+    if (!physical_port_enabled(p)) continue;
     const input_colecovision_config_t& pins = input_colecovision_config[p];
 
     const uint8_t inputs[] = {pins.up, pins.down, pins.left, pins.right, pins.fire,
@@ -83,6 +87,8 @@ void RZInputColecoVision::setup() {
     // Idle like the console: one select always low, the joystick's here.
     assertSelect(pins.joystickSelect);
 
+    colecovision_last_state[p] = 0;
+    colecovision_pending_state[p] = 0;
     if (p < MAX_USB_OUT) {
       controller_state_t& frame = inputFrame(p);
       frame.HAS_BTN_SELECT = 1;
@@ -95,7 +101,7 @@ void RZInputColecoVision::setup() {
 
 void RZInputColecoVision::setup2() {
   for (uint8_t i = 0; i < input_ports; ++i)
-    setPortLed(i, HIGH);
+    if (physical_port_enabled(i)) setPortLed(i, HIGH);
 }
 
 // Bits 0-3: joystick nibble, 4-7: keypad nibble, 8: left fire, 9: right fire.

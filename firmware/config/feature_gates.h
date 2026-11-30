@@ -26,6 +26,10 @@
 #if ADAPT_POLICY_FIRST_BOOT_SETUP && defined(ADAPT_FEATURE_OLED_DISPLAY) && \
     defined(ADAPT_FEATURE_MODE_BUTTON)
   #define ADAPT_FEATURE_FIRST_BOOT_SETUP 1
+  // Manual protocol catalogs and their EEPROM pair belong to retro inputs.
+  #if defined(ADAPT_CAP_RETRO_MODE_SETTINGS)
+    #define ADAPT_FEATURE_MANUAL_MODE_LISTS 1
+  #endif
 #endif
 #if defined(ADAPT_HAS_DEBUG_UART) && defined(ENABLE_DEBUG_UART) && \
     !defined(ADAPT_HARDWARE_STUB)

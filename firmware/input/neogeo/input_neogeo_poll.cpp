@@ -97,6 +97,7 @@ bool __not_in_flash_func(RZInputNeoGeo::poll)() {
   {
     LatencyPhaseTraceScope neogeoMapTrace(LATENCY_TRACE_PHASE_NEOGEO_MAP);
     for (uint8_t port = 0; port < input_ports; ++port) {
+      if (!physical_port_enabled(port)) continue;
       uint8_t i = port;
       const uint32_t pinState = gpioState & buttonMask[port];
       if (port == 0 && latencyTest.isEnabled()) {

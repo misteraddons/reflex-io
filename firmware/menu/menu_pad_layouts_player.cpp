@@ -7,37 +7,92 @@
 
 #include "../core/controller_frame_state.h"
 #include "../core/device_runtime_state.h"
+#ifdef ENABLE_INPUT_DREAMCAST
+#include "../core/dreamcast_twin_stick.h"
+#endif
 #include "../input/jaguar/input_jaguar_runtime_state.h"
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+#include "../input/mixed/input_mixed_runtime_state.h"
+#endif
 
 using namespace menu_pad_layouts_internal;
 
+namespace {
+#if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
+// A console mouse draws mouse art whatever its port runs. A mixed port's pad
+// layout comes from its input family, so before this an SNES or Saturn mouse
+// on a mixed port drew that family's pad (2026-11-28).
+bool mouseLayoutForType(const char* typeName, const PadButton** layout, uint8_t* layoutCount) {
+  if (!(std::strcmp(typeName,"SNES Mouse")==0 || std::strcmp(typeName,"Saturn Mouse")==0 ||
+        std::strcmp(typeName,"Sega Mouse")==0 ||
+        std::strcmp(typeName,"PSX Mouse")==0 || std::strcmp(typeName,"N64 Mouse")==0 ||
+        std::strcmp(typeName,"DC Mouse")==0 || std::strcmp(typeName,"CD-i Mouse")==0 ||
+        std::strcmp(typeName,"PCE Mouse")==0 || std::strcmp(typeName,"3DO Mouse")==0)) {
+    return false;
+  }
+  if (std::strcmp(typeName,"3DO Mouse")==0) {
+    *layout=mouse_art::three;
+    *layoutCount=sizeof(mouse_art::three)/sizeof(PadButton);
+    return true;
+  }
+  if (std::strcmp(typeName,"PCE Mouse")==0) {
+    *layout=mouse_art::pce;
+    *layoutCount=sizeof(mouse_art::pce)/sizeof(PadButton);
+    return true;
+  }
+  const bool saturn=std::strcmp(typeName,"Saturn Mouse")==0 || std::strcmp(typeName,"Sega Mouse")==0 || std::strcmp(typeName,"DC Mouse")==0;
+  *layout=saturn?mouse_art::saturn:mouse_art::snes;
+  *layoutCount=saturn?sizeof(mouse_art::saturn)/sizeof(PadButton):sizeof(mouse_art::snes)/sizeof(PadButton);
+  return true;
+}
+#endif
+}  // namespace
+
 void getLayoutForPlayer(uint8_t player, const PadButton** layout, uint8_t* layoutCount) {
   const char* layoutName = nullptr;
-  const char* typeName = controllerFrameConst(player).controller_type_name;
-
-#if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
-  if (std::strcmp(typeName,"SNES Mouse")==0 || std::strcmp(typeName,"Saturn Mouse")==0 ||
-      std::strcmp(typeName,"Sega Mouse")==0 ||
-      std::strcmp(typeName,"PSX Mouse")==0 || std::strcmp(typeName,"N64 Mouse")==0 ||
-      std::strcmp(typeName,"DC Mouse")==0 || std::strcmp(typeName,"CD-i Mouse")==0 ||
-      std::strcmp(typeName,"PCE Mouse")==0 || std::strcmp(typeName,"3DO Mouse")==0) {
-    if (std::strcmp(typeName,"3DO Mouse")==0) {
-      *layout=mouse_art::three;
-      *layoutCount=sizeof(mouse_art::three)/sizeof(PadButton);
-      return;
-    }
-    if (std::strcmp(typeName,"PCE Mouse")==0) {
-      *layout=mouse_art::pce;
-      *layoutCount=sizeof(mouse_art::pce)/sizeof(PadButton);
-      return;
-    }
-    const bool saturn=std::strcmp(typeName,"Saturn Mouse")==0 || std::strcmp(typeName,"Sega Mouse")==0 || std::strcmp(typeName,"DC Mouse")==0;
-    *layout=saturn?mouse_art::saturn:mouse_art::snes;
-    *layoutCount=saturn?sizeof(mouse_art::saturn)/sizeof(PadButton):sizeof(mouse_art::snes)/sizeof(PadButton);
+#ifdef ENABLE_INPUT_DREAMCAST
+  // A keyboard has no pad picture: Home draws its keys or typed text instead
+  // (menu_keyboard_home.h). An empty layout, not none, so the half stays part
+  // of the two-pad Home.
+  if (player < MAX_USB_OUT &&
+      std::strcmp(controllerFrameConst(player).controller_type_name, "DC Keyboard") == 0) {
+    static const PadButton kNoButtons[1] = {};
+    *layout = kNoButtons;
+    *layoutCount = 0;
     return;
   }
 #endif
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  if (inputMixedModeActive()) {
+    if (player >= INPUT_MIXED_PORT_COUNT || !controllerFrameConst(player).connected) {
+      *layout = nullptr;
+      *layoutCount = 0;
+      return;
+    }
+#if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
+    if (mouseLayoutForType(controllerFrameConst(player).controller_type_name, layout, layoutCount)) {
+      return;
+    }
+#endif
+    const DeviceEnum portMode = inputMixedPortMode(player);
+#if defined(ENABLE_INPUT_PSX) && defined(ENABLE_INPUT_PSX_JOG)
+    if (portMode == RZORD_PSX &&
+        std::strncmp(controllerFrameConst(player).controller_type_name, "JogCon", 6) == 0) {
+      getPadLayoutForMode(RZORD_PSX_JOG, layout, layoutCount, &layoutName);
+      return;
+    }
+#endif
+    getPadLayoutForMode(portMode, layout, layoutCount, &layoutName);
+    return;
+  }
+#endif
+  const char* typeName = controllerFrameConst(player).controller_type_name;
 
+#if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
+  if (mouseLayoutForType(typeName, layout, layoutCount)) {
+    return;
+  }
+#endif
   if (std::strcmp(typeName, "Power Pad") == 0) {
     *layout = padLayoutPowerPad;
     *layoutCount = PAD_LAYOUT_POWERPAD_COUNT;
@@ -102,6 +157,12 @@ void getLayoutForPlayer(uint8_t player, const PadButton** layout, uint8_t* layou
   }
   #endif
   #ifdef ENABLE_INPUT_DREAMCAST
+  if (deviceMode == RZORD_DREAMCAST &&
+      controllerFrameIsDreamcastTwinStick(controllerFrameConst(player))) {
+    *layout = padLayoutDreamcastTwinStick;
+    *layoutCount = PAD_LAYOUT_DREAMCAST_TWIN_STICK_COUNT;
+    return;
+  }
   if (deviceMode == RZORD_DREAMCAST &&
       (std::strncmp(typeName, "Whl", 3) == 0 ||
        std::strcmp(typeName, "Wheel") == 0)) {

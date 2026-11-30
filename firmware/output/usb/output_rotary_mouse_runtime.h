@@ -14,6 +14,7 @@
 #include "../../core/rotary_mouse_settings.h"
 #include "../../core/rotary_output_transform.h"
 #include "../../core/classic_mouse_motion.h"
+#include "../../core/classic_mouse_source.h"
 
 // menu/menu_ui_state.h and core/button_remap.h, with C++ linkage: out_usb.h
 // includes this inside extern "C".
@@ -60,18 +61,44 @@ struct RotaryMouseActiveSettings {
   DeviceEnum mode;
   bool valid;
 };
-RotaryMouseActiveSettings rotaryMouseActive = {};
+RotaryMouseActiveSettings rotaryMouseActive[2] = {};
 
-inline __attribute__((noinline)) const RotaryMouseSettings& rotaryMouseActiveSettings() {
+// The input mode a port reads: its own family under mixed ports (owner,
+// 2026-11-28), otherwise the live input mode.
+inline DeviceEnum rotaryMousePortMode(uint8_t port) {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  return mixedControllerMode(port);
+#else
+  (void)port;
+  return deviceMode;
+#endif
+}
+
+inline __attribute__((noinline)) const RotaryMouseSettings& rotaryMouseActiveSettings(uint8_t port = 0) {
+  const DeviceEnum mode = rotaryMousePortMode(port);
+  RotaryMouseActiveSettings& active = rotaryMouseActive[port < 2 ? port : 0];
   const uint16_t generation = rotaryMouseSettingsGeneration();
-  if (!rotaryMouseActive.valid || rotaryMouseActive.mode != deviceMode ||
-      rotaryMouseActive.generation != generation) {
-    rotaryMouseActive.settings = rotaryMouseSettingsRead(deviceMode);
-    rotaryMouseActive.mode = deviceMode;
-    rotaryMouseActive.generation = generation;
-    rotaryMouseActive.valid = true;
+  if (!active.valid || active.mode != mode || active.generation != generation) {
+    active.settings = rotaryMouseSettingsRead(mode);
+    active.mode = mode;
+    active.generation = generation;
+    active.valid = true;
   }
-  return rotaryMouseActive.settings;
+  return active.settings;
+}
+
+// With Mouse Players 1P the one USB mouse takes the pointer from port 1, or
+// from port 2 when only port 2 has a console mouse (a keyboard or pad on port
+// 1, owner 2026-11-28). 2P keeps a mouse per port.
+inline uint8_t rotaryMouseSourcePort(uint8_t usbPort) {
+  if (usbPort != 0 || rotaryMouseOutputPlayerCount() != 1) return usbPort;
+  const uint32_t mice = classicMouseInputMask();
+  return (mice & 1u) == 0 && (mice & 2u) != 0 ? 1 : 0;
+}
+
+inline bool rotaryMousePortDrivesMouse(uint8_t port) {
+  const uint8_t count = rotaryMouseOutputPlayerCount();
+  return count == 1 ? port == rotaryMouseSourcePort(0) : port < count;
 }
 
 // One wheel step per ROTARY_MOUSE_STICK_WHEEL_STEP of summed stick motion,
@@ -130,11 +157,17 @@ inline __attribute__((noinline)) void queueRotaryMouseStickMotion(outputMode_t o
   const uint8_t config = adaptPointerMouseConfigValue();
   const PointerMouseSource source = pointerMouseConfigSource(config);
   const uint8_t speed = pointerMouseConfigSpeed(config);
-  const uint8_t setting = active ? rotaryMouseActiveSettings().wheel : ROTARY_MOUSE_WHEEL_OFF;
   for (uint8_t port = 0; port < MAX_USB_OUT; ++port) {
     RotaryMouseStickState& stick = rotaryMouseStick[port];
     const controller_state_t& frame = controllerFrameConst(port);
-    if (!active || port >= max_devices || port >= rotaryMouseOutputPlayerCount() || !frame.connected) {
+    // A console mouse's samples are queued at its Gain on Mouse output, 1x
+    // elsewhere (owner, 2026-11-28).
+    uint8_t gainCode = 1;
+    if (output == OUTPUT_ROTARY_MOUSE && frame.connected && rotaryMouseNativeFrame(frame)) {
+      gainCode = rotaryMouseNativeGain(rotaryMouseActiveSettings(port), frame);
+    }
+    setClassicMouseGain(port, rotaryGainNumerator(gainCode), rotaryGainDenominator(gainCode));
+    if (!active || !rotaryMousePortDrivesMouse(port) || !frame.connected) {
       stick = {};
       resetClassicMouseMotion(port);
       if (output == OUTPUT_ROTARY_MOUSE) resetRotaryMotion(port);
@@ -150,7 +183,7 @@ inline __attribute__((noinline)) void queueRotaryMouseStickMotion(outputMode_t o
       continue;
     }
     stick.last_sample_ms = now;
-    const uint8_t wheel = rotaryMouseResolvedWheel(setting, frame, source);
+    const uint8_t wheel = rotaryMouseResolvedWheel(rotaryMouseActiveSettings(port).wheel, frame, source);
     int8_t steps = 0;
     if (rotaryMouseStickFrame(frame)) {
       const bool right = rotaryMouseUsesRightStick(frame, source);
@@ -195,10 +228,11 @@ inline __attribute__((noinline)) void map_rotary_mouse_output(uint8_t port) {
   _rotary_mouse = {};
   rotaryMouseSentRotary = 0;
   rotaryMouseSentNative = false;
-  if (!frame.connected || port >= rotaryMouseOutputPlayerCount() || menuOwnsControllerInput()) return;
-  const RotaryMouseSettings& settings = rotaryMouseActiveSettings();
-  const uint32_t modeButtons = getInputButtonMask(deviceMode);
-  const bool keepFirst = rotaryMouseKeepsFirstLayout(deviceMode);
+  if (!frame.connected || !rotaryMousePortDrivesMouse(port) || menuOwnsControllerInput()) return;
+  const RotaryMouseSettings& settings = rotaryMouseActiveSettings(port);
+  const DeviceEnum portMode = rotaryMousePortMode(port);
+  const uint32_t modeButtons = getInputButtonMask(portMode);
+  const bool keepFirst = rotaryMouseKeepsFirstLayout(portMode);
   const bool negcon = rotaryInputKindForFrame(frame) == RotaryInputKind::NeGcon;
   static constexpr uint8_t kButtonBits[ROTARY_MOUSE_ROLE_COUNT] = {
     MOUSE_BUTTON_LEFT, MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_RIGHT,
@@ -280,4 +314,117 @@ inline __attribute__((noinline)) void completeRotaryMouseReport(uint8_t sourcePo
   }
 }
 
+// The keyboard half of the first Mouse interface (owner, 2026-11-27). Each
+// connected port sends the MAME keys of Keyboard output (P1 on port 1, P2 on
+// port 2), less what the mouse already uses: a port that drives a mouse keeps
+// its click buttons, and the D-pad's Up and Down when the D-pad turns the
+// wheel, off the keyboard, so one press never gives two MAME inputs. Menus own
+// the controller, so they release every key.
+inline void rotaryMouseClearSlot(controller_state_t& frame, uint8_t slot) {
+  switch (slot) {
+    case 0: frame.A = 0; break;
+    case 1: frame.B = 0; break;
+    case 2: frame.X = 0; break;
+    case 3: frame.Y = 0; break;
+    case 4: frame.L1 = 0; break;
+    case 5: frame.R1 = 0; break;
+    case 6: frame.L2 = 0; frame.ANALOG_L2 = 0; break;
+    case 7: frame.R2 = 0; frame.ANALOG_R2 = 0; break;
+    case 8: frame.L3 = 0; break;
+    case 9: frame.R3 = 0; break;
+    case 10: frame.START = 0; break;
+    case 11: frame.SELECT = 0; break;
+    case 12: frame.HOME = 0; break;
+    case 13: frame.CAPTURE = 0; break;
+    case 19: frame.PAD_U = 0; frame.ANALOG_PAD_U = 0; break;
+    case 20: frame.PAD_D = 0; frame.ANALOG_PAD_D = 0; break;
+    case 21: frame.PAD_L = 0; frame.ANALOG_PAD_L = 0; break;
+    case 22: frame.PAD_R = 0; frame.ANALOG_PAD_R = 0; break;
+    default: break;  // EXTRA slots have no key
+  }
+}
+
+inline __attribute__((noinline)) void map_rotary_mouse_keyboard() {
+  clear_keyboard_report();
+  if (menuOwnsControllerInput()) return;
+  const PointerMouseSource source = pointerMouseConfigSource(adaptPointerMouseConfigValue());
+  // Keys come from both ports in 1P and 2P alike (owner, 2026-11-28); only a
+  // port that drives a USB mouse keeps its clicks off the keyboard.
+  for (uint8_t port = 0; port < 2 && port < MAX_USB_OUT; ++port) {
+    const controller_state_t& live = controllerFrameConst(port);
+    if (!live.connected) continue;
+    controller_state_t frame = live;
+    if (rotaryMousePortDrivesMouse(port)) {
+      const RotaryMouseSettings& settings = rotaryMouseActiveSettings(port);
+      const DeviceEnum portMode = rotaryMousePortMode(port);
+      const uint32_t modeButtons = getInputButtonMask(portMode);
+      const bool keepFirst = rotaryMouseKeepsFirstLayout(portMode);
+      const bool negcon = rotaryInputKindForFrame(live) == RotaryInputKind::NeGcon;
+      for (uint8_t role = 0; role < ROTARY_MOUSE_ROLE_COUNT; ++role) {
+        const uint8_t slot = rotaryMouseButtonSlot(settings, modeButtons, keepFirst, negcon, role, &live);
+        if (slot != ROTARY_MOUSE_NO_SLOT) rotaryMouseClearSlot(frame, slot);
+      }
+      if (!rotaryMouseNativeFrame(live) &&
+          rotaryMouseResolvedWheel(settings.wheel, live, source) == ROTARY_MOUSE_WHEEL_DPAD) {
+        rotaryMouseClearSlot(frame, 19);
+        rotaryMouseClearSlot(frame, 20);
+      }
+    }
+    if (port == 0) {
+      apply_keyboard_frame_player1(frame);
+    } else {
+      apply_keyboard_frame_player2(frame);
+    }
+    apply_classic_keyboard_keys(port);
+  }
+}
+
+// The last keyboard report the host accepted. The keyboard report shares the
+// first interface's endpoint with the mouse report, so it goes first and the
+// mouse report waits a pass; a busy endpoint keeps it pending. Any new frame,
+// a menu opening or closing (which requests delivery) or a fresh mount
+// recomputes it, and an unchanged report is not sent again.
+struct RotaryMouseKeyboardState {
+  hid_keyboard_report_t sent;
+  bool valid;
+  bool pending;
+};
+RotaryMouseKeyboardState rotaryMouseKeyboard = {};
+
+// A port that drives no USB mouse (the other port in 1P) sends only keys, so
+// the keyboard report is what delivers its frame.
+inline void completeRotaryMouseKeyboardOnlyPorts() {
+  for (uint8_t port = 0; port < 2 && port < MAX_USB_OUT; ++port) {
+    if (!rotaryMousePortDrivesMouse(port)) completeControllerFrameDelivery(port);
+  }
+}
+
+inline __attribute__((noinline)) void send_rotary_mouse_keyboard_report() {
+  auto* const hid = usb_device_hid[0];
+  if (hid == nullptr || !tud_mounted()) {
+    rotaryMouseKeyboard = {};
+    return;
+  }
+  if (rotaryMouseKeyboard.valid && !rotaryMouseKeyboard.pending &&
+      !controllerFrameNeedsDelivery(0) && !controllerFrameNeedsDelivery(1)) {
+    return;
+  }
+  map_rotary_mouse_keyboard();
+  if (rotaryMouseKeyboard.valid &&
+      memcmp(&rotaryMouseKeyboard.sent, &_keyboard, sizeof(_keyboard)) == 0) {
+    rotaryMouseKeyboard.pending = false;
+    completeRotaryMouseKeyboardOnlyPorts();
+    return;
+  }
+  rotaryMouseKeyboard.pending = true;
+  if (!hid->ready()) return;
+  if (hid->keyboardReport(ROTARY_MOUSE_KEYBOARD_REPORT_ID, _keyboard.modifier, _keyboard.keycode)) {
+    rotaryMouseKeyboard.sent = _keyboard;
+    rotaryMouseKeyboard.valid = true;
+    rotaryMouseKeyboard.pending = false;
+    completeRotaryMouseKeyboardOnlyPorts();
+  }
+}
+
 #endif
+

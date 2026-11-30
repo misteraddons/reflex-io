@@ -145,7 +145,7 @@ const char* getOutputShortName(outputMode_t mode) {
     case OUTPUT_MISTER_NEGCON: return "MiSTer-nGc";
     case OUTPUT_MISTER_PADDLE: return "MiSTer-Pad";
     case OUTPUT_MISTER_SPINNER: return "MiSTer-Spin";
-    case OUTPUT_ROTARY_MOUSE: return "Mouse";
+    case OUTPUT_ROTARY_MOUSE: return "KB+Mouse";
     case OUTPUT_MISTER_GUNCON: return "MiSTer-Gun";
     case OUTPUT_XINPUT: return "Xbox 360";
     case OUTPUT_XINPUTW: return "XInput";
@@ -238,7 +238,7 @@ const char* getVirtualOutputPadName(DeviceEnum inputMode, outputMode_t mode) {
     case OUTPUT_MISTER_NEGCON: return "neGcon";
     case OUTPUT_MISTER_PADDLE: return "Paddle";
     case OUTPUT_MISTER_SPINNER: return "Spinner";
-    case OUTPUT_ROTARY_MOUSE: return "Mouse";
+    case OUTPUT_ROTARY_MOUSE: return "KB+Mouse";
     case OUTPUT_XINPUT:
     case OUTPUT_XINPUTW:
     case OUTPUT_XINPUT2P: return "Xbox";

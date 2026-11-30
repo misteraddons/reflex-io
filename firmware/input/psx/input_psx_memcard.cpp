@@ -7,16 +7,31 @@
 
 namespace {
 
-uint32_t psx_memcard_bridge_hold_until_ms = 0;
+struct PsxMemoryCardPollHold {
+  uint32_t startedMs;
+  uint16_t durationMs;
+};
+
+PsxMemoryCardPollHold psxMemoryCardPollHold[2] = {};
 
 }  // namespace
 
-void psxMemoryCardBridgeNoteActivity(uint16_t holdMs) {
-  psx_memcard_bridge_hold_until_ms = millis() + holdMs;
+void psxMemoryCardBridgeNoteActivity(uint16_t holdMs, uint8_t portMask) {
+  const uint32_t now = millis();
+  for (uint8_t port = 0; port < 2; ++port) {
+    if (portMask & (1u << port)) psxMemoryCardPollHold[port] = {now, holdMs};
+  }
 }
 
-bool psxMemoryCardBridgeActive() {
-  return (int32_t)(psx_memcard_bridge_hold_until_ms - millis()) > 0;
+bool psxMemoryCardBridgeActive(uint8_t portMask) {
+  const uint32_t now = millis();
+  for (uint8_t port = 0; port < 2; ++port) {
+    if (!(portMask & (1u << port))) continue;
+    PsxMemoryCardPollHold& hold = psxMemoryCardPollHold[port];
+    if (now - hold.startedMs < hold.durationMs) return true;
+    hold.durationMs = 0;
+  }
+  return false;
 }
 
 namespace {
@@ -33,6 +48,7 @@ static constexpr uint16_t kPsxMemCardAckTimeoutUs = INTER_CMD_BYTE_TIMEOUT;
 static constexpr uint16_t kPsxMemCardLateReadAckTimeoutUs = 2000;
 static constexpr uint8_t kPsxMemCardLateReadAckByte = 6;
 static constexpr uint16_t kPsxMemCardAttentionIntervalUs = 1000;
+static constexpr uint16_t kPsxMemCardPollHoldMs = 250;
 static constexpr uint8_t kPsxMemCardReadLen = 140;
 static constexpr uint8_t kPsxMemCardWriteLen = 138;
 
@@ -77,7 +93,6 @@ PSXMemoryCardBlockResult psxMemCardReadFrame(PsxDriver& driver, uint8_t slot, ui
   if (buffer == nullptr || !validPsxMemCardSlot(slot) || frame >= PSX_MEMCARD_FRAME_COUNT) {
     return PSXMemoryCardBlockResult::INVALID_BLOCK;
   }
-  psxMemoryCardBridgeNoteActivity();
 
   const uint8_t msb = (uint8_t)(frame >> 8);
   const uint8_t lsb = (uint8_t)(frame & 0xFF);
@@ -96,7 +111,6 @@ PSXMemoryCardBlockResult psxMemCardReadFrame(PsxDriver& driver, uint8_t slot, ui
     kPsxMemCardLateReadAckByte,
     kPsxMemCardLateReadAckTimeoutUs);
   driver.deselectController();
-  psxMemoryCardBridgeNoteActivity();
   if (flag != nullptr) {
     *flag = in[1];
   }
@@ -133,7 +147,6 @@ bool psxMemCardProbeRaw(PsxDriver& driver,
   if (probe == nullptr || !validPsxMemCardSlot(slot) || frame >= PSX_MEMCARD_FRAME_COUNT) {
     return false;
   }
-  psxMemoryCardBridgeNoteActivity();
 
   *probe = PSXMemoryCardRawProbe{};
   probe->address = (addressOverride != 0x00) ? addressOverride : psxMemCardAddressForSlot(slot);
@@ -159,7 +172,6 @@ bool psxMemCardProbeRaw(PsxDriver& driver,
     kPsxMemCardLateReadAckByte,
     kPsxMemCardLateReadAckTimeoutUs);
   driver.deselectController();
-  psxMemoryCardBridgeNoteActivity();
   return true;
 }
 
@@ -168,7 +180,6 @@ PSXMemoryCardBlockResult psxMemCardWriteFrame(PsxDriver& driver, uint8_t slot, u
   if (buffer == nullptr || !validPsxMemCardSlot(slot) || frame >= PSX_MEMCARD_FRAME_COUNT) {
     return PSXMemoryCardBlockResult::INVALID_BLOCK;
   }
-  psxMemoryCardBridgeNoteActivity();
 
   const uint8_t msb = (uint8_t)(frame >> 8);
   const uint8_t lsb = (uint8_t)(frame & 0xFF);
@@ -186,7 +197,6 @@ PSXMemoryCardBlockResult psxMemCardWriteFrame(PsxDriver& driver, uint8_t slot, u
   const bool transferOk = driver.shiftInOutTimed(
     out, sizeof(out), in, sizeof(in), false, kPsxMemCardAckTimeoutUs);
   driver.deselectController();
-  psxMemoryCardBridgeNoteActivity();
   if (flag != nullptr) {
     *flag = in[1];
   }
@@ -246,8 +256,9 @@ PSXMemoryCardBlockResult RZInputPSX::readPSXMemoryCardFrame(uint8_t port,
   if (!validPsxMemCardPort(port) || !validPsxMemCardSlot(slot) || psxDriver[port] == nullptr) {
     return PSXMemoryCardBlockResult::NOT_PSX;
   }
-  psxMemoryCardBridgeNoteActivity();
-  return psxMemCardReadFrame(*psxDriver[port], slot, frame, buffer, flag);
+  const auto result = psxMemCardReadFrame(*psxDriver[port], slot, frame, buffer, flag);
+  psxMemoryCardBridgeNoteActivity(kPsxMemCardPollHoldMs, memoryCardPollMask());
+  return result;
 }
 
 bool RZInputPSX::probePSXMemoryCardRaw(uint8_t port,
@@ -260,8 +271,9 @@ bool RZInputPSX::probePSXMemoryCardRaw(uint8_t port,
   if (!validPsxMemCardPort(port) || !validPsxMemCardSlot(slot) || psxDriver[port] == nullptr) {
     return false;
   }
-  psxMemoryCardBridgeNoteActivity();
-  return psxMemCardProbeRaw(*psxDriver[port], slot, frame, probe, padByte, command, addressOverride);
+  const bool result = psxMemCardProbeRaw(*psxDriver[port], slot, frame, probe, padByte, command, addressOverride);
+  psxMemoryCardBridgeNoteActivity(kPsxMemCardPollHoldMs, memoryCardPollMask());
+  return result;
 }
 
 PSXMemoryCardBlockResult RZInputPSX::writePSXMemoryCardFrame(uint8_t port,
@@ -272,8 +284,9 @@ PSXMemoryCardBlockResult RZInputPSX::writePSXMemoryCardFrame(uint8_t port,
   if (!validPsxMemCardPort(port) || !validPsxMemCardSlot(slot) || psxDriver[port] == nullptr) {
     return PSXMemoryCardBlockResult::NOT_PSX;
   }
-  psxMemoryCardBridgeNoteActivity();
-  return psxMemCardWriteFrame(*psxDriver[port], slot, frame, buffer, flag);
+  const auto result = psxMemCardWriteFrame(*psxDriver[port], slot, frame, buffer, flag);
+  psxMemoryCardBridgeNoteActivity(kPsxMemCardPollHoldMs, memoryCardPollMask());
+  return result;
 }
 
 #endif

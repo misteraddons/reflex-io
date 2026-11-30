@@ -5,6 +5,7 @@
 namespace {
 
 int32_t pendingMotion[MAX_USB_OUT] = {};
+uint32_t motionActivitySequence[MAX_USB_OUT] = {};
 
 int32_t saturatingAdd(int32_t value, int32_t delta) {
   if (delta > 0 && value > INT32_MAX - delta) {
@@ -63,4 +64,12 @@ void resetAllRotaryMotion() {
   for (uint8_t port = 0; port < MAX_USB_OUT; ++port) {
     pendingMotion[port] = 0;
   }
+}
+
+void noteRotaryMotionActivity(uint8_t port) {
+  if (port < MAX_USB_OUT) ++motionActivitySequence[port];
+}
+
+uint32_t rotaryMotionActivitySequence(uint8_t port) {
+  return port < MAX_USB_OUT ? motionActivitySequence[port] : 0;
 }

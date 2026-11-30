@@ -200,6 +200,11 @@ constexpr uint8_t kDreamcastRemapSlots[] = {
   REMAP_SLOT_A, REMAP_SLOT_B, REMAP_SLOT_X, REMAP_SLOT_Y,
   REMAP_SLOT_L2, REMAP_SLOT_R2, REMAP_SLOT_START REMAP_DPAD_ROWS
 };
+constexpr uint8_t kDreamcastTwinStickRemapSlots[] = {
+  REMAP_SLOT_A, REMAP_SLOT_B, REMAP_SLOT_X, REMAP_SLOT_Y, REMAP_SLOT_START,
+  REMAP_SLOT_EXTRA0, REMAP_SLOT_EXTRA1, REMAP_SLOT_EXTRA2,
+  REMAP_SLOT_EXTRA3, REMAP_SLOT_EXTRA4 REMAP_DPAD_ROWS
+};
 #endif
 
 #ifdef ENABLE_INPUT_WII
@@ -332,6 +337,10 @@ const uint8_t* getRemapSlotTable(DeviceEnum mode, uint8_t* count) {
     #endif
     #ifdef ENABLE_INPUT_DREAMCAST
     case RZORD_DREAMCAST:
+      if (dreamcastTwinStickRemapSelected(mode, get_effective_output_mode())) {
+        *count = sizeof(kDreamcastTwinStickRemapSlots);
+        return kDreamcastTwinStickRemapSlots;
+      }
       *count = sizeof(kDreamcastRemapSlots) / sizeof(kDreamcastRemapSlots[0]);
       return kDreamcastRemapSlots;
     #endif
@@ -367,12 +376,39 @@ const char* remapDpadName(uint8_t slot) {
   return remapSlotIsDpad(slot) ? remap_button_names[slot] : nullptr;
 }
 
-uint8_t nextRemapTarget(DeviceEnum mode, uint8_t source, uint8_t current, bool forward) {
+#ifdef ENABLE_INPUT_DREAMCAST
+bool dreamcastTwinStickRemapSelected(DeviceEnum mode, outputMode_t output) {
+  return mode == RZORD_DREAMCAST && deviceMode == mode &&
+         dreamcastTwinStickOutputSupportsRouting(output) &&
+         controllerFrameIsDreamcastTwinStick(selectedControllerFrame());
+}
+#endif
+
+uint8_t nextRemapTarget(DeviceEnum mode, outputMode_t output, uint8_t source,
+                        uint8_t current, bool forward) {
 #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
   // Cabinet rows step through actions, not the controller's own buttons.
   if (usb2db15ArcadeSessionReady()) {
     return usb2db15ArcadeNextBinding(source, current, forward);
   }
+#endif
+#ifdef ENABLE_INPUT_DREAMCAST
+  if (dreamcastTwinStickRemapSelected(mode, output)) {
+    const uint8_t buttons = dreamcastTwinStickXInputOutput(output) ? 14 : REMAP_RECORD_BUTTONS;
+    const uint8_t choices = buttons + remapSlotIsDpad(source);
+    // D-pad 1 directions can also keep their own direction.
+    uint8_t index = forward ? choices - 1 : 0;
+    if (current < buttons) index = current;
+    else if (current == source && choices > buttons) index = buttons;
+    for (uint8_t step = 0; step < choices; ++step) {
+      index = (index + (forward ? 1 : choices - 1)) % choices;
+      if (index == buttons) return source;
+      if (strcmp(remapOutputButtonName(output, index), "--") != 0) return index;
+    }
+    return current;
+  }
+#else
+  (void)output;
 #endif
   const uint8_t count = getRemapButtonCount(mode);
   if (count == 0) return current;
@@ -870,6 +906,12 @@ const char* getRemapButtonName(DeviceEnum mode, uint8_t index) {
     #endif
     #ifdef ENABLE_INPUT_DREAMCAST
     case RZORD_DREAMCAST:
+      if (dreamcastTwinStickRemapSelected(mode, get_effective_output_mode())) {
+        static const char* const names[] = {
+          "A", "B", "X", "Y", "Sta", "D2 Up", "D2 Dn", "D2 Lt", "D2 Rt", "Pause"
+        };
+        return index < sizeof(names) / sizeof(names[0]) ? names[index] : "--";
+      }
       switch (index) {
         case 0: return "A";
         case 1: return "B";

@@ -60,6 +60,8 @@ import base64
 import contextlib
 import contextvars
 import hashlib
+import http.cookiejar
+import ipaddress
 import json
 import os
 import re
@@ -72,6 +74,7 @@ import sys
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zlib
 from pathlib import Path
@@ -167,7 +170,7 @@ class Rp2040Product:
 
 # Management serial is found on the shared MiSTer identity 16D0:1460, which a
 # JVSIO2USB presents too, or by product name. A product's own base PID is no
-# hint: JVSIO2USB's 16D0:14F7 is also the Reflex Nova's, which must not be
+# hint: 16D0:14F7 is also another device's, which must not be
 # probed or offered BOOTSEL recovery.
 RP2040_PRODUCTS: dict[str, Rp2040Product] = {
     "classic2usb": Rp2040Product("classic2usb", "Classic2USB", "CLASSIC2USB_RP2040"),
@@ -241,8 +244,8 @@ SWITCH_DEVICE_NAMES = ("Switch Pro", "Genesis NSO", "NES NSO", "SNES NSO", "N64 
 STICK_RANGE_NAMES = ("Raw", "Norm", "Cal", "Learn")
 
 SETTING_CHOICES: dict[int, tuple[tuple[int, str], ...]] = {
-    15: tuple(enumerate(("DInput", "XInput", "Keyboard", "Xbox One", "PS3", "PS4", "PS5", "Switch Pro"))),
-    62: tuple(enumerate(("DInput", "XInput", "Keyboard", "Xbox One", "PS3", "PS4", "PS5", "Switch Pro"))),
+    15: tuple(enumerate(("DInput", "XInput", "KB+Mouse", "Xbox One", "PS3", "PS4", "PS5", "Switch Pro"))),
+    62: tuple(enumerate(("DInput", "XInput", "KB+Mouse", "Xbox One", "PS3", "PS4", "PS5", "Switch Pro"))),
     2: ((64, "25%"), (128, "50%"), (192, "75%"), (254, "100%")),
     6: tuple(enumerate(("Off", "Low", "High"))),
     11: SCREENSAVER_ANIMATIONS,
@@ -843,6 +846,16 @@ def _looks_like_classic(device: dict[str, Any]) -> bool:
     return manufacturer == "reflex adapt" and "xbox one controller" in product
 
 
+# A development tool may add a product here before calling main():
+# INFO name -> (product ID, label), and product ID -> (label, action, flow).
+EXTENSION_PRODUCTS: dict[str, tuple[str, str]] = {}
+EXTENSION_ACTIONS: dict[str, tuple[str, str, Any]] = {}
+
+
+def extension_flows() -> dict[str, Any]:
+    return {action: flow for _label, action, flow in EXTENSION_ACTIONS.values()}
+
+
 def _serial_probe_candidate(device: dict[str, Any]) -> bool:
     identity = (device["vid"], device["pid"])
     if identity in {CLASSIC_VID_PID, LEGACY_RUNTIME_VID_PID}:
@@ -869,6 +882,8 @@ def discover_supported_devices(probe_serial: bool = True) -> list[dict[str, Any]
         if known:
             product_id = known.id
             label = f"Reflex Adapt {known.name}"
+        elif info and info.get("product") in EXTENSION_PRODUCTS:
+            product_id, label = EXTENSION_PRODUCTS[info["product"]]
         elif info:
             product_id = "unsupported-adapt"
             label = f"Unsupported Adapt product ({info.get('product', 'unknown')})"
@@ -1545,7 +1560,7 @@ CLASSIC2USB_MAP_SERIALS = (
     "Reflex3DO", "ReflexJag", "ReflexDreamcast", "ReflexDriving", "ReflexSMS",
     "ReflexJPC", "ReflexIntv", "ReflexColeco", "ReflexCDi",
     "ReflexPSGun", "ReflexPSWheel", "ReflexPSJogCon",
-    "MiSTer-A1_Paddle", "MiSTer-A1_Spinner", "ReflexMouse", "ReflexRemote",
+    "MiSTer-A1_Paddle", "MiSTer-A1_Spinner", "ReflexMouse", "ReflexMixed", "ReflexRemote",
 )
 
 
@@ -3256,6 +3271,9 @@ def main_actions(catalog: dict[str, Any], devices: list[dict[str, Any]]) -> list
     actions: list[tuple[str, str]] = []
     if devices:
         actions.append(("Connected device details", "devices"))
+    for product_id, (label, action, _flow) in EXTENSION_ACTIONS.items():
+        if any(d["product_id"] == product_id and d.get("ports") for d in devices):
+            actions.append((label, action))
     if classic_present and classic_cdc:
         actions.append((
             f"Classic2USB firmware / rollback  [{classic_update_status(catalog, devices)}]",
@@ -3292,7 +3310,7 @@ def main_actions(catalog: dict[str, Any], devices: list[dict[str, Any]]) -> list
     return actions
 
 
-def run_interactive(catalog: dict[str, Any], catalog_path: Path, map_bundle_path: Path) -> int:
+def run_interactive(catalog: dict[str, Any], catalog_path: Path, map_bundle_path: Path, offline: bool = False) -> int:
     STATE_ROOT.mkdir(parents=True, exist_ok=True)
     updated_databases = update_downloader_entries()
     if updated_databases:
@@ -3331,6 +3349,8 @@ def run_interactive(catalog: dict[str, Any], catalog_path: Path, map_bundle_path
                 )
             elif action == "classic-firmware":
                 firmware_flow(ui, catalog, "classic2usb")
+            elif action in extension_flows():
+                extension_flows()[action](ui, devices, offline=offline)
             elif action.startswith("rp2040-firmware:"):
                 firmware_flow(ui, catalog, action.split(":", 1)[1])
             elif action == "rp2040-recovery":
@@ -3403,7 +3423,7 @@ def main(argv: list[str] | None = None) -> int:
         for line in device_summary(devices, catalog):
             print(line)
         return 0 if devices else 1
-    return run_interactive(catalog, args.catalog, args.map_bundle)
+    return run_interactive(catalog, args.catalog, args.map_bundle, offline=args.offline)
 
 
 if __name__ == "__main__":

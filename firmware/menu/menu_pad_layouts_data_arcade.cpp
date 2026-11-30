@@ -20,6 +20,26 @@ const PadButton padLayoutDreamcast[] = {
 };
 const uint8_t PAD_LAYOUT_DREAMCAST_COUNT = sizeof(padLayoutDreamcast) / sizeof(PadButton);
 
+const PadButton padLayoutDreamcastTwinStick[] = {
+  // The left grip has Y/X and the right grip has B/A.
+  { GPAD_Y, 0, 4, PAD_FACE_ON, PAD_FACE_OFF },
+  { GPAD_X, 0, 16, PAD_FACE_ON, PAD_FACE_OFF },
+  { GPAD_B, 0, 40, PAD_FACE_ON, PAD_FACE_OFF },
+  { GPAD_A, 0, 52, PAD_FACE_ON, PAD_FACE_OFF },
+  { GPAD_UP, 1, 10, PAD_UP_ON, PAD_UP_OFF },
+  { GPAD_DOWN, 3, 10, PAD_DOWN_ON, PAD_DOWN_OFF },
+  { GPAD_LEFT, 2, 4, PAD_LEFT_ON, PAD_LEFT_OFF },
+  { GPAD_RIGHT, 2, 16, PAD_RIGHT_ON, PAD_RIGHT_OFF },
+  { GPAD_EXTRA0, 1, 46, PAD_UP_ON, PAD_UP_OFF },
+  { GPAD_EXTRA1, 3, 46, PAD_DOWN_ON, PAD_DOWN_OFF },
+  { GPAD_EXTRA2, 2, 40, PAD_LEFT_ON, PAD_LEFT_OFF },
+  { GPAD_EXTRA3, 2, 52, PAD_RIGHT_ON, PAD_RIGHT_OFF },
+  { GPAD_START, 1, 26, PAD_WIDE_TRIANGLE_LEFT_ON, PAD_WIDE_TRIANGLE_LEFT_OFF },
+  { GPAD_EXTRA4, 3, 28, PAD_RECT_ON, PAD_RECT_OFF }, // Physical Pause
+};
+const uint8_t PAD_LAYOUT_DREAMCAST_TWIN_STICK_COUNT =
+    sizeof(padLayoutDreamcastTwinStick) / sizeof(PadButton);
+
 const PadButton padLayoutDreamcastWheel[] = {
   { GPAD_L2, 0, 0 * 6, PAD_SHOULDER_ON, PAD_SHOULDER_OFF },
   { GPAD_R2, 0, 9 * 6, PAD_SHOULDER_ON, PAD_SHOULDER_OFF },

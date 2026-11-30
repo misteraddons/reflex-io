@@ -26,6 +26,11 @@
 #include "../platform/runtime/platform_input_transform_runtime.h"
 #include "n64_output_helpers.h"
 #include "n64_assignment_runtime.h"
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+#include "../input/mixed/input_mixed_runtime_state.h"
+#include "../input/mixed/mixed_controller_settings.h"
+#include "settings_store.h"
+#endif
 
 #include <cstring>
 
@@ -199,6 +204,13 @@ __attribute__((noinline)) void applyNegconInputPressesToProcessedFrames() {
 void cacheProcessedControllerOutputStateInternal() {
   for (uint8_t i = 0; i < max_devices && i < MAX_USB_OUT; ++i) {
     const controller_state_t& frame = controllerFrameConst(i);
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+    const auto* mixedSettings = mixedControllerSettings(i);
+    const DeviceEnum deviceMode = mixedControllerMode(i);
+    const uint8_t button_map_mode = mixedSettings ? mixedSettings->button_map_mode : ::button_map_mode;
+    const uint8_t dpad_mode = mixedSettings ? mixedSettings->dpad_mode : ::dpad_mode;
+    const uint8_t stick_invert = mixedSettings ? mixedSettings->stick_invert : ::stick_invert;
+#endif
     uint32_t buttons = applyNintendoPositionButtonMap(
       applyZButtonOutputMode(frame.digital_buttons, frame),
       effectivePositionButtonMap(
@@ -296,6 +308,9 @@ void __not_in_flash_func(rebuildDigitalButtonsForOutputFrame)(bool applyRemap,
       if (applyVirtualHotkeys) {
         frame.digital_buttons &= ~suppressedControllerHotkeySourceButtons(i);
       }
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+      const uint8_t trigger_mode = mixedControllerTriggerMode(i);
+#endif
       applyAnalogOnlyTriggerButtons(frame, trigger_mode, get_effective_output_mode());
 #ifdef ENABLE_INPUT_PSX
       // Before turbo and remap, so they see only what the host will get.
@@ -354,6 +369,18 @@ void applyRotaryTuningToOutputFrames() {
 }
 
 void __not_in_flash_func(applyOutputButtonModeMappingsToConnectedInputs)() {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT && defined(ENABLE_INPUT_N64)
+  if (inputMixedModeActive()) {
+    for (uint8_t i = 0; i < max_devices && i < MAX_USB_OUT; ++i) {
+      auto& frame = controllerFrame(i);
+      if (!frame.connected || inputMixedPortMode(i) != RZORD_N64) continue;
+      const auto* settings = mixedControllerSettings(i);
+      applyN64OutputAssignments(frame, mixedControllerRemaps(i),
+                                settings && settings->n64_cstick_mode != N64CSTICK_AS_RS);
+    }
+    return;
+  }
+#endif
   if (n64AssignmentActive()) {
     for (uint8_t i=0; i<max_devices && i<MAX_USB_OUT; ++i) {
       auto& frame = controllerFrame(i);

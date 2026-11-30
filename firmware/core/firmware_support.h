@@ -13,6 +13,13 @@ extern BootselButtonHandler resetButton;
 #endif
 extern ButtonHandler modeButton;
 
+#ifdef ENABLE_SERIAL_UI_BUTTONS
+enum class SerialUiButton : uint8_t { Left = 1, Right = 2, Both = 3 };
+enum class SerialUiButtonResult : uint8_t { Accepted, InvalidDuration, Unavailable, Busy };
+
+SerialUiButtonResult startSerialUiButtonPress(SerialUiButton buttons, long durationMs);
+#endif
+
 void delayWithButtonPolling(uint32_t ms);
 
 enum ps4_device_type_emum {
@@ -22,7 +29,7 @@ enum ps4_device_type_emum {
 
 extern ps4_device_type_emum ps4_type;
 
-void reboot(void);
+void reboot(bool rediscoverMixedInput = false);
 void rebootToBootloader(void);
 // For resets that do not go through reboot(): marks the reset as deliberate
 // so CRASH STATUS does not report it as a watchdog timeout.

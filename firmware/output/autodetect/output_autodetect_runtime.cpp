@@ -126,7 +126,11 @@ static bool ps5_probe_has_native_host_traffic() {
 
 static bool ps5_probe_should_fallback_to_ps4(uint32_t elapsed_ms) {
 #if defined(ENABLE_OUTPUT_PS5)
-  return elapsed_ms >= 5000;
+  // An S5 unlocks, resets and re-enumerates, then the PS5 meets a new
+  // DualSense and authenticates it through the S5: allow it 20 s.
+  const uint8_t s5Phase = ps_auth_dongle_s5_phase();
+  const bool s5Starting = s5Phase != 0 && s5Phase != 9;
+  return elapsed_ms >= (s5Starting ? 20000u : 5000u);
 #else
   (void)elapsed_ms;
   return true;
@@ -189,6 +193,9 @@ static void auto_detect_preserve_auto_input_before_output_reenum() {
   if (savedDeviceMode != RZORD_AUTODETECT) {
     return;
   }
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  if (preserveMixedBootDiscoveryForOutputReenum()) return;
+#endif
 
   DeviceEnum modeToPreserve = deviceMode;
   if (modeToPreserve == RZORD_AUTODETECT || modeToPreserve == RZORD_NONE) {
@@ -262,6 +269,9 @@ static void auto_detect_trigger_probe_stage(AutoDetectProbeStage next_stage) {
   autoDetectProbeStage = next_stage;
   auto_detect_persist_debug_snapshot(output_autodetect_last_flags, output_autodetect_aux_flags);
   auto_detect_persist_probe_stage(next_stage);
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  preserveMixedBootDiscoveryForOutputReenum();
+#endif
   auto_detect_reboot_with_diagnostics("PROBE_REBOOT");
 }
 
@@ -405,10 +415,16 @@ static bool auto_detect_service_classic_mouse() {
     debounce.pending = false;
     return false;
   }
+  const outputMode_t hostDefault = autoDetectState == AUTO_STATE_WINDOWS
+      ? get_configured_windows_auto_output_mode() : get_configured_mister_auto_output_mode();
+  // A host preference of KB+Mouse is already this output, with any controller:
+  // leaving it for itself would re-enumerate every two seconds.
+  if (currentMouse && canonicalizeOutputMode(hostDefault) == OUTPUT_ROTARY_MOUSE) {
+    debounce.pending = false;
+    return false;
+  }
   if (!debounce.ready(wanted, currentMouse, now)) return false;
-  const outputMode_t target = wanted ? OUTPUT_ROTARY_MOUSE :
-      (autoDetectState == AUTO_STATE_WINDOWS ? get_configured_windows_auto_output_mode()
-                                            : get_configured_mister_auto_output_mode());
+  const outputMode_t target = wanted ? OUTPUT_ROTARY_MOUSE : hostDefault;
   auto_detect_trigger_reenum(static_cast<uint32_t>(target));
   return true;
 #endif
@@ -440,6 +456,12 @@ static void auto_detect_process_pass() {
       autoDetectState == AUTO_STATE_PS5 &&
       canonicalizeOutputMode(outputMode) == OUTPUT_PS5) {
     const uint32_t ms_now = millis();
+    // The probe window starts when a host connects: a PS5 resting with the
+    // adapter on its powered port would otherwise be sent to PS4.
+    if (!tud_connected() && !ps5_probe_confirmed) {
+      ps5_probe_started_at_ms = 0;
+      return;
+    }
     if (ps5_probe_started_at_ms == 0) {
       ps5_probe_started_at_ms = ms_now;
     }
@@ -673,6 +695,18 @@ static void auto_detect_process_pass() {
       auto_detect_trigger_probe_stage(AUTO_PROBE_PS3);
       return;
     } else {
+#if defined(ENABLE_OUTPUT_PS5)
+      // A PS5 in rest powers the adapter but never enumerates it (bench,
+      // 2026-11-22). With a PS5 signer fitted, wait for it as PS5 rather than
+      // the MiSTer fallback; a PS4 still lands on PS4 through the PS5 probe.
+      if (ps_auth_dongle_ps5_provider_observed()) {
+        autoDetectState = AUTO_STATE_PS5;
+        output_autodetect_transition_reason =
+            AUTO_TRANSITION_NO_CONNECT_PS5_PROVIDER_TO_PS5;
+        auto_detect_trigger_reenum((uint32_t)OUTPUT_PS5);
+        return;
+      }
+#endif
       // No host again after a re-arm: final for this power-on.
       output_autodetect_transition_reason =
           output_autodetect_transition_reason ==

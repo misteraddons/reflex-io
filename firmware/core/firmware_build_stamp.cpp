@@ -40,7 +40,7 @@ void clearAutoHandOffScratchRegisters() {
 }
 
 bool updateNoticeSupported() {
-#if defined(ADAPT_FEATURE_FIRST_BOOT_SETUP)
+#if ADAPT_POLICY_FIRMWARE_UPDATE_NOTICE && defined(ADAPT_FEATURE_FIRST_BOOT_SETUP)
   return true;
 #else
   return false;

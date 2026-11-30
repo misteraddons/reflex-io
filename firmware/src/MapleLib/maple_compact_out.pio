@@ -1,0 +1,24 @@
+; Feasibility prototype. Use the production Maple RX program unchanged.
+; Initialize X to sample_count - 1 before enabling the machine. Configure
+; OUT to the two bus pins, SET to the same two pin directions, and shift
+; right with autopull at 32 bits. One sample takes two 40 ns cycles.
+.program maple_compact_out
+.wrap_target
+sample:
+    out pins, 2
+    jmp x-- sample
+    set pindirs, 0
+    irq wait 0 rel
+.wrap
+
+% c-sdk {
+static inline void maple_compact_out_program_init(PIO pio, uint sm, uint offset, uint pin_a) {
+    pio_sm_config c = maple_compact_out_program_get_default_config(offset);
+    sm_config_set_out_pins(&c, pin_a, 2);
+    sm_config_set_set_pins(&c, pin_a, 2);
+    sm_config_set_out_shift(&c, true, true, 32);
+    sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_TX);
+    sm_config_set_clkdiv(&c, clock_get_hz(clk_sys) / 25000000.0f);
+    pio_sm_init(pio, sm, offset, &c);
+}
+%}

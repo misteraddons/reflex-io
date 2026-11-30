@@ -51,54 +51,68 @@ bool consumeJogconModeTransition(bool validJogcon, bool digitalReport, bool& lat
 }  // namespace
 
 void RZInputPSX::update_jogcon_display_name() {
+  const uint8_t port = singleControllerPort();
   const char* names[] = { "JogCon-S", "JogCon-P", "JogCon-W", "JogCon-Fake" };
   if (mode <= 3) {
-    controller_state_t& frame = inputFrame(0);
+    controller_state_t& frame = inputFrame(port);
     setInputFrameTypeName(frame, names[mode]);
   }
 }
 
 void RZInputPSX::queueJogconMotorStop() {
+  const uint8_t port = singleControllerPort();
   ff = 0;
-  psx[0]->setJogconMotorMode(JOGCON_DIR_NONE, JOGCON_CMD_NONE, 0);
+  psx[port]->setJogconMotorMode(JOGCON_DIR_NONE, JOGCON_CMD_NONE, 0);
 }
 
 void RZInputPSX::init_jogcon(bool forceAttempt) {
+  const uint8_t port = singleControllerPort();
   const uint32_t now = millis();
   if (!forceAttempt && jogconInitAttempted &&
       (uint32_t)(now - jogconLastInitMs) < 1000u) return;
   jogconInitAttempted = true;
   jogconLastInitMs = now;
 #if defined(ADAPT_FEATURE_JOGCON_CAPTURE)
-  jogconCaptureInit(0, jogconMotorReady, uint8_t(psx[0]->getProtocol()));
+  jogconCaptureInit(0, jogconMotorReady, uint8_t(psx[port]->getProtocol()));
 #endif
   // Never carry a direction/HOLD command through begin(), a mode switch,
   // failed configuration, or a replacement controller session.
-  if (haveController[0]) stopRumble(0);
+  if (haveController[port]) stopRumble(port);
   queueJogconMotorStop();
   jogconMotorReady = false;
-  if (psx[0]->begin(*psxControllerDriver[0])) {
-    const bool newlyConnected = !haveController[0];
-    haveController[0] = true;
-    if (newlyConnected) armControllerStartupGrace(0);
+  if (psx[port]->begin(*psxControllerDriver[port])) {
+    const bool singlePort = usesSinglePhysicalPort();
+    bool configReady = false;
+    if (singlePort && psx[port]->getProtocol() != PSPROTO_JOGCON) {
+      configReady = psx[port]->getProtocol() == PSPROTO_DIGITAL && psx[port]->tryEnterConfigMode();
+      if (!configReady || psx[port]->getControllerType() != PSCTRL_JOGCON) {
+        if (configReady) psx[port]->exitConfigMode();
+        if (haveController[port]) markControllerDisconnected(port);
+        return;
+      }
+    }
+    const bool newlyConnected = !haveController[port];
+    haveController[port] = true;
+    if (newlyConnected) armControllerStartupGrace(port);
 
-    if (psx[0]->enterConfigMode()) {
-      const bool analogReady = psx[0]->enableAnalogSticks();
-      const bool motorReady = psx[0]->enableRumble();
-      const bool exited = psx[0]->exitConfigMode();
+    if (configReady || (singlePort ? psx[port]->tryEnterConfigMode() : psx[port]->enterConfigMode())) {
+      const bool analogReady = psx[port]->enableAnalogSticks();
+      const bool motorReady = psx[port]->enableRumble();
+      const bool exited = psx[port]->exitConfigMode();
       jogconMotorReady = analogReady && motorReady && exited;
     }
-    const bool inputReady = psx[0]->read();
+    const bool inputReady = psx[port]->read();
     jogconMotorReady = jogconMotorReady && inputReady &&
-        psx[0]->getProtocol() == PSPROTO_JOGCON;
+        psx[port]->getProtocol() == PSPROTO_JOGCON;
     jogconRuntimePrimed = false;
   }
 #if defined(ADAPT_FEATURE_JOGCON_CAPTURE)
-  jogconCaptureInit(1, jogconMotorReady, uint8_t(psx[0]->getProtocol()));
+  jogconCaptureInit(1, jogconMotorReady, uint8_t(psx[port]->getProtocol()));
 #endif
 }
 
 bool RZInputPSX::handleJogconData() {
+  const uint8_t port = singleControllerPort();
   bool stateChanged = false;
   const uint8_t selectedMode = configuredJogconMode(enableMouseMove);
   const bool modeChanged = mode != selectedMode;
@@ -116,7 +130,7 @@ bool RZInputPSX::handleJogconData() {
   JogconDirection jogDirection = JOGCON_DIR_NONE;
   JogconCommand cmdResult = JOGCON_CMD_NONE;
 
-  bool gotJogconData = psx[0]->getJogconData(jogPosition, jogRevolutions, jogDirection, cmdResult);
+  bool gotJogconData = psx[port]->getJogconData(jogPosition, jogRevolutions, jogDirection, cmdResult);
 #if defined(ADAPT_FEATURE_JOGCON_CAPTURE)
   jogcon_capture::Event captured{};
   captured.us = micros(); captured.position = jogPosition; captured.revolutions = jogRevolutions;
@@ -128,7 +142,7 @@ bool RZInputPSX::handleJogconData() {
   if (jogDirection == JOGCON_DIR_MAX) captured.flags |= jogcon_capture::Overflow;
 #endif
   const bool physicalModeTransition = consumeJogconModeTransition(
-      gotJogconData, psx[0]->getProtocol() == PSPROTO_DIGITAL, jogconDigitalModeLatched);
+      gotJogconData, psx[port]->getProtocol() == PSPROTO_DIGITAL, jogconDigitalModeLatched);
   JogconCommand nextCmd = JOGCON_CMD_NONE;
   if(jogDirection == JOGCON_DIR_MAX) {
     nextCmd = JOGCON_CMD_DROP_REVOLUTIONS;
@@ -149,7 +163,7 @@ bool RZInputPSX::handleJogconData() {
     jogcon_lastDirection = jogDirection;
 
   jogcon_newcnt = (jogRevolutions << 8) | jogPosition;
-  jogcon_newbtn = psx[0]->getButtonWord();
+  jogcon_newbtn = psx[port]->getButtonWord();
   jogcon_newbtn = (jogcon_newbtn & ~3) | ((jogcon_newbtn&1)<<2);
 
   // AUTO detection can destroy and recreate the PSX input module while the
@@ -161,12 +175,12 @@ bool RZInputPSX::handleJogconData() {
     jogcon_cleancnt = 0;
     jogconRuntimePrimed = true;
     jogconOutputDivider.reset();
-    resetRotaryMotion(0);
+    resetRotaryMotion(port);
   }
 
   if (modeChanged) {
     jogconOutputDivider.reset();
-    resetRotaryMotion(0);
+    resetRotaryMotion(port);
     jogcon_prevcnt = 0;
     jogcon_cleancnt = 0;
     jogcon_counter = jogcon_newcnt;
@@ -180,7 +194,7 @@ bool RZInputPSX::handleJogconData() {
 
   if(!gotJogconData) {
     jogconOutputDivider.reset();
-    resetRotaryMotion(0);
+    resetRotaryMotion(port);
     queueJogconMotorStop();
     jogconMotorReady = false;
     // Only a real digital-mode report can be the legacy physical MODE chord.
@@ -194,58 +208,60 @@ bool RZInputPSX::handleJogconData() {
       return false;
     }
     if (!enableMouseMove) {
-      if(psx[0]->buttonPressed(PSB_L2) && psx[0]->buttonPressed(PSB_R2))
+      if(psx[port]->buttonPressed(PSB_L2) && psx[port]->buttonPressed(PSB_R2))
         mode = 0;
-      else if(psx[0]->buttonPressed(PSB_L1) && psx[0]->buttonPressed(PSB_R1))
+      else if(psx[port]->buttonPressed(PSB_L1) && psx[port]->buttonPressed(PSB_R1))
         mode = 3;
-      else if(psx[0]->buttonPressed(PSB_L2))
+      else if(psx[port]->buttonPressed(PSB_L2))
         mode = 1;
-      else if(psx[0]->buttonPressed(PSB_R2))
+      else if(psx[port]->buttonPressed(PSB_R2))
         mode = 2;
       menu_jogcon_mode = mode;
 
-      if(psx[0]->buttonPressed(PSB_TRIANGLE))
+      if(psx[port]->buttonPressed(PSB_TRIANGLE))
         force = 1;
-      else if(psx[0]->buttonPressed(PSB_CIRCLE))
+      else if(psx[port]->buttonPressed(PSB_CIRCLE))
         force = 3;
-      else if(psx[0]->buttonPressed(PSB_CROSS))
+      else if(psx[port]->buttonPressed(PSB_CROSS))
         force = 7;
-      else if(psx[0]->buttonPressed(PSB_SQUARE))
+      else if(psx[port]->buttonPressed(PSB_SQUARE))
         force = 15;
       menu_jogcon_force = force;
 
-      if(psx[0]->buttonPressed(PSB_L1) ^ psx[0]->buttonPressed(PSB_R1)) {
-        sp_div = psx[0]->buttonPressed(PSB_L1) ? 2 : 1;
+      if(psx[port]->buttonPressed(PSB_L1) ^ psx[port]->buttonPressed(PSB_R1)) {
+        sp_div = psx[port]->buttonPressed(PSB_L1) ? 2 : 1;
         sp_max = SP_MAX/sp_div;
         sp_half = sp_max/2;
       }
     } else {
       mode = 0;
 
-      if(psx[0]->buttonPressed(PSB_CIRCLE))
+      if(psx[port]->buttonPressed(PSB_CIRCLE))
         mouse_axis = 0;
-      else if(psx[0]->buttonPressed(PSB_TRIANGLE))
+      else if(psx[port]->buttonPressed(PSB_TRIANGLE))
         mouse_axis = 1;
-      else if(psx[0]->buttonPressed(PSB_SQUARE))
+      else if(psx[port]->buttonPressed(PSB_SQUARE))
         mouse_axis = 2;
-      else if(psx[0]->buttonPressed(PSB_CROSS))
+      else if(psx[port]->buttonPressed(PSB_CROSS))
         mouse_axis = 3;
     }
 
-    if(psx[0]->buttonPressed(PSB_PAD_UP))
-      spinner_speed = 4;
-    else if(psx[0]->buttonPressed(PSB_PAD_RIGHT))
-      spinner_speed = 3;
-    else if(psx[0]->buttonPressed(PSB_PAD_DOWN))
-      spinner_speed = 2;
-    else if(psx[0]->buttonPressed(PSB_PAD_LEFT))
-      spinner_speed = 1;
+    if (!usesSinglePhysicalPort()) {
+      if(psx[port]->buttonPressed(PSB_PAD_UP))
+        spinner_speed = 4;
+      else if(psx[port]->buttonPressed(PSB_PAD_RIGHT))
+        spinner_speed = 3;
+      else if(psx[port]->buttonPressed(PSB_PAD_DOWN))
+        spinner_speed = 2;
+      else if(psx[port]->buttonPressed(PSB_PAD_LEFT))
+        spinner_speed = 1;
 
-    if (rotaryProfileConfigured(jogcon_rotary_profile) &&
-        (psx[0]->buttonPressed(PSB_PAD_UP) || psx[0]->buttonPressed(PSB_PAD_RIGHT) ||
-         psx[0]->buttonPressed(PSB_PAD_DOWN) || psx[0]->buttonPressed(PSB_PAD_LEFT))) {
-      jogcon_rotary_profile = encodeRotaryProfile(rotaryGainFromSpinnerSpeed(spinner_speed),
-          rotaryProfileReverse(jogcon_rotary_profile));
+      if (rotaryProfileConfigured(jogcon_rotary_profile) &&
+          (psx[port]->buttonPressed(PSB_PAD_UP) || psx[port]->buttonPressed(PSB_PAD_RIGHT) ||
+           psx[port]->buttonPressed(PSB_PAD_DOWN) || psx[port]->buttonPressed(PSB_PAD_LEFT))) {
+        jogcon_rotary_profile = encodeRotaryProfile(rotaryGainFromSpinnerSpeed(spinner_speed),
+            rotaryProfileReverse(jogcon_rotary_profile));
+      }
     }
 
     // Capture this physical MODE transition immediately, even during the
@@ -253,7 +269,7 @@ bool RZInputPSX::handleJogconData() {
     // A stream of digital reports is latched and uses the bounded retry path.
     init_jogcon(true);
 
-    gotJogconData = psx[0]->getJogconData(jogPosition, jogRevolutions, jogDirection, cmdResult);
+    gotJogconData = psx[port]->getJogconData(jogPosition, jogRevolutions, jogDirection, cmdResult);
 
     jogcon_prevcnt = 0;
     jogcon_cleancnt = 0;
@@ -270,20 +286,23 @@ bool RZInputPSX::handleJogconData() {
     const RotaryTuning tuning = currentRotaryTuning(RotaryInputKind::JogCon, mode);
     if (jogconOutputReverse != tuning.reverse || jogconOutputGain != tuning.gain) {
       jogconOutputDivider.reset();
-      resetRotaryMotion(0);
+      resetRotaryMotion(port);
       jogcon_cleancnt = jogcon_prevcnt = 0;
       jogconOutputReverse = tuning.reverse;
       jogconOutputGain = tuning.gain;
     }
     if(jogDirection != JOGCON_DIR_NONE) {
       const int16_t delta = (int16_t)(jogcon_newcnt - jogcon_counter);
+      if (delta != 0 && (jogDirection == JOGCON_DIR_CW || jogDirection == JOGCON_DIR_CCW)) {
+        noteRotaryMotionActivity(port);
+      }
       const int32_t directed = tuning.reverse ? -(int32_t)delta : delta;
       const int32_t motion = jogconOutputDivider.apply(
           directed * rotaryGainNumerator(tuning.gain),
           4 * rotaryGainDenominator(tuning.gain));
       if (rotaryOutputQueuesMotion(RotaryInputKind::JogCon, get_effective_output_mode())) {
         if (motion != 0) {
-          addRotaryMotion(0, motion);
+          addRotaryMotion(port, motion);
           stateChanged = true;
         }
       }
@@ -324,7 +343,7 @@ bool RZInputPSX::handleJogconData() {
 
     if (!jogconMotorReady) motorDirection = JOGCON_DIR_NONE;
     ff = motorDirection != JOGCON_DIR_NONE;
-    psx[0]->setJogconMotorMode(
+    psx[port]->setJogconMotorMode(
       motorDirection, nextCmd, ff ? force : 0);
 
     int16_t val = ((int16_t)(jogcon_cleancnt - jogcon_prevcnt))/sp_step;
@@ -354,8 +373,7 @@ bool RZInputPSX::handleJogconData() {
       jogcon_oldspinner = spinner;
 
       handleDpad();
-      const uint8_t i = 0;
-      controller_state_t& frame = inputFrame(i);
+      controller_state_t& frame = inputFrame(port);
       frame.sticks_precision_bits = ANALOG_STICK_PRECISION_8;
       frame.LX = 0;
       frame.LY = 0;
@@ -365,25 +383,28 @@ bool RZInputPSX::handleJogconData() {
       frame.spinner = 0;
       frame.HAS_ANALOG_STICK_MAIN = (!enableMouseMove && mode != 3);
       frame.HAS_ANALOG_STICK_AUX = 0;
-      frame.PAD_U = psx[0]->buttonPressed(PSB_PAD_UP);
-      frame.PAD_D = psx[0]->buttonPressed(PSB_PAD_DOWN);
-      frame.PAD_L = psx[0]->buttonPressed(PSB_PAD_LEFT);
-      frame.PAD_R = psx[0]->buttonPressed(PSB_PAD_RIGHT);
-      frame.A  = psx[0]->buttonPressed(PSB_CROSS);
-      frame.B  = psx[0]->buttonPressed(PSB_CIRCLE);
-      frame.X  = psx[0]->buttonPressed(PSB_SQUARE);
-      frame.Y  = psx[0]->buttonPressed(PSB_TRIANGLE);
-      frame.L1 = psx[0]->buttonPressed(PSB_L1);
-      frame.R1 = psx[0]->buttonPressed(PSB_R1);
-      frame.L2 = psx[0]->buttonPressed(PSB_L2);
-      frame.R2 = psx[0]->buttonPressed(PSB_R2);
+      frame.PAD_U = psx[port]->buttonPressed(PSB_PAD_UP);
+      frame.PAD_D = psx[port]->buttonPressed(PSB_PAD_DOWN);
+      frame.PAD_L = psx[port]->buttonPressed(PSB_PAD_LEFT);
+      frame.PAD_R = psx[port]->buttonPressed(PSB_PAD_RIGHT);
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+      jogconHomeControls[port].dpadPressed = frame.PAD_U || frame.PAD_D || frame.PAD_L || frame.PAD_R;
+#endif
+      frame.A  = psx[port]->buttonPressed(PSB_CROSS);
+      frame.B  = psx[port]->buttonPressed(PSB_CIRCLE);
+      frame.X  = psx[port]->buttonPressed(PSB_SQUARE);
+      frame.Y  = psx[port]->buttonPressed(PSB_TRIANGLE);
+      frame.L1 = psx[port]->buttonPressed(PSB_L1);
+      frame.R1 = psx[port]->buttonPressed(PSB_R1);
+      frame.L2 = psx[port]->buttonPressed(PSB_L2);
+      frame.R2 = psx[port]->buttonPressed(PSB_R2);
       frame.HAS_ANALOG_TRIGGERS = 0;
       frame.ANALOG_L2 = 0;
       frame.ANALOG_R2 = 0;
-      frame.L3 = psx[0]->buttonPressed(PSB_L3);
-      frame.R3 = psx[0]->buttonPressed(PSB_R3);
-      frame.SELECT = psx[0]->buttonPressed(PSB_SELECT);
-      frame.START = psx[0]->buttonPressed(PSB_START);
+      frame.L3 = psx[port]->buttonPressed(PSB_L3);
+      frame.R3 = psx[port]->buttonPressed(PSB_R3);
+      frame.SELECT = psx[port]->buttonPressed(PSB_SELECT);
+      frame.START = psx[port]->buttonPressed(PSB_START);
 
       if (mode == 3) {
         bool spinCCW = jogcon_btntimeout < 0;
@@ -425,12 +446,15 @@ bool RZInputPSX::handleJogconData() {
   captured.primed = jogconRuntimePrimed; captured.axis = menu_jogcon_wheel_axis;
   const RotaryTuning captureTuning = currentRotaryTuning(RotaryInputKind::JogCon, mode);
   captured.gain = captureTuning.gain; captured.reverse = captureTuning.reverse;
-  captured.lx = inputFrame(0).LX; captured.ly = inputFrame(0).LY;
-  captured.paddle = inputFrame(0).paddle; captured.spinner = inputFrame(0).spinner;
-  captured.buttons = inputFrame(0).digital_buttons;
+  captured.lx = inputFrame(port).LX; captured.ly = inputFrame(port).LY;
+  captured.paddle = inputFrame(port).paddle; captured.spinner = inputFrame(port).spinner;
+  captured.buttons = inputFrame(port).digital_buttons;
   jogconCaptureInput(captured);
 #endif
   jogcon_counter = jogcon_newcnt;
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  if (gotJogconData) jogconHomeControls[port].phase = jogPosition;
+#endif
   // Keep publishing input while retrying a failed motor handshake at most
   // once per second. Re-prime counters on the following fresh report.
   if (!jogconMotorReady) init_jogcon();
@@ -445,8 +469,9 @@ bool RZInputPSX::handleJogconData() {
 }
 
 void RZInputPSX::jogconSetup() {
+  const uint8_t port = singleControllerPort();
   jogconOutputDivider.reset();
-  resetRotaryMotion(0);
+  resetRotaryMotion(port);
   // JogCon state is shared by the protocol helpers rather than owned by the
   // input-module instance. Reset every session value when AUTO detection
   // replaces the module so counters, cached reports, and motor state cannot
@@ -478,8 +503,9 @@ void RZInputPSX::jogconSetup() {
   jogcon_lastDirection = JOGCON_DIR_NONE;
   jogconRuntimePrimed = false;
 
-  setInputPortCount(1);
-  enableMouseMove = haveController[0] && psx[0]->buttonPressed(PSB_SELECT);
+  const bool singlePort = usesSinglePhysicalPort();
+  if (!singlePort) setInputPortCount(1);
+  enableMouseMove = !singlePort && haveController[port] && psx[port]->buttonPressed(PSB_SELECT);
   mode = configuredJogconMode(enableMouseMove);
   update_jogcon_display_name();
 }

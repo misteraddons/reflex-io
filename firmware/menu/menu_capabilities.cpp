@@ -360,6 +360,9 @@ bool shouldHideMenuOutputMode(outputMode_t mode) {
     default:
       break;
   }
+#if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
+  if (mode == OUTPUT_KEYBOARD) return true;  // KB+Mouse replaces it
+#endif
 #if !defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
   if (mode == OUTPUT_REMOTE) {
     return true;

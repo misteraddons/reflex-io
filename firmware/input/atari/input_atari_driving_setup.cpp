@@ -24,6 +24,7 @@ void RZInputDriving::setup() {
   setInputPortCount(input_ports);
 
   for (uint8_t p = 0; p < input_ports; ++p) {
+    if (!physical_port_enabled(p)) continue;
     const input_driving_config_t& pins = input_driving_config[p];
     pinMode(pins.enc_a, INPUT_PULLUP);
     pinMode(pins.enc_b, INPUT_PULLUP);
@@ -35,10 +36,12 @@ void RZInputDriving::setup() {
 
     if (p < MAX_USB_OUT) {
       controller_state_t& frame = inputFrame(p);
-      // Nothing senses an idle wheel, so one port starts connected (the one
-      // Auto saw turning) and the other connects when it is first used.
-      setInputFrameConnected(frame, p == (input_auto_resolve_port < input_ports
-                                              ? input_auto_resolve_port : 0));
+      // An idle wheel has no presence signal. An assigned port starts
+      // connected. Standalone mode uses the port Auto saw or Port 1.
+      const bool assignedPort = !physical_port_enabled(p ^ 1U);
+      const uint8_t detectedPort = input_auto_resolve_port < input_ports ? input_auto_resolve_port : 0;
+      setInputFrameConnected(frame, assignedPort || p == detectedPort);
+      if (assignedPort) frame.HAS_ANALOG_STICK_MAIN = 1;
       frame.sticks_precision_bits = ANALOG_STICK_PRECISION_16;
       setInputFrameTypeName(frame, "Driving");
     }
@@ -47,7 +50,7 @@ void RZInputDriving::setup() {
 
 void RZInputDriving::setup2() {
   for (uint8_t i = 0; i < input_ports; ++i)
-    setPortLed(i, HIGH);
+    if (physical_port_enabled(i)) setPortLed(i, HIGH);
 }
 
 int16_t RZInputDriving::getPosition(uint8_t port) { return (port < input_ports) ? position[port] : 0; }

@@ -16,6 +16,9 @@ extern const input_3do_config_t input_3do_config[];
 class RZInput3do : public RZInputModule {
   private:
     static constexpr uint8_t input_ports = 2;
+    bool usesSinglePhysicalPort() const {
+      return !physical_port_enabled(0) || !physical_port_enabled(1);
+    }
     static constexpr uint32_t discovery_interval_us = 100000;
     // Some original pads briefly miss complete serial frames without being
     // unplugged. Keep the last valid frame long enough to avoid AUTO fallback
@@ -35,7 +38,7 @@ class RZInput3do : public RZInputModule {
 
   public:
     RZInput3do();
-    ~RZInput3do() override { releaseInputPortObjects(tdo); }
+    ~RZInput3do() override;
 
     const char* getUsbId() override;
     void configureBcdDeviceVersion() override;

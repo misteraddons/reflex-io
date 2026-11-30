@@ -323,6 +323,13 @@ bool __not_in_flash_func(RZInputGC64::poll)() {
           frame.L1 = (buttons & GCB_L_TRIGGER) != 0;
           frame.R1 = (buttons & GCB_Z_TRIGGER) != 0;
           frame.SELECT = 0;
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+          if (!physical_port_enabled(1 - port)) {
+            // The per-mode GameCube remap and turbo tables use Select for Z.
+            frame.SELECT = frame.R1;
+            frame.R1 = 0;
+          }
+#endif
           frame.L2 = (buttons & GCB_L_TRIGGER) != 0;
           frame.R2 = (buttons & GCB_R_TRIGGER) != 0;
           frame.START = (buttons & GCB_START) != 0;

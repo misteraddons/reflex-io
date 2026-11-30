@@ -65,6 +65,13 @@ struct DreamcastMouseCondition {
   int16_t x = 0, y = 0, wheel = 0;
 };
 
+// Keyboard condition: HID boot-keyboard modifiers, LEDs and six usage codes.
+struct DreamcastKeyboardCondition {
+  uint8_t modifiers = 0;
+  uint8_t leds = 0;
+  uint8_t keys[6] = {0, 0, 0, 0, 0, 0};
+};
+
 // Dreamcast controller condition data
 struct DreamcastControllerCondition {
   uint16_t buttons;     // Button state (0 = pressed, inverted logic)
@@ -217,6 +224,8 @@ private:
   DreamcastMouseCondition mouse;
   bool mouse_fresh = false;
   bool mouse_rx_checksum_valid = false;
+  DreamcastKeyboardCondition keyboard;
+  bool keyboard_rx_checksum_valid = false;
 
   // VMU info for each slot (2 slots per controller)
   VMUInfo vmu_info[2];
@@ -276,6 +285,8 @@ public:
     mouse_fresh = false;
     return true;
   }
+  // Last keyboard state the keyboard reported; all released until it does.
+  const DreamcastKeyboardCondition& getKeyboardCondition() const { return keyboard; }
 
   // Get device info
   const MapleDeviceInfo& getDeviceInfo() const { return device_info; }

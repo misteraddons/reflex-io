@@ -54,7 +54,7 @@ inline void resolve(Family family, bool buttons, const uint8_t* remaps, uint8_t*
   // Each physical input resolves independently. project() ORs shared outputs,
   // so releasing one input cannot release another input's held destination.
   for (uint8_t i=0; i<count; ++i) {
-    const uint8_t value = remaps[sources[i]];
+    const uint8_t value = remaps ? remaps[sources[i]] : sources[i];
     if (value == off) continue;
     if (!buttons && family != Family::NsoN64 && i>=5 && i<=8) continue;
     uint8_t target = off;

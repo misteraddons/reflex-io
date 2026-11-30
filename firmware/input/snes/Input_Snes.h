@@ -50,6 +50,7 @@ class RZInputSnes : public RZInputModule {
     SnesPort* snes[input_ports] = {};
     SnesController snes_mouse[input_ports] = {};
     bool snes_mouse_active[input_ports] = {};
+    uint8_t snes_mouse_speed_steps[input_ports] = {};
     // Famicom Network Controller (HVC-051), read by famicom_network_reader.h
     // and handed on as an NTT Data report. Empty ports are probed every 16 ms;
     // an identified one is read every 4 ms and released after 8 misses.
@@ -113,6 +114,7 @@ class RZInputSnes : public RZInputModule {
     bool tryPollFamicomNetwork(uint8_t port);
     void resetFamicomNetworkPorts();
     bool vausModeActive();
+    bool usesSinglePhysicalPort() const;
     bool vausFamicomMode();
     void setupVausPort(uint8_t port);
     void releaseVausExclusivePins(uint8_t port);
@@ -126,7 +128,7 @@ class RZInputSnes : public RZInputModule {
 
   public:
     RZInputSnes();
-    ~RZInputSnes() override { releaseInputPortObjects(snes); }
+    ~RZInputSnes() override;
 
     uint8_t getInternalMode();
     const char* getUsbId() override;

@@ -10,6 +10,12 @@ void QuickConfigMenu::navigateDown() {
 
   switch (state) {
     case QC_MAIN_MENU:
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+      if (mixed_menu_session && visible_count > 0) {
+        selected_index = (selected_index + 1) % visible_count;
+        break;
+      }
+#endif
       if (visible_count == 0) {
         on_bottom_row = true;
         bottom_index = 0;
@@ -114,6 +120,9 @@ void QuickConfigMenu::navigateDown() {
 
     case QC_RANGE_TEST:
     {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+      if (mixed_menu_session) break;
+#endif
       const uint8_t frameCount =
         max_devices < MAX_USB_OUT ? max_devices : MAX_USB_OUT;
       const AnalogDiagnosticTarget next =
@@ -149,6 +158,12 @@ void QuickConfigMenu::navigateUp() {
 
   switch (state) {
     case QC_MAIN_MENU:
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+      if (mixed_menu_session && visible_count > 0) {
+        selected_index = selected_index == 0 ? visible_count - 1 : selected_index - 1;
+        break;
+      }
+#endif
       if (visible_count == 0) {
         on_bottom_row = true;
         bottom_index = 2;
@@ -336,6 +351,12 @@ void QuickConfigMenu::cycleValueNext(bool isSelectAction) {
       if (isSelectAction) confirmChoicePicker();
       break;
     case QC_MAIN_MENU:
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+      if (mixed_menu_session && isSelectAction) {
+        select();
+        return;
+      }
+#endif
       if (on_bottom_row) {
         if (isSelectAction) {
           select();
@@ -554,6 +575,12 @@ void QuickConfigMenu::back() {
       state = choice_return_state;
       break;
     case QC_MAIN_MENU:
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+      if (mixed_menu_session && mixed_menu_port != kNoMixedPort) {
+        leaveMixedPort();
+        break;
+      }
+#endif
       discard();
       break;
 

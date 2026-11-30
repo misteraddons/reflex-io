@@ -68,7 +68,7 @@ const input_dreamcast_config_t input_dreamcast_config[] = {
 class RZInputDreamcast : public RZInputModule {
 private:
   static const uint8_t input_ports = sizeof(input_dreamcast_config) / sizeof(input_dreamcast_config_t);
-  MaplePort* maple[input_ports];
+  MaplePort* maple[input_ports] = {};
   bool wasConnected[MAX_USB_OUT] = {false};
   bool initSuccess[input_ports] = {false};
   uint32_t lastConnectedMs[MAX_USB_OUT] = {0};
@@ -86,11 +86,12 @@ private:
 #endif
 
   void quietVmuPolling(uint8_t port, uint16_t ms = 90);
-  bool isVmuPollingQuiet(uint8_t port, uint32_t now) const;
+  bool isVmuPollingQuiet(uint8_t port, uint32_t now);
   void scheduleAutoVmuScan(uint8_t port, uint32_t now);
   void serviceAutoVmuScan(uint8_t port, uint32_t now);
   bool recoverVmuPort(uint8_t port);
   void storeWebHidDebugFrame();
+  static bool supportsMixedController(const MapleDeviceInfo& info);
   void printSerialDebug(uint32_t now);
   const char* getDebugStatus(uint8_t port);
   const char* getDeviceLabel(uint32_t func);

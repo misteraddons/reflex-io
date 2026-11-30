@@ -16,6 +16,8 @@ third-party attribution and provenance.
 | `bucanero-dreamcast-saves-GPL-3.0-LICENSE` | `bucanero/dreamcast-saves` | Dreamcast VMU Backup CD folder/title lookup data used by Adapt.html |
 | `Doridian-Joybus-PIO-LICENSE` | `Doridian/Joybus-PIO` | Joybus PIO transport reference wrapped by `JoybusLib` |
 | `DreamcastControllerUsbPico-LICENSE.md` | `sega-dreamcast/dreamcast-controller-usb-pico` | Dreamcast Maple PIO/source reference |
+| `Cadence-Xtensa-MIT-LICENSE` | ESP-IDF 5.5.0 `components/xtensa/include/xtensa_context.h` | Modern2USB ESP32 Xtensa port license and copyright notice |
+| `TLSF-BSD-3-Clause-LICENSE` | ESP-IDF 5.5.0 `components/heap/tlsf/tlsf.c` copyright and SPDX identifier; standard BSD-3-Clause text | Modern2USB ESP32 heap allocator |
 | `ESP-IDF-LICENSE` | `espressif/esp-idf` 5.5.0 | MODERN2USB ESP32 image: framework, bootloader and the binary radio libraries, which carry the same text |
 | `FreeRTOS-Kernel-LICENSE.md` | `FreeRTOS/FreeRTOS-Kernel` V10.5.1, through ESP-IDF | MODERN2USB ESP32 image: scheduler |
 | `GCC-COPYING.RUNTIME` | GCC 14.2.0, in the Espressif Xtensa toolchain | MODERN2USB ESP32 image: `libgcc` and `libstdc++` under the GCC Runtime Library Exception |
@@ -51,5 +53,3 @@ third-party attribution and provenance.
 | `ndeadly/switch2_controller_research` | Switch 2 Pro output: captured configuration and HID report descriptors, stick parameter (calibration) blocks and motion-scale constants; command and memory-layout documentation | The repository declares no license (checked 2026-10-23) |
 | `libsdl-org/SDL` (`SDL_hidapi_switch2.c`, zlib) | Switch 2 Pro output: rumble amplitude scale, stick direction and report 0x05 offsets as a reference | No SDL source is vendored |
 | `notsosaelin/PicoSwitch2` (Apache-2.0) | Switch 2 Pro output: console-tested behaviour reference | No code or data is copied |
-| `mattconte/tlsf` (BSD-3-Clause) | MODERN2USB ESP32 image: heap allocator, through ESP-IDF | SPDX header only in ESP-IDF's `components/heap/tlsf/tlsf.c` |
-| Cadence Xtensa port and HAL (MIT) | MODERN2USB ESP32 image: interrupt vectors and `libxt_hal`, through ESP-IDF | License text sits in ESP-IDF source headers, such as `components/xtensa/include/xtensa_context.h` |

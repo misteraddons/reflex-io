@@ -61,6 +61,8 @@ enum JoybusDeviceType_Enum {
 //  JOYBUS_DEVICE_GCKEYBOARD,
 };
 
+enum class JoybusControllerFamily : uint8_t { Any, N64, GameCube, GBA };
+
 enum JoybusAnalog_Enum {
   JOYBUS_ANALOG_X = 0,
   JOYBUS_ANALOG_Y,
@@ -123,9 +125,11 @@ class JoybusPioTimeoutScope {
 
 class JoybusPort {
   private:
+    static constexpr uint16_t kGcWirelessBitmask = 0x8900;
     const PIO _pio;
     const uint8_t _sm;
     const uint8_t _pin;
+    const JoybusControllerFamily family;
 
     JoybusPIOInstance joybus_pio;
 
@@ -235,8 +239,19 @@ class JoybusPort {
       return rumblePackDetected;
     }
 
+    bool acceptsControllerType(uint16_t type) const {
+      switch (family) {
+        case JoybusControllerFamily::Any: return true;
+        case JoybusControllerFamily::N64: return type == 0x0500 || type == 0x0200;
+        case JoybusControllerFamily::GameCube:
+          return type == 0x0900 || type == 0x0800 || type == 0xA800 ||
+                 (type & kGcWirelessBitmask) == kGcWirelessBitmask;
+        case JoybusControllerFamily::GBA: return type == 0x0004;
+      }
+      return false;
+    }
+
     void __not_in_flash_func(readPort)() {
-      const uint16_t gc_wireless_bitmask = 0x8900;
       const uint8_t gba_cmd_delay = 100; //us //100?
       const uint8_t n64_cmd_delay =  80; //us
       const uint16_t n64_init_to_poll_delay = 2500; //us
@@ -253,7 +268,7 @@ class JoybusPort {
         const bool detected =
           joybus_handshake(joybus_pio, true, &detectedInfo); // 10ms timeout
     
-        if (!detected || detectedInfo.type == 0) {
+        if (!detected || detectedInfo.type == 0 || !acceptsControllerType(detectedInfo.type)) {
           currentState.id = JOYBUS_DEVICE_NONE;
           gc_origin.valid = false;
           return;
@@ -284,7 +299,7 @@ class JoybusPort {
                         (uint32_t)(now - n64LastInfoRefreshMs) >= kN64InfoRefreshMs;
         } else if (info.type == 0x0900 ||
                    info.type == 0x0800 ||
-                   ((info.type & gc_wireless_bitmask) == gc_wireless_bitmask)) {
+                   ((info.type & kGcWirelessBitmask) == kGcWirelessBitmask)) {
           refreshInfo = n64LastInfoRefreshMs == 0 ||
                         (uint32_t)(now - n64LastInfoRefreshMs) >= kGameCubeInfoRefreshMs;
         }
@@ -297,7 +312,7 @@ class JoybusPort {
           if (info.type == 0x0500 || info.type == 0x0200 ||
               info.type == 0x0900 ||
               info.type == 0x0800 ||
-              ((info.type & gc_wireless_bitmask) == gc_wireless_bitmask)) {
+              ((info.type & kGcWirelessBitmask) == kGcWirelessBitmask)) {
             n64LastInfoRefreshMs = millis();
           }
           if (!identityValid) {
@@ -340,8 +355,8 @@ class JoybusPort {
             }
 
             if (info_cur.type != info.type) {
-              bool wireless = (info_cur.type & gc_wireless_bitmask) == gc_wireless_bitmask;
-              if (wireless) { // wireless receiver just got a controller connected
+              const bool wireless = (info_cur.type & kGcWirelessBitmask) == kGcWirelessBitmask;
+              if (wireless && acceptsControllerType(info_cur.type)) {
                 info.type = info_cur.type;
                 info.aux = info_cur.aux;
                 return;
@@ -380,7 +395,7 @@ class JoybusPort {
         }
       }
 
-      bool wireless = (info.type & gc_wireless_bitmask) == gc_wireless_bitmask;
+      bool wireless = (info.type & kGcWirelessBitmask) == kGcWirelessBitmask;
       bool wireless_origin_valid = (info.type & 0x20) == 0x20;
 
       #if JOYBUS_ENABLE_GBA_LINK
@@ -563,7 +578,13 @@ class JoybusPort {
 
 
   public:
-    JoybusPort(PIO pio, uint8_t sm, uint8_t pin) : _pio(pio), _sm(sm), _pin(pin), pio_inited(false) { }
+    JoybusPort(PIO pio, uint8_t sm, uint8_t pin,
+               JoybusControllerFamily family = JoybusControllerFamily::Any)
+        : _pio(pio), _sm(sm), _pin(pin), family(family), pio_inited(false) {}
+
+    ~JoybusPort() {
+      if (pio_inited) joybus_pio_program_deinit(joybus_pio);
+    }
                     //0020461
     //gba upload time 7341741 us
 

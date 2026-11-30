@@ -104,6 +104,9 @@
 
 #define WEBHID_MAGIC_BYTE           0xAD
 #define WEBHID_REPORT_SIZE          63
+#define WEBHID_INFO_FLAG_MIXED_VMU_DISABLED 0x01
+#define WEBHID_INFO_FLAG_MIXED_N64_CARD     0x02
+#define WEBHID_INFO_FLAG_MIXED_PSX_CARD     0x04
 #define WEBHID_SETTINGS_HOTKEY_FLAGS_INDEX 44
 #define WEBHID_SETTINGS_MISTER_OUTPUT_SHIFT 5
 #define WEBHID_SETTINGS_MISTER_OUTPUT_MASK  0xE0
@@ -131,6 +134,7 @@ struct __attribute__((packed)) WebHIDDeviceInfo {
   uint8_t debug_last_report_id;
   uint8_t debug_last_report_type;
   uint8_t reserved[8];
+  uint8_t card_flags;
 };
 
 static_assert(sizeof(WebHIDDeviceInfo) <= WEBHID_REPORT_SIZE,

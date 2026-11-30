@@ -12,6 +12,12 @@ bool RZInputSnes::tryPollSnesMouse(uint8_t port) {
   } bus{pins};
   SnesMouseReport report;
   if (!readSnesMouseReport(bus, report)) return false;
+  if (!snes_mouse_active[port]) snes_mouse_speed_steps[port] = 0;
+  if (report.sensitivity != kSnesMouseFastestSpeed &&
+      snes_mouse_speed_steps[port] < kSnesMouseSpeedStepLimit) {
+    stepSnesMouseSpeed(bus);
+    ++snes_mouse_speed_steps[port];
+  }
 
   SnesController& mouse = snes_mouse[port];
   mouse.copyCurrentToLast();

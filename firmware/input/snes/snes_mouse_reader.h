@@ -32,12 +32,19 @@ inline uint16_t snesMouseSerialWord(uint16_t value) {
 template <typename Bus>
 bool readSnesMouseReport(Bus& bus, SnesMouseReport& report) {
   report = {};
-  bus.clock(false);
+  // Clock stays high (idle) through the latch, as SnesLib and the console
+  // keep it. A mouse reads a clock pulse while latched as "next speed": the
+  // reader used to drop the clock before latching and so stepped the
+  // sensitivity on every poll (owner's Hyperkin, 2026-11-28: 0, 1, 2, 0...,
+  // which also kept the screensaver off). The bit loop and its timing are
+  // unchanged: the first bit is read before any rising edge, as before.
+  bus.clock(true);
   bus.latch(false);
   bus.waitUs(12);
   bus.latch(true);
   bus.waitUs(12);
   bus.latch(false);
+  bus.clock(false);
   bus.waitUs(6);
 
   uint16_t header = bus.data() ? 0 : 1;
@@ -71,4 +78,26 @@ bool readSnesMouseReport(Bus& bus, SnesMouseReport& report) {
   report.buttons = static_cast<uint8_t>((header >> 6) & 3);
   report.sensitivity = static_cast<uint8_t>((header >> 4) & 3);
   return true;
+}
+
+// Speeds 0-2, as the mouse reports them. A mouse powers up at 0, which moves a
+// PC pointer very slowly (owner, 2026-11-28, Hyperkin on KB+Mouse), so the
+// reader steps it to the fastest, as SNES games set the speed they want. A
+// connection gets three steps at most, so a mouse that never reports the speed
+// change is not stepped forever.
+constexpr uint8_t kSnesMouseFastestSpeed = 2;
+constexpr uint8_t kSnesMouseSpeedStepLimit = 3;
+
+// One clock pulse while latched is the mouse's "next speed" command (0, 1, 2,
+// 0...). Sent after a complete read, so the report itself is untouched.
+template <typename Bus>
+void stepSnesMouseSpeed(Bus& bus) {
+  bus.clock(true);
+  bus.latch(true);
+  bus.waitUs(12);
+  bus.clock(false);
+  bus.waitUs(12);
+  bus.clock(true);
+  bus.waitUs(12);
+  bus.latch(false);
 }

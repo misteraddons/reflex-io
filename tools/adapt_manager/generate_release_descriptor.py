@@ -36,7 +36,8 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def descriptor(uf2: Path, version: str, product_id: str = "classic2usb") -> dict[str, object]:
+def descriptor(uf2: Path, version: str, product_id: str = "classic2usb",
+               channel: str = "stable") -> dict[str, object]:
     product = PRODUCTS[product_id]
     family = product["family"]
     tag = f"{product['tag_prefix']}{version}"
@@ -53,9 +54,10 @@ def descriptor(uf2: Path, version: str, product_id: str = "classic2usb") -> dict
                 "family": product_id,
                 "version": version,
                 "tag": tag,
-                "channel": "stable",
-                "recommended": True,
-                "notes": f"{family} release firmware.",
+                "channel": channel,
+                "recommended": channel == "stable",
+                "notes": (f"{family} release firmware." if channel == "stable" else
+                          f"{family} development firmware."),
                 "eeprom_schema": 1,
                 "hardware_compatibility": {
                     "policy": "all-published-revisions",
@@ -74,7 +76,7 @@ def descriptor(uf2: Path, version: str, product_id: str = "classic2usb") -> dict
                     ),
                     "bytes": uf2.stat().st_size,
                     "sha256": sha256(uf2),
-                    "channel": "stable",
+                    "channel": channel,
                 }],
             }],
         }],
@@ -91,13 +93,14 @@ def main() -> int:
     parser.add_argument("--uf2", type=Path, required=True)
     parser.add_argument("--version", default="")
     parser.add_argument("--product", choices=sorted(PRODUCTS), default="classic2usb")
+    parser.add_argument("--channel", choices=("stable", "experimental"), default="stable")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     version = args.version or resolve_version(
         ROOT / "firmware/firmware_build_info.h",
         ROOT / "firmware/config/products" / PRODUCTS[args.product]["header"])
     args.output.write_text(
-        json.dumps(descriptor(args.uf2, version, args.product), indent=2) + "\n",
+        json.dumps(descriptor(args.uf2, version, args.product, args.channel), indent=2) + "\n",
         encoding="utf-8")
     print(f"Wrote {args.output}")
     return 0

@@ -1,4 +1,5 @@
 #include "Input_Intellivision.h"
+#include "input_intellivision_runtime_state.h"
 
 const input_intv_config_t input_intv_config[2] = {
   { .b0 = HDMI_1_04, .b1 = HDMI_1_03, .b2 = HDMI_1_02, .b3 = HDMI_1_01,
@@ -27,6 +28,7 @@ void RZInputIntv::setup() {
   setInputPortCount(input_ports);
 
   for (uint8_t p = 0; p < input_ports; ++p) {
+    if (!physical_port_enabled(p)) continue;
     const input_intv_config_t& pins = input_intv_config[p];
 
     pinMode(pins.b0, INPUT_PULLUP);
@@ -38,6 +40,8 @@ void RZInputIntv::setup() {
     pinMode(pins.b6, INPUT_PULLUP);
     pinMode(pins.b7, INPUT_PULLUP);
 
+    intellivision_last_state[p] = 0;
+    intellivision_pending_state[p] = 0;
     if (p < MAX_USB_OUT) {
       controller_state_t& frame = inputFrame(p);
       frame.HAS_BTN_SELECT = 1;
@@ -50,7 +54,7 @@ void RZInputIntv::setup() {
 
 void RZInputIntv::setup2() {
   for (uint8_t i = 0; i < input_ports; ++i)
-    setPortLed(i, HIGH);
+    if (physical_port_enabled(i)) setPortLed(i, HIGH);
 }
 
 uint8_t RZInputIntv::readController(uint8_t port) {

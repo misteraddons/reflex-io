@@ -131,6 +131,11 @@ void QuickConfigMenu::cycleMainMenuItemNext() {
     case QCI_DPAD_BUTTONS:
       cycleTempDpadMode(true);
       break;
+#ifdef ENABLE_INPUT_DREAMCAST
+    case QCI_DPAD2_MODE:
+      cycleTempDpad2Mode(true);
+      break;
+#endif
 
     case QCI_STICK_INVERT:
       temp_stick_invert = (temp_stick_invert + 1) % (getStickInvertMax(temp_input_mode) + 1);
@@ -304,6 +309,11 @@ void QuickConfigMenu::cycleMainMenuItemPrev() {
     case QCI_DPAD_BUTTONS:
       cycleTempDpadMode(false);
       break;
+#ifdef ENABLE_INPUT_DREAMCAST
+    case QCI_DPAD2_MODE:
+      cycleTempDpad2Mode(false);
+      break;
+#endif
 
     case QCI_STICK_INVERT:
       temp_stick_invert = (temp_stick_invert == 0)
@@ -420,6 +430,11 @@ void QuickConfigMenu::cycleSettingValue() {
     case QCI_DPAD_BUTTONS:
       cycleTempDpadMode(true);
       break;
+#ifdef ENABLE_INPUT_DREAMCAST
+    case QCI_DPAD2_MODE:
+      cycleTempDpad2Mode(true);
+      break;
+#endif
 
     case QCI_WIN_OUTPUT:
       temp_win_output = (temp_win_output + 1) % (HOST_OUTPUT_PREFERENCE_MAX + 1);
@@ -554,6 +569,11 @@ void QuickConfigMenu::cycleSettingValueBack() {
     case QCI_DPAD_BUTTONS:
       cycleTempDpadMode(false);
       break;
+#ifdef ENABLE_INPUT_DREAMCAST
+    case QCI_DPAD2_MODE:
+      cycleTempDpad2Mode(false);
+      break;
+#endif
 
     case QCI_WIN_OUTPUT:
       temp_win_output = (temp_win_output == 0) ? HOST_OUTPUT_PREFERENCE_MAX : temp_win_output - 1;
@@ -678,6 +698,13 @@ void QuickConfigMenu::cycleSettingValueBack() {
 
 void QuickConfigMenu::select() {
   needs_redraw = true;
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  if (mixed_menu_session) {
+    const uint8_t port = mixed_menu_port;
+    refreshMixedMenuPorts();
+    if (port != mixed_menu_port) return;
+  }
+#endif
   const uint8_t turboCount = getVisibleTurboCount();
 
   switch (state) {
@@ -855,6 +882,12 @@ void QuickConfigMenu::select() {
 }
 
 bool QuickConfigMenu::saveOrConfirmNsoSinglePlayer() {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  if (mixed_menu_session) {
+    applyAndClose();
+    return true;
+  }
+#endif
   const outputMode_t selectedOutput =
     (temp_output_mode == OUTPUT_AUTO) ? get_effective_output_mode() : temp_output_mode;
   const bool enablingNativeNso =
@@ -873,6 +906,9 @@ bool QuickConfigMenu::saveOrConfirmNsoSinglePlayer() {
 }
 
 void QuickConfigMenu::openDefaultConfirmation() {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  if (mixed_menu_session) return;
+#endif
   state = QC_CONFIRM_DEFAULT;
   default_confirm_index = 0;
   needs_redraw = true;

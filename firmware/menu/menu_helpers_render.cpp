@@ -16,19 +16,45 @@ constexpr uint8_t kOledTextColumns = 21;
 constexpr uint16_t kOledMarqueeStepMs = 250;
 constexpr uint8_t kOledMarqueeInitialHoldSteps = 6;
 
-void printCenteredMenuTitle(SSD1306AsciiWire& target, const char* title) {
+namespace {
+uint8_t settingsTitleGlyphColumn(char value, uint8_t column) {
+  const uint8_t character = static_cast<uint8_t>(value);
+  if (column >= 5 || character < 0x20 || character >= 0x81) return 0;
+  return readFontByte(System5x7 + FONT_WIDTH_TABLE + (character - 0x20) * 5u + column);
+}
+
+void printMenuTitle(SSD1306AsciiWire& target, const char* title, bool centered) {
   const char* text = title ? title : "";
   const size_t length = strlen(text);
   const uint8_t visibleLength = static_cast<uint8_t>(
       length < kOledTextColumns ? length : kOledTextColumns);
-  const uint8_t x = static_cast<uint8_t>(
-      (128u - static_cast<uint16_t>(visibleLength) * 6u) / 2u);
-  target.clear(0, 127, 0, 0);
-  target.setCursor(x, 0);
-  for (uint8_t index = 0; index < visibleLength; ++index) {
-    target.print(text[index]);
+  const uint8_t x = centered ? static_cast<uint8_t>(
+      (128u - static_cast<uint16_t>(visibleLength) * 6u) / 2u) : 0;
+  const bool inverted = target.invertMode();
+  target.setInvertMode(false);
+  target.setCursor(0, 0);
+  // System5x7 uses bits 0–6; bit 7 is the existing row's one-pixel rule.
+  for (uint8_t column = 0; column < 128; ++column) {
+    uint8_t pixels = 0x80;
+    if (column >= x) {
+      const uint8_t relative = column - x;
+      const uint8_t index = relative / 6u;
+      if (index < visibleLength)
+        pixels |= settingsTitleGlyphColumn(text[index], relative % 6u);
+    }
+    target.ssd1306WriteRamBuf(pixels);
   }
-  target.println();
+  target.setCursor(0, 1);
+  target.setInvertMode(inverted);
+}
+}  // namespace
+
+void printCenteredMenuTitle(SSD1306AsciiWire& target, const char* title) {
+  printMenuTitle(target, title, true);
+}
+
+void printLeftMenuTitle(SSD1306AsciiWire& target, const char* title) {
+  printMenuTitle(target, title, false);
 }
 
 void printOledMarqueeText(SSD1306AsciiWire& target, const char* text,
@@ -82,6 +108,11 @@ void printCenteredMenuTitle(SSD1306AsciiWire& target, const char* title) {
   (void)title;
 }
 
+void printLeftMenuTitle(SSD1306AsciiWire& target, const char* title) {
+  (void)target;
+  (void)title;
+}
+
 void printOledMarqueeText(SSD1306AsciiWire& target, const char* text,
                           uint8_t max_chars, bool selected,
                           uint32_t marquee_start_ms) {
@@ -92,6 +123,85 @@ void printOledMarqueeText(SSD1306AsciiWire& target, const char* text,
   (void)marquee_start_ms;
 }
 #endif
+
+void beginMenuListRow(SSD1306AsciiWire& target, const char* label, bool selected, bool submenu) {
+#ifdef USE_I2C_DISPLAY
+  target.setInvertMode(selected);
+  target.print(' ');
+  if (submenu) {
+    // Leave room for the arrow at the right edge of the row.
+    for (uint8_t i = 0; i < kOledTextColumns - 2 && label[i]; ++i) target.print(label[i]);
+  } else {
+    target.print(label);
+  }
+#else
+  (void)target;
+  (void)label;
+  (void)selected;
+  (void)submenu;
+#endif
+}
+
+void beginMenuCursorRow(SSD1306AsciiWire& target, bool selected) {
+#ifdef USE_I2C_DISPLAY
+  target.setInvertMode(selected);
+  target.print(' ');
+#else
+  (void)target;
+  (void)selected;
+#endif
+}
+
+void printMenuCursorLine(SSD1306AsciiWire& target, uint8_t row, bool selected, const char* text) {
+#ifdef USE_I2C_DISPLAY
+  target.setCursor(0, row);
+  beginMenuCursorRow(target, selected);
+  for (uint8_t c = 0; text && text[c] && c < kOledTextColumns - 1; ++c) target.print(text[c]);
+  finishMenuListRow(target);
+#else
+  (void)target;
+  (void)row;
+  (void)selected;
+  (void)text;
+#endif
+}
+
+void printMenuValueRow(SSD1306AsciiWire& target, uint8_t row, bool selected,
+                       const char* label, const char* value) {
+#ifdef USE_I2C_DISPLAY
+  target.setCursor(0, row);
+  beginMenuCursorRow(target, selected);
+  if (label) target.print(label);
+  if (value && value[0]) {
+    const size_t width = strlen(value) * 6;
+    const uint8_t x = width < 128 ? static_cast<uint8_t>(128 - width) : 0;
+    while (target.col() < x) target.ssd1306WriteRamBuf(0);
+    target.print(value);
+  }
+  finishMenuListRow(target);
+#else
+  (void)target;
+  (void)row;
+  (void)selected;
+  (void)label;
+  (void)value;
+#endif
+}
+
+void finishMenuListRow(SSD1306AsciiWire& target, bool submenu) {
+#ifdef USE_I2C_DISPLAY
+  constexpr uint8_t arrow[] = {0x7F, 0x3E, 0x1C, 0x08};
+  const uint8_t arrowStart = target.displayWidth() - sizeof(arrow) - 2;
+  for (uint8_t x = target.col(); x < target.displayWidth(); ++x) {
+    const bool drawArrow = submenu && x >= arrowStart && x < arrowStart + sizeof(arrow);
+    target.ssd1306WriteRamBuf(drawArrow ? arrow[x - arrowStart] : 0);
+  }
+  target.setInvertMode(false);
+#else
+  (void)target;
+  (void)submenu;
+#endif
+}
 
 void clearRow(uint8_t row) {
 #ifdef USE_I2C_DISPLAY
@@ -108,21 +218,14 @@ void printMenuItem(uint8_t actual_index, uint8_t row, bool selected) {
   (void)selected;
   return;
 #else
-  display.setRow(row);
-  display.setCol(0);
-  clearRow(row);
-
-  if (selected)
-    display.print('>');
-  else
-    display.print(' ');
-
+  display.setCursor(0, row);
   const menu_line_t* item = &menu_items[actual_index];
+  bool submenu = false;
 
   switch (item->item) {
     case menu_item_exit:
     case menu_item_save_and_reboot:
-      display.print(item->text);
+      beginMenuListRow(display, item->text, selected);
       break;
     case menu_item_controller_settings:
     case menu_item_players:
@@ -142,13 +245,16 @@ void printMenuItem(uint8_t actual_index, uint8_t row, bool selected) {
     case menu_item_whats_new:
 #if !ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS
     case menu_item_hotkeys:
+#else
+    case menu_item_start_shortcuts:
 #endif
+    case menu_item_mixed_ports:
     case menu_item_kiosk_mode:
-      display.print(item->text);
-      display.print(" >");
+      submenu = true;
+      beginMenuListRow(display, item->text, selected, submenu);
       break;
     default:
-      display.print(item->text);
+      beginMenuListRow(display, item->text, selected);
       display.print(": ");
       if (menu_input != deviceMode && is_mode_specific_setting(item->item)) {
         display.print("---");
@@ -157,6 +263,7 @@ void printMenuItem(uint8_t actual_index, uint8_t row, bool selected) {
       }
       break;
   }
+  finishMenuListRow(display, submenu);
 #endif
 }
 
@@ -206,10 +313,11 @@ void printMenuChoiceRow(SSD1306AsciiWire& target, uint8_t row, bool selected, bo
                         const char* name) {
 #ifdef USE_I2C_DISPLAY
   target.setCursor(0, row);
-  target.print(selected ? '>' : ' ');
+  beginMenuCursorRow(target, selected);
   target.print(current ? '*' : ' ');
-  // Reserve the cursor/current marks on the 21-column OLED.
+  // Reserve the leading cell and the current mark on the 21-column OLED.
   for (uint8_t c = 0; name[c] && c < 19; ++c) target.print(name[c]);
+  finishMenuListRow(target);
 #else
   (void)target;
   (void)row;
@@ -229,12 +337,13 @@ void renderScrollIndicator(uint8_t scroll_offset) {
   (void)scroll_offset;
   return;
 #else
-  display.setRow(0);
-  display.setCol(120);
-  if (scroll_offset > 0)
-    display.print('^');
-  else
-    display.print(' ');
+  const bool inverted = display.invertMode();
+  display.setInvertMode(false);
+  display.setCursor(120, 0);
+  const char glyph = scroll_offset > 0 ? '^' : ' ';
+  for (uint8_t column = 0; column < 6; ++column)
+    display.ssd1306WriteRamBuf(0x80 | settingsTitleGlyphColumn(glyph, column));
+  display.setInvertMode(inverted);
 #endif
 }
 

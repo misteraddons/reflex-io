@@ -37,13 +37,13 @@ const PadButton padLayoutWiiRemote[] = {
   { GPAD_DOWN,   3, 1 * 6, PAD_DOWN_ON, PAD_DOWN_OFF },
   { GPAD_LEFT,   2, 0 * 6, PAD_LEFT_ON, PAD_LEFT_OFF },
   { GPAD_RIGHT,  2, 2 * 6, PAD_RIGHT_ON, PAD_RIGHT_OFF },
-  { GPAD_SELECT, 3, 4 * 6, PAD_RECT_ON, PAD_RECT_OFF },
-  { GPAD_HOME,   2, 4 * 6, PAD_WIDE_CIRCLE_LEFT_ON, PAD_WIDE_CIRCLE_LEFT_OFF },
-  { GPAD_START,  1, 4 * 6, PAD_RECT_ON, PAD_RECT_OFF },
-  { GPAD_Y,      2, 6 * 6, PAD_FACE_ON, PAD_FACE_OFF }, // Wii A
-  { GPAD_B,      0, 3 * 6, PAD_SHOULDER_ON, PAD_SHOULDER_OFF }, // Wii B
-  { GPAD_X,      2, 7 * 6, PAD_FACE_ON, PAD_FACE_OFF }, // Wii 1
-  { GPAD_A,      2, 8 * 6, PAD_FACE_ON, PAD_FACE_OFF }, // Wii 2
+  { GPAD_B,      0, (3 * 6) + 3, PAD_SHOULDER_ON, PAD_SHOULDER_OFF }, // Wii B
+  { GPAD_Y,      2, (3 * 6) + 3, PAD_FACE_ON, PAD_FACE_OFF }, // Wii A
+  { GPAD_START,  1, (5 * 6) + 3, PAD_RECT_ON, PAD_RECT_OFF }, // Wii +
+  { GPAD_HOME,   2, (5 * 6) + 1, PAD_WIDE_CIRCLE_LEFT_ON, PAD_WIDE_CIRCLE_LEFT_OFF }, // Center the wider Home glyph with + and -.
+  { GPAD_SELECT, 3, (5 * 6) + 3, PAD_RECT_ON, PAD_RECT_OFF }, // Wii -
+  { GPAD_X,      2, (7 * 6) + 3, PAD_FACE_ON, PAD_FACE_OFF }, // Wii 1
+  { GPAD_A,      2, 9 * 6, PAD_FACE_ON, PAD_FACE_OFF }, // Wii 2
 };
 const uint8_t PAD_LAYOUT_WII_REMOTE_COUNT =
     sizeof(padLayoutWiiRemote) / sizeof(PadButton);

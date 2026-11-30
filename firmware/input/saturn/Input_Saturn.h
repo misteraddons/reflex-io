@@ -49,6 +49,7 @@ class RZInputSaturn : public RZInputModule {
     static const uint16_t TAP_DISCONNECT_DEBOUNCE_MS = 1000;
     static const uint16_t HOTSWAP_RECENT_SLOT_GRACE_MS = 1500;
 
+    bool usesSinglePhysicalPort() const;
     bool isMegadriveType(SatDeviceType_Enum type) const;
     bool recentControllerSlotPresent() const;
     void updateTapPresence(uint8_t port, uint8_t tap_ports, uint32_t now_ms);
@@ -59,7 +60,7 @@ class RZInputSaturn : public RZInputModule {
 
   public:
     RZInputSaturn();
-    ~RZInputSaturn() override { releaseInputPortObjects(saturn); }
+    ~RZInputSaturn() override;
 
     uint8_t getInternalMode();
     const char* getUsbId() override;

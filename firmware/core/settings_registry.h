@@ -365,6 +365,13 @@ inline constexpr SettingSpec kSettingSpecs[] = {
   {SettingScope::Global,  SettingValueType::UInt8,  (uint16_t)offsetof(GlobalSettingsRecord, menu_hotkey),            0,                            0, 1, nullptr, nullptr},
   // Packed into home_hotkey bit 7 as an Off flag: existing records read On.
   {SettingScope::Global,  SettingValueType::UInt8,  (uint16_t)offsetof(GlobalSettingsRecord, home_hotkey),            1,                            0, 1, nullptr, nullptr},
+  // Fixed presets: tagged bits of the unused Capture byte. Assignable hotkeys:
+  // home_hotkey bits 1-3 (0.5-3.0 s; HoldStartHotkey stays its Off switch).
+#if ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS
+  {SettingScope::Global,  SettingValueType::UInt8,  (uint16_t)offsetof(GlobalSettingsRecord, capture_hotkey), START_HOLD_TIME_DEFAULT, 0, START_HOLD_TIME_MAX, nullptr, nullptr},
+#else
+  {SettingScope::Global,  SettingValueType::UInt8,  (uint16_t)offsetof(GlobalSettingsRecord, home_hotkey), START_HOLD_TIME_DEFAULT, 1, START_HOLD_TIME_MAX, nullptr, nullptr},
+#endif
 };
 
 static_assert((sizeof(kSettingSpecs) / sizeof(kSettingSpecs[0])) == static_cast<size_t>(SettingId::Count),
@@ -419,6 +426,9 @@ inline constexpr bool settingSupportedOnProduct(SettingId id) {
     // Fixed-preset products run Hold Start under their one Hotkeys toggle.
     case SettingId::HoldStartHotkey:
       return !ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS;
+    // Fixed presets keep it in the Capture byte, assignable hotkeys in Home's.
+    case SettingId::StartHoldTime:
+      return true;
     case SettingId::ManagementMsc:
       // The USB drive (features/usb_drive), On unless its psx_periph bit is set.
 #if defined(ADAPT_FEATURE_USB_DRIVE)
@@ -647,11 +657,22 @@ inline int32_t readRecordSettingValue(const RecordT& record, SettingId id) {
         return misterDisplayModeFromRaw(*field);
       }
       if (id == SettingId::HomeHotkey) {
-        return *field & HOME_HOTKEY_VALUE_MASK;
+        // An invalid byte (erased 0xFF included) reads Down+Start's default.
+        return homeHotkeyRawValid(*field) ? (*field & HOME_HOTKEY_ENABLED_MASK) : 1;
       }
       if (id == SettingId::HoldStartHotkey) {
         return holdStartHotkeyEnabledFromRaw(*field) ? 1 : 0;
       }
+      if (id == SettingId::StartHoldTime) {
+#if ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS
+        return startHoldTimeFromRaw(*field);
+#else
+        return homeHotkeyHoldStartTimeFromRaw(*field);
+#endif
+      }
+#if ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS
+      if (id == SettingId::CaptureHotkey) return *field & 1;
+#endif
       if (id == SettingId::HomeScreenDebug) {
         return (*reinterpret_cast<const uint8_t*>(field) & HOME_SCREEN_DEBUG_MASK) ? 1 : 0;
       }
@@ -823,6 +844,20 @@ inline void writeRecordSettingValue(RecordT& record, SettingId id, int32_t value
         *field = encodeHoldStartHotkey(*field, value != 0);
         break;
       }
+      if (id == SettingId::StartHoldTime) {
+#if ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS
+        *field = encodeStartHoldTime(*field, static_cast<uint8_t>(value));
+#else
+        *field = encodeHomeHotkeyHoldStartTime(*field, static_cast<uint8_t>(value));
+#endif
+        break;
+      }
+#if ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS
+      if (id == SettingId::CaptureHotkey) {
+        *field = (*field & 0xFE) | (value != 0 ? 1 : 0);
+        break;
+      }
+#endif
       if (id == SettingId::HomeScreenDebug) {
         uint8_t& target = *reinterpret_cast<uint8_t*>(field);
         target = (target & (uint8_t)~HOME_SCREEN_DEBUG_MASK) |

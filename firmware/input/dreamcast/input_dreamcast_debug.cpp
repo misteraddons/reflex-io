@@ -33,6 +33,7 @@ constexpr uint32_t kDreamcastCapsAnalog = kDreamcastCapAnalogX | kDreamcastCapAn
 constexpr uint32_t kDreamcastTypeAsciiMissionStick =
   kDreamcastCapsStandardButtons | kDreamcastCapsDualDpad |
   kDreamcastCapsTriggers | kDreamcastCapsAnalog;
+constexpr uint32_t kDreamcastTwinStickCapabilities = 0x0000FEFE;
 
 bool dreamcastDeviceHasCapability(const MapleDeviceInfo& info, uint32_t capability) {
   return (info.func_data[0] & capability) != 0;
@@ -45,6 +46,18 @@ bool dreamcastDeviceHasCapabilities(const MapleDeviceInfo& info, uint32_t capabi
 char dreamcastUpperAscii(char c) {
   if (c >= 'a' && c <= 'z') return (char)(c - 'a' + 'A');
   return c;
+}
+
+bool dreamcastDeviceIsTwinStickController(const MapleDeviceInfo& info) {
+  if (info.func_data[0] != kDreamcastTwinStickCapabilities) return false;
+  constexpr char expected[] = "TWIN-STICK";
+  const char* name = info.product_name;
+  for (uint8_t i = 0; i < sizeof(expected) - 1; ++i) {
+    const char c = dreamcastUpperAscii(*name++);
+    if (c != expected[i] && !(expected[i] == '-' && c == ' ')) return false;
+  }
+  while (*name == ' ') ++name;
+  return *name == '\0';
 }
 
 bool dreamcastDeviceHasProductToken(const MapleDeviceInfo& info, const char* token) {
@@ -85,6 +98,7 @@ void RZInputDreamcast::storeWebHidDebugFrame() {
   raw[1] = 0x02;
 
   for (uint8_t i = 0; i < input_ports && i < 4; ++i) {
+    if (!maple[i]) continue;
     if (initSuccess[i]) raw[2] |= (1u << i);
     if (maple[i]->isConnected()) raw[2] |= (1u << (i + 4));
   }
@@ -110,13 +124,13 @@ void RZInputDreamcast::storeWebHidDebugFrame() {
   raw[21] = maple_dma_words & 0xFF;
   raw[22] = (maple_dma_words >> 8) & 0xFF;
 
-  if (input_ports > 0) {
+  if (input_ports > 0 && maple[0]) {
     raw[23] = (uint8_t)maple[0]->getStatus();
     raw[24] = maple[0]->getConsecutiveFailCount();
     raw[25] = maple[0]->getLastResponseCmd();
     raw[26] = (maple[0]->getPinA() ? 0x01 : 0x00) | (maple[0]->getPinB() ? 0x02 : 0x00);
   }
-  if (input_ports > 1) {
+  if (input_ports > 1 && maple[1]) {
     raw[27] = (uint8_t)maple[1]->getStatus();
     raw[28] = maple[1]->getConsecutiveFailCount();
     raw[29] = maple[1]->getLastResponseCmd();
@@ -143,6 +157,7 @@ void RZInputDreamcast::printSerialDebug(uint32_t now) {
 
   dcdbg.print(F("[DC] "));
   for (uint8_t i = 0; i < input_ports; ++i) {
+    if (!maple[i]) continue;
     dcdbg.print(F("P"));
     dcdbg.print(i + 1);
     dcdbg.print(F(":I"));
@@ -234,10 +249,12 @@ void RZInputDreamcast::printSerialDebug(uint32_t now) {
   if (maple_last_devinfo_func_swapped < 0x10000000UL) dcdbg.print('0');
   dcdbg.print(maple_last_devinfo_func_swapped, HEX);
   dcdbg.print(F(" TL "));
-  const DreamcastControllerCondition& d0 = maple[0]->getController();
-  dcdbg.print(d0.ltrigger);
-  dcdbg.print(F("/"));
-  dcdbg.print(d0.rtrigger);
+  if (maple[0]) {
+    const DreamcastControllerCondition& d0 = maple[0]->getController();
+    dcdbg.print(d0.ltrigger);
+    dcdbg.print(F("/"));
+    dcdbg.print(d0.rtrigger);
+  }
   dcdbg.println();
 #else
   (void)now;
@@ -246,7 +263,7 @@ void RZInputDreamcast::printSerialDebug(uint32_t now) {
 
 const char* RZInputDreamcast::getDebugStatus(uint8_t port) {
   static char failStr[24];
-  if (port >= input_ports) return "Invalid";
+  if (port >= input_ports || !maple[port]) return "Invalid";
   if (!initSuccess[port]) {
     snprintf(failStr, sizeof(failStr), "F:%d 0:%d 1:%d",
       maple_init_fail_reason, maple_pio0_free, maple_pio1_free);
@@ -279,6 +296,18 @@ const char* RZInputDreamcast::getDeviceLabel(uint32_t func) {
   return "DC Dev ns";
 }
 
+bool RZInputDreamcast::supportsMixedController(const MapleDeviceInfo& info) {
+  // A mixed Dreamcast port also takes the mouse and the keyboard (owner,
+  // 2026-11-28): they feed KB+Mouse per physical port, not the mixed pad.
+  if ((info.func & MAPLE_FUNC_CONTROLLER) == 0) {
+    return (info.func & (MAPLE_FUNC_MOUSE | MAPLE_FUNC_KEYBOARD)) != 0;
+  }
+  return (info.func & MAPLE_FUNC_CONTROLLER) != 0 &&
+         !dreamcastDeviceIsTwinStickController(info) &&
+         !dreamcastDeviceIsWheelController(info) &&
+         !dreamcastDeviceIsMissionStickController(info);
+}
+
 const char* RZInputDreamcast::getControllerDeviceLabel(const MapleDeviceInfo& info, uint32_t accessoryMask) {
   const uint32_t func = info.func | accessoryMask;
   const bool hasController = (func & MAPLE_FUNC_CONTROLLER) != 0;
@@ -296,6 +325,8 @@ const char* RZInputDreamcast::getControllerDeviceLabel(const MapleDeviceInfo& in
     if (hasVMU) return "Mission+VMU";
     return "Mission";
   }
+
+  if (hasController && dreamcastDeviceIsTwinStickController(info)) return "Twin-Stick";
 
   return getDeviceLabel(func);
 }
@@ -321,6 +352,7 @@ void RZInputDreamcast::printDiagnostics(Print& out) {
   out.println((int)maple_pio1_free);
 
   for (uint8_t i = 0; i < input_ports; ++i) {
+    if (!maple[i]) continue;
     out.print(F("DCSTAT P="));
     out.print((int)i);
     out.print(F(" INIT="));
@@ -377,6 +409,18 @@ void RZInputDreamcast::printDiagnostics(Print& out) {
     out.print((int)info.standby_power);
     out.print('/');
     out.print((int)info.max_power);
+    if (info.func & MAPLE_FUNC_KEYBOARD) {
+      // Modifiers, LEDs and the six usage codes, as the keyboard sent them.
+      const DreamcastKeyboardCondition& kb = maple[i]->getKeyboardCondition();
+      out.print(F(" KBD="));
+      out.print(kb.modifiers, HEX);
+      out.print('/');
+      out.print(kb.leds, HEX);
+      for (uint8_t k = 0; k < 6; ++k) {
+        out.print(k == 0 ? '/' : ',');
+        out.print(kb.keys[k], HEX);
+      }
+    }
     out.print(F(" LABEL="));
     out.println(getDebugStatus(i));
   }

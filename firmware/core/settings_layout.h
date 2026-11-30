@@ -43,6 +43,9 @@ static_assert(RZORD_NONE == 0,
 // Fixed offsets inside the spare region, one per relocatable record.
 constexpr uint16_t SETTINGS_SPARE_BUTTON_CHORD_OFFSET = 0;
 constexpr uint16_t SETTINGS_SPARE_DUAL_MERGE_OFFSET = 84;
+// The mixed QA build reuses the first bytes only when button chords use
+// their chained address. Its A/B record is inside the existing reset range.
+constexpr uint16_t SETTINGS_SPARE_MIXED_PORT_OFFSET = 0;
 // The firmware build stamp's 18 bytes at the end of the region, used when the
 // chained stores leave it no room before the next fixed record
 // (firmware_build_stamp.cpp). Only a relocated dual-merge record can reach it.
@@ -98,7 +101,7 @@ inline constexpr uint16_t menuModeVisibilityStorageRequiredEnd() {
   return menuModeVisibilityRecordBase() + MENU_MODE_VISIBILITY_REGION_SIZE;
 }
 
-#if defined(ADAPT_FEATURE_FIRST_BOOT_SETUP)
+#if defined(ADAPT_FEATURE_MANUAL_MODE_LISTS)
 static_assert(RZORD_LAST <= 32,
               "menu input visibility mask needs a wider persisted record");
 static_assert(OUTPUT_LAST <= 32,

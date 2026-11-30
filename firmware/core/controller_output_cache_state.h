@@ -13,10 +13,13 @@ struct RawAnalogInputSnapshot {
   bool has_main_stick;
   bool has_aux_stick;
   analog_stick_precision precision;
+  uint8_t paddle;
   int16_t lx;
   int16_t ly;
   int16_t rx;
   int16_t ry;
+  uint64_t analog_buttons;
+  uint32_t analog_pad;
 };
 
 void captureRawAnalogInputSnapshots(DeviceEnum mode);

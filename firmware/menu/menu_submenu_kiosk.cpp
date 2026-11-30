@@ -33,8 +33,7 @@ void invalidateKioskRenderSnapshot() {
 }
 
 void renderKioskChoice(uint8_t selection, uint8_t index, const char* label) {
-  display.print(selection == index ? ">" : " ");
-  display.print(label);
+  printMenuButton(display, label, selection == index);
 }
 
 void renderKioskDialog(uint8_t selection) {

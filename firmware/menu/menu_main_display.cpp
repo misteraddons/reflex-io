@@ -11,6 +11,9 @@
 #endif
 
 #include "../core/rumble_test_runtime.h"
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+#include "../input/mixed/input_mixed_runtime_state.h"
+#endif
 #include "../platform/boot/boot_ui_runtime.h"
 
 namespace {
@@ -47,7 +50,7 @@ void renderMainDisplay() {
   static DeviceEnum lastInputMode = RZORD_NONE;
   static outputMode_t lastOutputMode = OUTPUT_LAST;
   static bool lastConnected[MAX_USB_OUT] = { false };
-  static bool lastShowScanning = false;
+  static bool lastShowAutoHome = false;
   static bool lastShowNoHostController = false;
   static bool firstHardwareClear = true;
   const bool showNoHostController = noHostControllerTestActive();
@@ -140,8 +143,14 @@ void renderMainDisplay() {
     }
   }
 
-  bool showScanning = menu_main_display_internal::shouldShowAutoDetectScanning(connectedCount);
-  if (lastShowScanning != showScanning) {
+  const bool showScanning = menu_main_display_internal::shouldShowAutoDetectScanning(connectedCount);
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  const bool waitingForMixedPads = connectedCount == 0 && inputMixedModeActive();
+#else
+  constexpr bool waitingForMixedPads = false;
+#endif
+  const bool showAutoHome = showScanning || waitingForMixedPads;
+  if (lastShowAutoHome != showAutoHome) {
     needsRedraw = true;
   }
 
@@ -152,7 +161,7 @@ void renderMainDisplay() {
   }
 
   if (!needsRedraw) {
-    if (mainDisplayInitialized && !showScanning) {
+    if (mainDisplayInitialized && !showAutoHome) {
       HomePixelFrame pixelFrame;
       renderHomeModeLine(false);
       menu_main_display_internal::renderModeButtonIndicator();
@@ -173,7 +182,7 @@ void renderMainDisplay() {
   HomePixelFrame pixelFrame(true);
   lastInputMode = deviceMode;
   lastOutputMode = outputMode;
-  lastShowScanning = showScanning;
+  lastShowAutoHome = showAutoHome;
   lastShowNoHostController = showNoHostController;
 
   display.begin(&Adafruit128x64, I2C_ADDRESS);
@@ -189,11 +198,15 @@ void renderMainDisplay() {
 
   renderProductHomeBrand();
 
-  renderHomeModeLine(showScanning, true);
+  renderHomeModeLine(showAutoHome, true);
   menu_main_display_internal::renderModeButtonIndicator(true);
 
-  if (showScanning) {
-    menu_main_display_internal::renderAutoDetectScanningStatus();
+  if (showAutoHome) {
+    if (waitingForMixedPads) {
+      menu_main_display_internal::renderMixedWaitingStatus();
+    } else {
+      menu_main_display_internal::renderAutoDetectScanningStatus();
+    }
     flushHomeDisplay();
     markBootSplashScreenConsumed();
     return;

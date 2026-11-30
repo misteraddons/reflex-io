@@ -25,9 +25,11 @@ bool menuControllerLeftPressed(const controller_state_t& report);
 bool menuControllerRightPressed(const controller_state_t& report);
 const char* getMenuConfirmButtonName(DeviceEnum mode);
 const char* getMenuBackButtonName(DeviceEnum mode);
-uint32_t getMenuWakeButtons(const controller_state_t& report, DeviceEnum mode);
+uint32_t getMenuWakeButtons(const controller_state_t& report, DeviceEnum mode,
+                            bool includeStick = true);
 uint32_t getScreensaverWakeButtons(const controller_state_t& report);
 void queueMenuControllerButtons(uint32_t buttons);
 void suppressMenuControllerInputForMs(uint16_t ms);
 bool isMenuControllerInputSuppressed();
+bool prepareQuickMenuControllerInput(controller_state_t& report);
 MenuControllerInput readMenuControllerInput();

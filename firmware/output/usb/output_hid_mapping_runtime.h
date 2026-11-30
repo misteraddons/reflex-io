@@ -80,10 +80,12 @@ inline bool input_has_independent_digital_triggers(const controller_state_t& fra
   return false;
 }
 
-// True on an identity whose GameControllerDB rows read L2/R2 from axes 4/5
-// (DualShock 2, Saturn 3D): those axes then follow the trigger buttons at
-// 0/255 whenever no analog level is sent.
+// Identities with L2/R2 on axes 4/5 use 0/255 for digital presses. An
+// empty port or a pad with no triggers has those axes fully released.
 inline bool hid_output_digital_trigger_axes() {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  if (inputMixedModeActive()) return true;
+#endif
 #if ADAPT_POLICY_DYNAMIC_MISTER_INPUT_IDENTITY
   return (bcd_device_version.platform == BCD_PLAT_PSX &&
           bcd_device_version.platform_sub == BCD_DUALSHOCK2_PLATFORM_SUB) ||
@@ -129,6 +131,19 @@ inline uint32_t applyPositionButtonMapToOutputButtons(uint32_t buttons) {
   return applyNintendoPositionButtonMap(buttons, isPositionButtonMapActiveForGenericHidOutput());
 }
 
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+inline uint32_t applyMixedPositionButtonMapToOutputButtons(const controller_state_t& frame,
+                                                          uint8_t port) {
+  if (const auto* settings = mixedControllerSettings(port)) {
+    // Mixed remaps already include the per-port Joybus output policy.
+    return applyNintendoPositionButtonMap(frame.digital_buttons, effectivePositionButtonMap(
+        mixedControllerMode(port), get_effective_output_mode(),
+        is_nso_special_active(), settings->button_map_mode));
+  }
+  return applyPositionButtonMapToOutputButtons(applyZButtonOutputMode(frame.digital_buttons, frame));
+}
+#endif
+
 inline uint32_t mapPs3GenericHidButtons(uint32_t buttons) {
   // Runtime PS3 mode uses the clean generic HID transport. PS3 labels generic
   // buttons in the same order as the PS3 minimal descriptor: Square, Cross,
@@ -161,15 +176,34 @@ inline uint32_t mapPs3GenericHidButtons(uint32_t buttons) {
 inline void __not_in_flash_func(map_hid_output)(uint8_t port) {
   const controller_state_t& frame = controllerFrameConst(port);
   const outputMode_t effectiveOutputMode = get_effective_output_mode();
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  const auto* mixedSettings = mixedControllerSettings(port);
+  const DeviceEnum deviceMode = mixedControllerMode(port);
+  const uint8_t dpad_mode = mixedSettings ? mixedSettings->dpad_mode : ::dpad_mode;
+  const uint8_t stick_invert = mixedSettings ? mixedSettings->stick_invert : ::stick_invert;
+#endif
+#ifdef ENABLE_INPUT_DREAMCAST
+  const uint8_t dpad2Mode = deviceMode == RZORD_DREAMCAST &&
+      output_is_generic_mister_hid_mode(effectiveOutputMode) &&
+      controllerFrameIsDreamcastTwinStick(frame)
+      ? dreamcastTwinStickModeFromRemaps(active_remaps) : uint8_t(DPAD_MODE_BUTTONS);
+#endif
   if ((effectiveOutputMode == OUTPUT_HID || effectiveOutputMode == OUTPUT_MISTER) &&
+#ifdef ENABLE_INPUT_DREAMCAST
+      dpad2Mode == DPAD_MODE_BUTTONS &&
+#endif
       dpad_mode == DPAD_MODE_DPAD &&
       !frame.HAS_ANALOG_STICK_MAIN &&
       !frame.HAS_ANALOG_STICK_AUX &&
       !frame.HAS_ANALOG_TRIGGERS &&
       !frame.HAS_ANALOG_DPAD &&
       !frame.HAS_ANALOG_MAIN_BUTTONS) {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+    const uint32_t buttons = applyMixedPositionButtonMapToOutputButtons(frame, port);
+#else
     const uint32_t buttons = applyPositionButtonMapToOutputButtons(
       applyZButtonOutputMode(frame.digital_buttons, frame));
+#endif
     // The hat cannot show opposed directions, so a dance pad keeps them as
     // buttons, as the analog path does for Up+Down.
     const bool opposed = (frame.PAD_U && frame.PAD_D) || (frame.PAD_L && frame.PAD_R);
@@ -223,8 +257,12 @@ inline void __not_in_flash_func(map_hid_output)(uint8_t port) {
     effective_dpad_mode = DPAD_MODE_BUTTONS;
   }
 
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  uint32_t outputButtons = applyMixedPositionButtonMapToOutputButtons(frame, port);
+#else
   uint32_t outputButtons = applyPositionButtonMapToOutputButtons(
     applyZButtonOutputMode(frame.digital_buttons, frame));
+#endif
   outputButtons = output_apply_n64_c_buttons_to_face_buttons(outputButtons, frame);
   // Only HID/MiSTer carry trigger axes. The generic PS3 report has none, so
   // analog-only triggers stay digital L2/R2 there in every trigger mode.
@@ -272,6 +310,20 @@ inline void __not_in_flash_func(map_hid_output)(uint8_t port) {
     _hidgp.hat = 0x8;
   }
 
+#ifdef ENABLE_INPUT_DREAMCAST
+  if (dpad2Mode != DPAD_MODE_BUTTONS) {
+    // Remap destinations may use the same bits as the physical directions.
+    const auto dpad2 = dreamcastTwinStickDpad2(
+        controller_runtime_internal::dreamcastTwinStickPhysicalOutputButtons(port));
+    if (dpad2Mode == DPAD_MODE_DPAD) {
+      _hidgp.hat = dreamcastTwinStickHat(dpad2, frame, effective_dpad_mode == DPAD_MODE_DPAD);
+    } else if (dpad2Mode == DPAD_MODE_LEFT_STICK) {
+      dreamcastTwinStickOverlayAxes(dpad2, int8_t(127), lx, ly);
+    } else {
+      dreamcastTwinStickOverlayAxes(dpad2, int8_t(127), rx, ry);
+    }
+  }
+#endif
   if (stick_invert & 0x01) ly = -ly;
   if (stick_invert & 0x02) ry = -ry;
 
@@ -297,6 +349,14 @@ inline void __not_in_flash_func(map_hid_output)(uint8_t port) {
     if (analog_trigger_mode) {
       _hidgp.ry = frame.ANALOG_L2;
       _hidgp.rz = frame.ANALOG_R2;
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+      // In Analog mode the physical trigger buttons were filtered before
+      // remapping. Keep explicit L2/R2 destinations visible on the mixed axes.
+      if (inputMixedModeActive() && frameTriggerMode == TRIGGER_MODE_ANALOG) {
+        if (outputButtons & INPUT_L2) _hidgp.ry = 0xff;
+        if (outputButtons & INPUT_R2) _hidgp.rz = 0xff;
+      }
+#endif
     } else if (has_analog_triggers) {
       // Digital mode releases the axes, except where the rows read L2/R2
       // from them: there they follow the buttons, or L2/R2 never press.

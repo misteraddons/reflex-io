@@ -10,6 +10,7 @@
 #include "menu_runtime_state.h"
 #include "../core/device_runtime_state.h"
 #include "../core/hotkey_combo.h"
+#include "../core/settings_store.h"
 #include "../platform/buzzer.h"
 
 namespace {
@@ -25,6 +26,17 @@ const char* const kHotkeyHoldNames[] = {
   "Press", "0.5s", "1.0s", "1.5s", "2.0s", "2.5s", "3.0s"
 };
 constexpr uint8_t kHotkeyHoldCount = sizeof(kHotkeyHoldNames) / sizeof(kHotkeyHoldNames[0]);
+// Hold Start: Off, then 0.5 s steps (default 1.0 s, owner 2026-11-26).
+const char* const kHoldStartNames[] = {
+  "Off", "0.5s", "1.0s", "1.5s", "2.0s", "2.5s", "3.0s"
+};
+constexpr uint8_t kHoldStartCount = sizeof(kHoldStartNames) / sizeof(kHoldStartNames[0]);
+static_assert(kHoldStartCount == START_HOLD_TIME_MAX + 1, "Hold Start list must match its steps");
+#if defined(ADAPT_CAP_DIRECTIONAL_HOTKEYS)
+constexpr uint8_t kHoldStartRow = 2;
+#else
+constexpr uint8_t kHoldStartRow = 5;
+#endif
 #if defined(ADAPT_CAP_DIRECTIONAL_HOTKEYS)
 constexpr char kHotkeyHoldTitle[] = "Menu Hold";
 #else
@@ -39,6 +51,7 @@ struct HotkeyRenderSnapshot {
   uint8_t system_enabled;
   uint8_t home_enabled;
   uint8_t hold_start_enabled;
+  uint8_t hold_start_time;
   uint8_t capture_enabled;
   uint32_t menu_combo;
   uint32_t system_combo;
@@ -89,6 +102,7 @@ bool hotkeyRenderSnapshotMatches(uint8_t cursor) {
          s_hotkey_render_snapshot.system_enabled == menu_system_menu_hotkey &&
          s_hotkey_render_snapshot.home_enabled == menu_home_hotkey &&
          s_hotkey_render_snapshot.hold_start_enabled == menu_hold_start_hotkey &&
+         s_hotkey_render_snapshot.hold_start_time == menu_start_hold_time &&
          s_hotkey_render_snapshot.capture_enabled == menu_capture_hotkey &&
          s_hotkey_render_snapshot.menu_combo == menu_hotkey_combo &&
          s_hotkey_render_snapshot.system_combo == menu_system_hotkey_combo &&
@@ -104,6 +118,7 @@ void captureHotkeyRenderSnapshot(uint8_t cursor) {
   s_hotkey_render_snapshot.system_enabled = menu_system_menu_hotkey;
   s_hotkey_render_snapshot.home_enabled = menu_home_hotkey;
   s_hotkey_render_snapshot.hold_start_enabled = menu_hold_start_hotkey;
+  s_hotkey_render_snapshot.hold_start_time = menu_start_hold_time;
   s_hotkey_render_snapshot.capture_enabled = menu_capture_hotkey;
   s_hotkey_render_snapshot.menu_combo = menu_hotkey_combo;
   s_hotkey_render_snapshot.system_combo = menu_system_hotkey_combo;
@@ -116,13 +131,13 @@ void invalidateHotkeyRenderSnapshot() {
 }
 
 void renderHotkeySettingRow(uint8_t row, uint8_t cursor, const char* label, const char* value) {
-  display.clear(0, 127, row + 1, row + 1);
-  display.setCursor(0, row + 1);
-  display.print(row == cursor ? ">" : " ");
-  display.print(label);
-  display.setCursor(88, row + 1);
-  display.print(value);
-  display.clearToEOL();
+  printMenuValueRow(display, row + 1, row == cursor, label, value);
+}
+
+uint8_t holdStartChoice() {
+  if (!menu_hold_start_hotkey) return 0;
+  return menu_start_hold_time >= 1 && menu_start_hold_time <= START_HOLD_TIME_MAX
+      ? menu_start_hold_time : START_HOLD_TIME_DEFAULT;
 }
 
 void renderHotkeyRows(uint8_t cursor) {
@@ -142,7 +157,7 @@ void renderHotkeyRows(uint8_t cursor) {
 #if defined(ADAPT_CAP_DIRECTIONAL_HOTKEYS)
   renderHotkeySettingRow(0, cursor, kHotkeyHoldTitle, kHotkeyHoldNames[menu_hotkey_hold_time <= 6 ? menu_hotkey_hold_time : 1]);
   renderHotkeySettingRow(1, cursor, "Down+Start", menu_home_hotkey ? "OSD" : "Off");
-  renderHotkeySettingRow(2, cursor, "Hold Start", menu_hold_start_hotkey ? "OSD" : "Off");
+  renderHotkeySettingRow(2, cursor, "Hold Start", kHoldStartNames[holdStartChoice()]);
   display.clear(0, 127, 4, 4);
   display.setCursor(0, 4);
   printMenuButton(display, "Back", cursor == 3);
@@ -168,7 +183,7 @@ void renderHotkeyRows(uint8_t cursor) {
   renderHotkeySettingRow(3, cursor, "Home", value);
   formatHotkeyValue(value, sizeof(value), menu_capture_hotkey, menu_capture_hotkey_combo);
   renderHotkeySettingRow(4, cursor, "Capture/TPad", value);
-  renderHotkeySettingRow(5, cursor, "Hold Start", menu_hold_start_hotkey ? "Home" : "Off");
+  renderHotkeySettingRow(5, cursor, "Hold Start", kHoldStartNames[holdStartChoice()]);
 
   display.setCursor(0, 7);
   printMenuButton(display, "Back", cursor == 6);
@@ -185,14 +200,20 @@ void chooseHold(uint8_t index) {
   menu_hotkey_hold_time = index;
 }
 
+const char* holdStartChoiceLabel(uint8_t index) {
+  return kHoldStartNames[index];
+}
+
+void chooseHoldStart(uint8_t index) {
+  menu_hold_start_hotkey = index != 0;
+  if (index != 0) menu_start_hold_time = index;
+}
+
 void toggleSelectedHotkey(uint8_t cursor) {
   switch (cursor) {
     case 1:
 #if defined(ADAPT_CAP_DIRECTIONAL_HOTKEYS)
       menu_home_hotkey = menu_home_hotkey ? 0 : 1;
-      break;
-    case 2:
-      menu_hold_start_hotkey = menu_hold_start_hotkey ? 0 : 1;
       break;
 #else
       menu_menu_hotkey = menu_hotkey_combo != 0 && !menu_menu_hotkey;
@@ -210,9 +231,6 @@ void toggleSelectedHotkey(uint8_t cursor) {
       if (menu_capture_hotkey && menu_capture_hotkey_combo == 0) {
         menu_capture_hotkey_combo = defaultHotkeyCombo(HotkeyBindingId::Capture);
       }
-      break;
-    case 5:
-      menu_hold_start_hotkey = menu_hold_start_hotkey ? 0 : 1;
       break;
 #endif
     default:
@@ -278,11 +296,18 @@ bool handleHotkeysSubmenu(
     return true;
   }
 
-  // The hold time is a list: Left/Right leave its row alone.
+  // The hold times are lists: Left/Right leave their rows alone.
   if (hotkeys_submenu_cursor == 0) {
     if (ctrlAJust || btnChangeJustPressed) {
       openMenuChoiceList({kHotkeyHoldTitle, kHotkeyHoldCount, menu_hotkey_hold_time,
                           holdChoiceLabel, chooseHold, invalidateHotkeyRenderSnapshot});
+      buzzer.playMenuEnter();
+      return true;
+    }
+  } else if (hotkeys_submenu_cursor == kHoldStartRow) {
+    if (ctrlAJust || btnChangeJustPressed) {
+      openMenuChoiceList({"Hold Start", kHoldStartCount, holdStartChoice(),
+                          holdStartChoiceLabel, chooseHoldStart, invalidateHotkeyRenderSnapshot});
       buzzer.playMenuEnter();
       return true;
     }

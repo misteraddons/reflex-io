@@ -142,27 +142,31 @@ void loadChoices(const GlobalSettingsRecord& record) {
 
 void storeChoices(GlobalSettingsRecord& record) {
   const Choices& c = wizard.choices;
-  writeRecordSettingValue(record, SettingId::MenuOkBack, c.okBack);
+  if (config.hasOkBack) writeRecordSettingValue(record, SettingId::MenuOkBack, c.okBack);
   writeRecordSettingValue(record, SettingId::DisplayContrast, kBrightnessLevels[c.brightness]);
-  writeRecordSettingValue(record, SettingId::BuzzerMode, c.sound);
+  if (config.hasBuzzer) writeRecordSettingValue(record, SettingId::BuzzerMode, c.sound);
   writeRecordSettingValue(record, SettingId::ScreensaverMode,
                           encodeScreensaverMode(c.idleTimer, c.idleAction == IdleDim));
   writeRecordSettingValue(record, SettingId::OledInactive, c.idleAction == IdleBlank ? 1 : 0);
   writeRecordSettingValue(record, SettingId::ScreensaverAnimation,
                           screensaver_enabled_anim_ids[c.animation]);
-  writeRecordSettingValue(record, SettingId::HomeHotkey, c.hotkeys);
+  if (config.hasHotkeys) writeRecordSettingValue(record, SettingId::HomeHotkey, c.hotkeys);
 }
 
 // Nothing reloads these after a save, so the saved record becomes the running
 // configuration here, along with the System menu's working copies.
 void applyRecordToRuntime(const GlobalSettingsRecord& record) {
-  menu_ok_back = (uint8_t)readRecordSettingValue(record, SettingId::MenuOkBack);
-  menu_menu_ok_back = menu_ok_back;
+  if (config.hasOkBack) {
+    menu_ok_back = (uint8_t)readRecordSettingValue(record, SettingId::MenuOkBack);
+    menu_menu_ok_back = menu_ok_back;
+  }
   display_contrast = (uint8_t)readRecordSettingValue(record, SettingId::DisplayContrast);
   menu_display_contrast = display_contrast;
   display.setContrast(display_contrast);
-  menu_buzzer_mode = (uint8_t)readRecordSettingValue(record, SettingId::BuzzerMode);
-  applyBuzzerMode(menu_buzzer_mode);
+  if (config.hasBuzzer) {
+    menu_buzzer_mode = (uint8_t)readRecordSettingValue(record, SettingId::BuzzerMode);
+    applyBuzzerMode(menu_buzzer_mode);
+  }
   screensaver_mode = (uint8_t)readRecordSettingValue(record, SettingId::ScreensaverMode);
   menu_screensaver = screensaver_mode;
   screensaver_animation =
@@ -178,7 +182,7 @@ void restorePreviews() {
   menu_ok_back = beforeWizard.okBack;
   display_contrast = beforeWizard.contrast;
   display.setContrast(display_contrast);
-  applyBuzzerMode(beforeWizard.buzzerMode);
+  if (config.hasBuzzer) applyBuzzerMode(beforeWizard.buzzerMode);
 }
 
 void applyPreview() {
@@ -201,9 +205,18 @@ void applyPreview() {
 }
 
 void printRow(uint8_t row, const char* text) {
+  if (text[0] == kMenuCursorMark) {
+    printMenuCursorLine(display, row, true, text + 1);
+    return;
+  }
   display.setCursor(0, row);
   display.print(text);
   display.clearToEOL();
+}
+
+void printTourAction(uint8_t row, const char* label, bool highlighted) {
+  display.setCursor((128 - menuButtonWidth(label)) / 2, row);
+  printMenuButton(display, label, highlighted);
 }
 
 void renderTour() {
@@ -218,33 +231,59 @@ void renderTour() {
     printRow(7, "Practice only");
     return;
   }
-  printCenteredMenuTitle(display, "Button tour");
   const char* prompts[] = {"Tap LEFT to scroll", "Tap RIGHT to toggle",
                           "Hold LEFT to cancel", "Hold RIGHT to save",
-                          "Hold BOTH: defaults", "Practice complete!"};
-  printRow(1, prompts[tour.lesson]);
+                          "Hold BOTH: defaults", "Home shortcuts", "Button tour complete"};
+  if (tour.lesson == HomeShortcuts) {
+    printCenteredMenuTitle(display, prompts[HomeShortcuts]);
+#if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
+    printRow(1, "Tap LEFT   Game setup");
+    printRow(2, "Tap RIGHT  Quick menu");
+    printRow(3, "Hold BOTH 3s");
+    printRow(4, "  Remap buttons");
+#else
+    printRow(1, "Tap LEFT   Restart");
+#if ADAPT_POLICY_QUICK_SELECTED_CONTROLLER
+    printRow(2, "Tap RIGHT  Players");
+#else
+    printRow(2, "Tap RIGHT  Quick menu");
+#endif
+#if defined(ENABLE_INPUT_ESP32_SPI)
+    printRow(3, "Hold LEFT 3s");
+    printRow(4, "  Bluetooth pairing");
+#elif defined(ENABLE_INPUT_AUTODETECT)
+    printRow(3, "Hold LEFT 3s");
 #if ADAPT_POLICY_RESET_HOLD_AUTO_OUTPUT
-  if (tour.lesson == Finished) {
-    printRow(2, "Home: hold LEFT 3s");
-    printRow(3, "Input+Output: Auto");
-    printRow(4, "Other settings kept");
-    printRow(5, "");
-    printRow(6, "");
-    printRow(7, "Tap RIGHT for setup");
+    printRow(4, "  Input+Output: Auto");
+#else
+    printRow(4, "  Input: Auto");
+#endif
+#endif
+#endif
+    printRow(5, "Hold RIGHT 1.5s");
+    printRow(6, "  System Settings");
+    printTourAction(7, "Tap RIGHT to go on", true);
     return;
   }
-#endif
-  printRow(2, tour.lesson == Save ? "No changes needed" :
-              tour.lesson == Finished ? "Real reset asks first" : "Fake settings only");
+  if (tour.lesson == Finished) {
+    printCenteredMenuTitle(display, prompts[Finished]);
+    printTourAction(2, "Tap RIGHT for setup", true);
+    printTourAction(4, "Tap LEFT to skip", false);
+    printTourAction(6, "Skip keeps settings", false);
+    return;
+  }
+  printCenteredMenuTitle(display, "Button tour");
+  printRow(1, prompts[tour.lesson]);
+  printRow(2, tour.lesson == Save ? "No changes needed" : "Fake settings only");
   const char* names[] = {"Demo lights", "Demo sound", "Demo option"};
   char line[22];
   for (uint8_t i = 0; i < 3; ++i) {
-    snprintf(line, sizeof(line), "%c%s: %s", tour.cursor == i ? '>' : ' ',
+    snprintf(line, sizeof(line), "%c%s: %s", tour.cursor == i ? kMenuCursorMark : ' ',
              names[i], (tour.edited & (1u << i)) ? "On" : "Off");
     printRow(3 + i, line);
   }
   printRow(6, tour.lesson == Defaults ? "Real reset asks first" : "Holds take 1.5 sec");
-  printRow(7, tour.lesson == Finished ? "Tap RIGHT for setup" : "Try it on the device");
+  printRow(7, "Try it on the device");
 }
 
 void renderWizard(bool pad) {
@@ -280,7 +319,7 @@ void renderWizard(bool pad) {
     const uint8_t option = scroll + r;
     display.setCursor(0, firstOptionRow + r);
     if (option < count) {
-      display.print(option == wizard.cursor ? ">" : " ");
+      beginMenuCursorRow(display, option == wizard.cursor);
       const bool inputList = wizard.step == StepManualInputs;
       const bool modeList = inputList || wizard.step == StepManualOutputs;
       const bool toggle = modeList && option < (inputList ? config.inputCount : config.outputCount);
@@ -291,8 +330,10 @@ void renderWizard(bool pad) {
       }
       const char* label = optionLabel(wizard.step, option);
       for (uint8_t c = 0; label[c] && c < (toggle ? 17 : 20); ++c) display.print(label[c]);
+      finishMenuListRow(display);
+    } else {
+      display.clearToEOL();
     }
-    display.clearToEOL();
   }
   if (wizard.step == StepOkBack && pad) {
     // The highlighted layout is live, so this names the attached pad's buttons.
@@ -350,9 +391,15 @@ void leaveWizard(bool save) {
 }  // namespace
 
 bool setupWizardShouldOpen() {
-  if (offeredThisBoot || wizardActive || !mainDisplayInitialized) {
+  if (offeredThisBoot || wizardActive) {
     return false;
   }
+#if !defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
+  if (!mainDisplayInitialized) {
+    return false;
+  }
+#endif
+  // The arcade player selector can own the OLED before Home ever draws.
   if (pendingState == PendingUnknown) {
     pendingState = firstBootSetupPending() ? PendingYes : PendingNo;
   }
@@ -362,8 +409,12 @@ bool setupWizardShouldOpen() {
   }
   // Host detection reboots once it identifies the USB host; wait for it so
   // the wizard is not cut off part way through.
+#if defined(ADAPT_CAP_USB_OUTPUT_AUTODETECT)
   return !(is_auto_output_mode_selected() && autoDetectState == AUTO_STATE_IDLE &&
            !auto_detect_no_data_host_fallback_active());
+#else
+  return true;
+#endif
 }
 
 void beginSetupWizard() {
@@ -374,9 +425,13 @@ void beginSetupWizard() {
   loadChoices(record);
   config.hasBuzzer = settingSupportedOnProduct(SettingId::BuzzerMode);
   config.animationCount = SCREENSAVER_ENABLED_ANIM_COUNT;
+  config.hasOkBack = settingSupportedOnProduct(SettingId::MenuOkBack);
+  config.hasHotkeys = ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS;
+#if defined(ADAPT_FEATURE_MANUAL_MODE_LISTS)
   config.inputCount = menuInputChoiceCount(true);
   config.outputCount = menuOutputChoiceCount(true);
   (void)readMenuModeVisibility(wizardVisibility);
+#endif
   beforeWizard.okBack = menu_ok_back;
   beforeWizard.contrast = display_contrast;
   beforeWizard.buzzerMode = (uint8_t)readRecordSettingValue(record, SettingId::BuzzerMode);
@@ -390,12 +445,18 @@ bool setupWizardActive() {
   return wizardActive;
 }
 
+bool setupWizardTutorialActive() {
+  return wizardActive && tour.active;
+}
+
 bool handleSetupWizardTutorialButtons(bool left, bool right,
                                      bool leftTap, bool rightTap, uint32_t now) {
-  if (!wizardActive || !tour.active) return false;
+  if (!setupWizardTutorialActive()) return false;
   const auto previous = tour;
-  const bool finished = setup_button_tour::update(tour, left, right, leftTap, rightTap, now);
-  if (finished) {
+  const auto result = setup_button_tour::update(tour, left, right, leftTap, rightTap, now);
+  if (result == setup_button_tour::Result::Skip) {
+    leaveWizard(false);
+  } else if (result == setup_button_tour::Result::Setup) {
     rendered.valid = false;
     applyPreview();
   } else if (previous.intro != tour.intro || previous.lesson != tour.lesson || previous.cursor != tour.cursor ||
@@ -460,7 +521,10 @@ bool handleSetupWizard(const MenuControllerInput& ctrl,
     const bool outputList = wizard.step == StepManualOutputs;
     if ((inputList || outputList) && wizard.cursor < (inputList ? config.inputCount : config.outputCount)) {
       const uint8_t mode = inputList ? (uint8_t)menuInputChoiceAt(wizard.cursor, true) : (uint8_t)menuOutputChoiceAt(wizard.cursor, true);
-      const bool autoMode = inputList ? mode == (uint8_t)RZORD_AUTODETECT : mode == (uint8_t)OUTPUT_AUTO;
+      bool autoMode = !inputList && mode == (uint8_t)OUTPUT_AUTO;
+#ifdef ENABLE_INPUT_AUTODETECT
+      if (inputList) autoMode = mode == (uint8_t)RZORD_AUTODETECT;
+#endif
       if (!autoMode) (inputList ? wizardVisibility.hidden_input_modes : wizardVisibility.hidden_output_modes) ^= uint32_t(1) << mode;
       rendered.valid = false;
       result = ResultMoved;
@@ -472,7 +536,7 @@ bool handleSetupWizard(const MenuControllerInput& ctrl,
   switch (result) {
     case ResultMoved:
     case ResultStep:
-      if (rendered.step == StepWelcome && wizard.step == StepOkBack) {
+      if (rendered.step == StepWelcome && result == ResultStep) {
         setup_button_tour::begin(tour);
         display.clear();
         renderTour();
@@ -499,6 +563,7 @@ bool handleSetupWizard(const MenuControllerInput& ctrl,
 bool setupWizardShouldOpen() { return false; }
 void beginSetupWizard() {}
 bool setupWizardActive() { return false; }
+bool setupWizardTutorialActive() { return false; }
 bool handleSetupWizardTutorialButtons(bool, bool, bool, bool, uint32_t) { return false; }
 void cancelSetupWizard() {}
 bool finishSetupWizard() { return false; }

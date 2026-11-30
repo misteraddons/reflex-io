@@ -2,6 +2,10 @@
 #include "button_remap.h"
 #include "controller_button_pressure.h"
 #include "controller_selection_state.h"
+#ifdef ENABLE_INPUT_DREAMCAST
+#include "remap_pairs.h"
+#include "../output/output_runtime_state.h"
+#endif
 #include "../input/shared/input_button_bits.h"
 #include "../menu/menu_list_navigation.h"
 #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
@@ -69,11 +73,28 @@ void ButtonRemapMenu::clearRemaps() {
   for (uint8_t i = 0; i < REMAP_MAX_BUTTONS; i++) {
     temp_remap[i] = i;
   }
+#ifdef ENABLE_INPUT_DREAMCAST
+  const outputMode_t output = get_effective_output_mode();
+  if (dreamcastTwinStickRemapSelected(active_mode, output)) {
+    setDreamcastTwinStickDefaults(temp_remap, output);
+  }
+#endif
   needs_redraw = true;
 }
 
 void ButtonRemapMenu::navigate(bool reverse) {
   if (state == REMAP_EDIT_SOURCE) {
+#ifdef ENABLE_INPUT_DREAMCAST
+    const outputMode_t output = get_effective_output_mode();
+    if (dreamcastTwinStickRemapSelected(active_mode, output)) {
+      const uint8_t source = getRemapButtonSlot(active_mode, edit_source_index);
+      if (source != 0xFF) {
+        temp_remap[source] = nextRemapTarget(active_mode, output, source, temp_remap[source], !reverse);
+        needs_redraw = true;
+      }
+      return;
+    }
+#endif
     state = REMAP_NAVIGATE;
     needs_redraw = true;
     return;
@@ -170,12 +191,23 @@ void ButtonRemapMenu::applyRemap(controller_state_t& report, const uint8_t* rema
   original[12] = report.HOME;
   original[13] = report.CAPTURE;
   const bool remapJaguarExtras = deviceMode == RZORD_JAGUAR;
-  if (remapJaguarExtras) {
-    original[14] = (report.EXTRA & (1u << 1)) != 0;
+  bool remapExtras = remapJaguarExtras;
+  bool extrasAreButtons = true;
+#ifdef ENABLE_INPUT_DREAMCAST
+  if (deviceMode == RZORD_DREAMCAST && controllerFrameIsDreamcastTwinStick(report) &&
+      dreamcastTwinStickOutputSupportsRouting(get_effective_output_mode())) {
+    remapExtras = true;
+    extrasAreButtons = dreamcastTwinStickModeFromRemaps(remap) == DPAD_MODE_BUTTONS;
+  }
+#endif
+  if (remapExtras) {
     original[15] = (report.EXTRA & (1u << 4)) != 0;
-    original[16] = (report.EXTRA & (1u << 0)) != 0;
-    original[17] = (report.EXTRA & (1u << 2)) != 0;
-    original[18] = (report.EXTRA & (1u << 3)) != 0;
+    if (extrasAreButtons) {
+      original[14] = (report.EXTRA & (1u << 1)) != 0;
+      original[16] = (report.EXTRA & (1u << 0)) != 0;
+      original[17] = (report.EXTRA & (1u << 2)) != 0;
+      original[18] = (report.EXTRA & (1u << 3)) != 0;
+    }
   }
 #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
   // Arcade source IDs preserve GL/GR at 14/15 and add C/Z at 16/17.
@@ -222,7 +254,7 @@ void ButtonRemapMenu::applyRemap(controller_state_t& report, const uint8_t* rema
   report.digital_buttons &= ~dpadBits;
   // A direction that became a button no longer reports D-pad pressure.
   setControllerPressureForMask(report, movedDpadBits, 0);
-  if (remapJaguarExtras) {
+  if (remapExtras) {
     report.EXTRA &= (uint16_t)~((1u << 0) | (1u << 1) | (1u << 2) |
                                 (1u << 3) | (1u << 4));
   }
@@ -269,19 +301,19 @@ void ButtonRemapMenu::applyRemap(controller_state_t& report, const uint8_t* rema
           case 12: report.HOME = 1; break;
           case 13: report.CAPTURE = 1; break;
           case 14:
-            if (remapJaguarExtras) report.EXTRA |= (1u << 1);
+            if (remapExtras) report.EXTRA |= (1u << 1);
             break;
           case 15:
-            if (remapJaguarExtras) report.EXTRA |= (1u << 4);
+            if (remapExtras) report.EXTRA |= (1u << 4);
             break;
           case 16:
-            if (remapJaguarExtras) report.EXTRA |= (1u << 0);
+            if (remapExtras) report.EXTRA |= (1u << 0);
             break;
           case 17:
-            if (remapJaguarExtras) report.EXTRA |= (1u << 2);
+            if (remapExtras) report.EXTRA |= (1u << 2);
             break;
           case 18:
-            if (remapJaguarExtras) report.EXTRA |= (1u << 3);
+            if (remapExtras) report.EXTRA |= (1u << 3);
             break;
           default:
             // A direction left as itself (validation allows no other D-pad target).

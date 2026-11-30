@@ -13,8 +13,12 @@ const char* const jogcon_mode_names[] = { "Spinner", "Paddle", "Wheel", "Fake Sp
 const char* const jogcon_digital_names[] = { "Left/Right", "L3/R3", "L/R", "Up/Down" };
 const char* const jogcon_wheel_axis_names[] = { "X", "Y" };
 const char* const latency_host_names[] = { "Internal", "PC", "MiSTer" };
+#if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
+const char* const win_output_names[] = { "DInput", "XInput", "KB+Mouse", "Xbox One", "PS3", "PS4", "PS5", "Switch Pro" };
+#else
 const char* const win_output_names[] = { "DInput", "XInput", "Keyboard", "Xbox One", "PS3", "PS4", "PS5", "Switch Pro" };
-const char* const switch2_output_names[] = { "Switch Pro", "Switch2 Pro" };
+#endif
+const char* const switch2_output_names[] = { "Switch Pro", "Switch 2 Pro" };
 const char* const ps2_remote_output_names[] = { "Gamepad", "Remote" };
 const char* const mister_display_names[] = { "Artwork", "Inputs" };
 const char* const psx_periph_names[] = { "MiSTer" };
@@ -22,6 +26,11 @@ const char* const n64_cstick_mode_names[] = { "Auto", "Buttons", "Stick" };
 const char* const classic_analog_range_names[] = { "Raw", "Norm", "Cal", "Learn" };
 const char* const nes_device_names[] = { "Pad", "Power Pad", "Vaus NES", "Vaus FC" };
 const char* const hotkey_hold_time_names[] = { "Press", "0.5s", "1.0s", "1.5s", "2.0s", "2.5s", "3.0s" };
+#if ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS
+const char* const start_hold_time_names[] = { "Off", "0.5s", "1.0s", "1.5s", "2.0s", "2.5s", "3.0s" };
+static_assert(sizeof(start_hold_time_names) / sizeof(start_hold_time_names[0]) ==
+              START_HOLD_TIME_MAX + 1);
+#endif
 const char* const switch_device_names[] = { "Switch Pro", "Genesis NSO", "NES NSO", "SNES NSO", "N64 NSO", "GC Adapter" };
 const char* const menu_ok_back_names[] = { "X / A", "East", "South" };
 
@@ -172,18 +181,24 @@ const MenuItemDescriptor menu_descriptors[] = {
     .on_change = nullptr,
     .on_apply = nullptr
   },
-#if !ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS
   {
     .id = menu_item_hold_start_hotkey,
+#if ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS
+    .type = MENU_TYPE_ENUM,
+    .menu_var = &menu_start_hold_time,
+    .runtime_var = nullptr,
+    .setting_id = SettingId::StartHoldTime,
+    .enum_cfg = { start_hold_time_names, START_HOLD_TIME_MAX + 1, nullptr },
+#else
     .type = MENU_TYPE_BOOL,
     .menu_var = &menu_hold_start_hotkey,
     .runtime_var = nullptr,
     .setting_id = SettingId::HoldStartHotkey,
     .bool_cfg = { "Off", "On" },
+#endif
     .on_change = nullptr,
     .on_apply = nullptr
   },
-#endif
   {
     .id = menu_item_capture_hotkey,
     .type = MENU_TYPE_BOOL,

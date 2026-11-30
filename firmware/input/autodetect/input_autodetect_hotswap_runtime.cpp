@@ -321,6 +321,10 @@ bool detectedModeStillPresentAfterRuntimeSetup(DeviceEnum mode) {
 
 void restoreAutoDetectHomeAfterDisconnect(DeviceEnum disconnectedMode) {
   autoDetectBenchmarkMark(ADBENCH_AUTO_HOME_RESTORE);
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  const bool mixedDescriptor = bcd_device_version.platform == BCD_PLAT_NES &&
+      bcd_device_version.platform_sub == BCD_MIXED_NES_DREAMCAST_PLATFORM_SUB;
+#endif
   const bool psxOutputDescriptorReset =
       restoreGenericMisterOutputAfterPsxPeripheralDisconnect(disconnectedMode);
   const switchpro_mode_enum switchProfileBeforeInputSetup = SwitchCommon::switchpro_mode;
@@ -335,6 +339,9 @@ void restoreAutoDetectHomeAfterDisconnect(DeviceEnum disconnectedMode) {
   forceMainDisplayRefresh();
   autoDetectBenchmarkMark(ADBENCH_MAIN_REFRESH);
   if (psxOutputDescriptorReset ||
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+      mixedDescriptor ||
+#endif
       switchProfileDescriptorReset ||
       autoHomeNeedsUsbDescriptorReenumeration()) {
     reenumerateUsbForAutoHomePlayerCountChange();
@@ -359,6 +366,9 @@ void applyDetectedInputModeLive(DeviceEnum newMode, bool assistedMode) {
   autoDetectBenchmarkMark(ADBENCH_MODE_APPLY_START, assistedMode ? 1 : 0, newMode);
   const bool needsIdentityReenumeration =
       autoInputNeedsUsbIdentityReenumeration(newMode);
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  finishMixedBootDiscovery();
+#endif
   deviceMode = newMode;
   savedDeviceMode = assistedMode ? newMode : RZORD_AUTODETECT;
   setInputAutoDetectModeActive(!assistedMode);
@@ -430,7 +440,7 @@ bool shouldHotSwapToDetectedMode(DeviceEnum newMode) {
 
 void hotSwapToDetectedMode(DeviceEnum newMode, const char* modeName) {
   #ifdef ENABLE_INPUT_NEOGEO
-  if (newMode == RZORD_NEOGEO) {
+  if (newMode == RZORD_NEOGEO && !inputMixedModeActive()) {
     hotSwapToPassiveMode(newMode, modeName);
     return;
   }
@@ -446,6 +456,25 @@ bool tryHotSwapToDetectedMode(DeviceEnum newMode) {
   return true;
 }
 
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+bool deferMixedBootDreamcastRetry(DeviceEnum newMode) {
+  static bool deferred = false;
+  if (deferred || !mixedBootDiscoveryAllowed() ||
+      millis() >= kMixedBootDreamcastRetryAtMs || inputMixedModeActive() ||
+      (inputMixedPortMode(0) != RZORD_NONE && inputMixedPortMode(1) != RZORD_NONE) ||
+      !inputMixedModesNeedSupervisor(newMode, RZORD_DREAMCAST) ||
+      !output_supports_mixed_retro_input(get_effective_output_mode())) {
+    return false;
+  }
+
+  // A VMU can keep the Dreamcast from answering the first cold probe.
+  deferred = true;
+  initializeInputModuleForRuntimeModeChange();
+  scheduleInputHotSwapDetectAt(kMixedBootDreamcastRetryAtMs);
+  return true;
+}
+#endif
+
 bool tryFastDisconnectedNoInputCommonHotSwap() {
   if (disconnectedNoInputQuickMisses == 0) {
     disconnectedNoInputQuickStartedMs = millis();
@@ -457,6 +486,16 @@ bool tryFastDisconnectedNoInputCommonHotSwap() {
   markHotSwapScanStart("quick");
   DeviceEnum newMode = runAutoDetectionFastCommonOnly(true);
   markHotSwapDetectEnd();
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  if (newMode == RZORD_NONE && mixedBootDiscoveryAllowed() &&
+      output_supports_mixed_retro_input(get_effective_output_mode())) {
+    // Joybus and the less common GPIO protocols are outside the quick pass.
+    // Give them one full scan while the cold-start gate is still open.
+    newMode = runAutoDetection(true);
+  }
+  if (newMode == RZORD_NONE) finishMixedBootDiscovery();
+  if (deferMixedBootDreamcastRetry(newMode)) return true;
+#endif
   autoDetectBenchmarkMark(
       ADBENCH_HOTSWAP_QUICK_SCAN_END,
       (uint8_t)newMode,
@@ -562,6 +601,10 @@ bool handleConnectedAutoDetectHotSwap(bool waitingForInitialResolve) {
         ADBENCH_HOTSWAP_CONNECTED_SCAN_END,
         (uint8_t)newMode,
         (uint16_t)autoDetectResult);
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+    if (newMode == RZORD_NONE) finishMixedBootDiscovery();
+    if (deferMixedBootDreamcastRetry(newMode)) return false;
+#endif
     scheduleUnresolvedAutoDetectRetry(millis());
     return tryHotSwapToDetectedMode(newMode);
   }

@@ -13,6 +13,11 @@ namespace {
 
 constexpr uint8_t kPorts = 2;
 constexpr uint8_t kPioBlocks = 2;
+#if ADAPT_POLICY_MAPLE_COMPACT_TX
+constexpr uint8_t kPioAllocationBlocks = 1;  // Keep PIO1 available for Maple.
+#else
+constexpr uint8_t kPioAllocationBlocks = kPioBlocks;
+#endif
 constexpr uint8_t kCyclesPerBit = 8;
 
 struct Receiver {
@@ -55,8 +60,11 @@ void configure(Receiver& rx, uint32_t baud) {
   pio_sm_set_enabled(rx.pio, rx.sm, true);
 }
 
-bool claim(Receiver& rx) {
-  for (uint8_t index = 0; index < kPioBlocks; ++index) {
+bool claim(Receiver& rx, PioBlock block) {
+  const bool automatic = block == PioBlock::Automatic;
+  const uint8_t first = automatic ? 0 : static_cast<uint8_t>(block);
+  const uint8_t end = automatic ? kPioAllocationBlocks : first + 1;
+  for (uint8_t index = first; index < end; ++index) {
     PIO pio = pioBlock(index);
     if (programOffset[index] < 0 && !pio_can_add_program(pio, &cdi_uart_rx_program)) {
       continue;
@@ -77,7 +85,7 @@ bool claim(Receiver& rx) {
 
 }  // namespace
 
-bool start(uint8_t port, uint8_t pin, uint32_t baud) {
+bool start(uint8_t port, uint8_t pin, uint32_t baud, PioBlock block) {
   if (port >= kPorts) return false;
   stop(port);
   Receiver& rx = receivers[port];
@@ -86,7 +94,7 @@ bool start(uint8_t port, uint8_t pin, uint32_t baud) {
   gpio_pull_up(pin);
   // The CD-i line idles low; the program expects a UART that idles high.
   gpio_set_inover(pin, GPIO_OVERRIDE_INVERT);
-  if (!claim(rx)) {
+  if (!claim(rx, block)) {
     gpio_set_inover(pin, GPIO_OVERRIDE_NORMAL);
     return false;
   }

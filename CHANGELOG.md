@@ -4,6 +4,75 @@ User-facing changes to the Classic2USB firmware and its tools. Versions follow
 the scheme in the README's Versioning section. The release package's
 `release.md` repeats the section for its version.
 
+## 1.0.2
+
+### Inputs
+
+- **Mixed ports:** each controller port can read a different console, for
+  example an N64 pad on port 1 and a Dreamcast pad on port 2, on DInput,
+  MiSTer and KB+Mouse output. Input Auto finds both, or pick them in System
+  Settings > Mixed Ports.
+- **Dreamcast Twin Stick (HKT-7500)** support. Choose what its second stick
+  and Pause do in the Quick Menu or Adapt.html on DInput, MiSTer and XInput.
+  Thanks to @hyp36rmax (#2).
+- **Dreamcast keyboard** support. It types on KB+Mouse output,
+  Auto finds it, and Home shows a keyboard picture, or what you type when it
+  shares the screen with a pad.
+- **DualShock rumble** keeps working after the Analog button switches the pad
+  to digital and back. Thanks to @steve1515 for the report (#1).
+
+### Outputs
+
+- **Mouse** and **Keyboard (MAME)** outputs are now one, **KB+Mouse**. A
+  pad's buttons and D-pad send the MAME arcade keys (P1 and P2) and its stick
+  moves the pointer; choose click buttons or a scroll wheel in the Quick Menu
+  or Adapt.html. Mice, spinners, paddles, JogCon, neGcon and Jaguar keep their
+  clicks and send MAME keys from the other buttons. A saved Keyboard output,
+  PC Mode or MiSTer Mode becomes KB+Mouse; Button Remaps saved for Keyboard do
+  not carry over. A BIOS or other boot-keyboard host gets no keys from it. With
+  mixed ports a Dreamcast keyboard and an SNES or
+  Saturn mouse work together. On 1P, keys come from both ports and the
+  pointer from the port with the mouse.
+- **Mouse Gain** on KB+Mouse output: every console mouse has a Gain setting
+  in the Quick Menu (in each port's page with mixed ports), from 1/16 to 16x. An
+  SNES mouse starts at 8x, the others at 1x.
+
+### Menus and display
+
+- Every menu marks the selected row with a full-width bar, and titles use
+  Title Case.
+- **Hold Start** time is adjustable in System Settings > Hold Start: Off, or
+  0.5 to 3.0 seconds (default 1 second).
+- **System Settings > Start Shortcuts** lists the shortcuts for the connected
+  controller and output, and Home briefly names a shortcut when you use it.
+- With OLED Wake on Any input, moving a stick, trigger, spinner or dial wakes
+  the screen.
+- Home: evenly sized D-pads, tidier Sega layouts, and the PlayStation Flight
+  Stick's Select no longer overlaps its stick. With two pads, a moved stick
+  shows on that pad, and N64 with GameCube shows the right buttons.
+- The setup guide ends its button tour with a Home shortcuts card, and Skip
+  keeps your current settings.
+
+### Fixes
+
+- An SNES mouse runs at its fastest speed and keeps it; before, every read
+  stepped it to the next speed, and the screen never timed out with the mouse
+  plugged in.
+- PlayStation and Dreamcast pads no longer stop responding after about 25
+  days powered on.
+- A 3DO pad or Famicom Network Controller connected a while after power-up is
+  read at once; before, it could be ignored for up to about 36 minutes.
+- The Quick Menu no longer ignores the D-pad when an analog stick rests
+  slightly off center (#1).
+- On outputs with no Home button, Start and Start + Down work as normal
+  buttons.
+- Reading a whole memory card in one command no longer restarts the adapter.
+
+### Known issues
+
+- On MiSTer with DInput chosen by hand, a neGcon set to Analog needs a core
+  map. Auto is not affected.
+
 ## 1.0.1
 
 ### Inputs

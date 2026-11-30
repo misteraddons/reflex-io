@@ -16,6 +16,9 @@ AutoDetectResult detectAutoInputPortDreamcastOnly(uint8_t port, bool is_hotswap 
 AutoDetectResult detectAutoInputPortWiiOnly(uint8_t port, bool is_hotswap = false);
 AutoDetectResult detectAutoInputPortShiftRegisterOnly(uint8_t port, bool is_hotswap = false);
 AutoDetectResult detectAutoInputPortJoybusOnly(uint8_t port, bool is_hotswap = false);
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+AutoDetectResult detectMixedBootPeer(uint8_t port, DeviceEnum peer, bool allowMatchingMode);
+#endif
 PassiveAssistScanResult runPassiveAssistedAutoDetectScan();
 PassiveAssistScanResult runPassiveOnlyAutoDetectScan();
 AutoDetectResult detectJaguarAssistHold(uint8_t port);

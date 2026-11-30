@@ -13,8 +13,10 @@
 #endif
 
 #include "device_runtime_state.h"
+#include "memcard_watchdog.h"
 #include "../input/runtime/input_module_runtime.h"
 #include "../input/mixed/Input_Mixed.h"
+#include "../input/mixed/input_mixed_runtime_state.h"
 #include "../output/runtime/output_loop_runtime.h"
 
 #ifdef ENABLE_INPUT_DREAMCAST
@@ -397,7 +399,7 @@ CardBackendTarget cardBackendTargetForModule(DeviceEnum mode, RZInputModule* mod
   }
 
 #ifdef ENABLE_INPUT_DREAMCAST
-  if (mode == RZORD_DREAMCAST) {
+  if (mode == RZORD_DREAMCAST && !mixed) {
     target.backend = CardBackend::DreamcastVmu;
     target.dreamcast = static_cast<RZInputDreamcast*>(module);
     return target;
@@ -418,6 +420,21 @@ CardBackendTarget cardBackendTargetForModule(DeviceEnum mode, RZInputModule* mod
   }
 #endif
   return target;
+}
+
+void printCardBackendUnavailable(Print& out, const __FlashStringHelper* fallback,
+                                 int port = -1) {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT && defined(ENABLE_INPUT_DREAMCAST)
+  if (inputMixedModeActive() &&
+      ((port != 1 && inputMixedPortMode(0) == RZORD_DREAMCAST) ||
+       (port != 0 && inputMixedPortMode(1) == RZORD_DREAMCAST))) {
+    out.println(F("ERR:VMU_REQUIRES_DREAMCAST_INPUT Switch to Dreamcast input mode to back up or restore VMU saves."));
+    return;
+  }
+#else
+  (void)port;
+#endif
+  out.println(fallback);
 }
 
 CardBackendTarget cardBackendTargetForPort(uint8_t port) {
@@ -1098,6 +1115,7 @@ bool printCurrentCardSlots(Print& out, bool refresh) {
     {
       if (target.dreamcast == nullptr) break;
       for (uint8_t slot = 0; slot < 2; ++slot) {
+        feedWatchdogForMemcardBlock();
         printCardDreamcastSlot(out, *target.dreamcast, port, slot, refresh);
       }
       printed = true;
@@ -1108,6 +1126,7 @@ bool printCurrentCardSlots(Print& out, bool refresh) {
     case CardBackend::N64ControllerPak:
     {
       if (target.gc64 == nullptr) break;
+      feedWatchdogForMemcardBlock();
       printCardN64Slot(out, *target.gc64, port, refresh);
       printed = true;
       break;
@@ -1118,6 +1137,7 @@ bool printCurrentCardSlots(Print& out, bool refresh) {
     {
       if (target.psx == nullptr) break;
       for (uint8_t slot = 0; slot < PSX_MEMCARD_SLOTS_PER_PORT; ++slot) {
+        feedWatchdogForMemcardBlock();
         printCardPSXSlot(out, *target.psx, port, slot, refresh);
       }
       printed = true;
@@ -1133,6 +1153,7 @@ bool printCurrentCardSlots(Print& out, bool refresh) {
 
 bool cardReadBlock(CardBackend backend, uint8_t port, uint8_t slot, uint16_t block,
                    uint8_t* buffer, uint16_t* blockSize, const char** errorName) {
+  feedWatchdogForMemcardBlock();
   if (errorName != nullptr) {
     *errorName = "UNKNOWN";
   }
@@ -1211,6 +1232,7 @@ bool cardReadBlock(CardBackend backend, uint8_t port, uint8_t slot, uint16_t blo
 
 bool cardWriteBlock(CardBackend backend, uint8_t port, uint8_t slot, uint16_t block,
                     const uint8_t* buffer, const char** errorName) {
+  feedWatchdogForMemcardBlock();
   if (errorName != nullptr) {
     *errorName = "UNKNOWN";
   }
@@ -1390,7 +1412,7 @@ bool handleSerialMemcardCommandImpl(char* text, Print& out) {
   if (tokenEquals(text, "STATUS") || tokenEquals(text, "SCAN")) {
     const bool refresh = tokenEquals(text, "SCAN");
     if (!printCurrentCardSlots(out, refresh)) {
-      out.println(F("ERR:CARD_NO_BACKEND"));
+      printCardBackendUnavailable(out, F("ERR:CARD_NO_BACKEND"));
       return true;
     }
     out.print(F("OK:CARD_"));
@@ -1400,7 +1422,7 @@ bool handleSerialMemcardCommandImpl(char* text, Print& out) {
 
   if (tokenEquals(text, "STATS")) {
     if (!anyCurrentCardBackend()) {
-      out.println(F("ERR:CARD_NO_BACKEND"));
+      printCardBackendUnavailable(out, F("ERR:CARD_NO_BACKEND"));
       return true;
     }
     const CardBackend backend = currentCardBackend();
@@ -1512,7 +1534,7 @@ bool handleSerialMemcardCommandImpl(char* text, Print& out) {
 
     const CardBackend backend = cardBackendTargetForPort((uint8_t)rawPort).backend;
     if (backend == CardBackend::None) {
-      out.println(F("ERR:CARD_READRANGE NO_BACKEND"));
+      printCardBackendUnavailable(out, F("ERR:CARD_READRANGE NO_BACKEND"), rawPort);
       return true;
     }
 
@@ -1599,7 +1621,7 @@ bool handleSerialMemcardCommandImpl(char* text, Print& out) {
 
     const CardBackend backend = cardBackendTargetForPort((uint8_t)rawPort).backend;
     if (backend == CardBackend::None) {
-      out.println(F("ERR:CARD_WRITEBLOCKSBEGIN NO_BACKEND"));
+      printCardBackendUnavailable(out, F("ERR:CARD_WRITEBLOCKSBEGIN NO_BACKEND"), rawPort);
       return true;
     }
 
@@ -1718,7 +1740,7 @@ bool handleSerialMemcardCommandImpl(char* text, Print& out) {
 
     const CardBackend backend = cardBackendTargetForPort((uint8_t)rawPort).backend;
     if (backend == CardBackend::None) {
-      out.println(F("ERR:CARD_WRITEBEGIN NO_BACKEND"));
+      printCardBackendUnavailable(out, F("ERR:CARD_WRITEBEGIN NO_BACKEND"), rawPort);
       return true;
     }
 
@@ -1826,7 +1848,7 @@ bool handleSerialMemcardCommandImpl(char* text, Print& out) {
     }
     const CardBackend backend = cardBackendTargetForPort((uint8_t)rawPort).backend;
     if (backend == CardBackend::None) {
-      out.println(F("ERR:CARD_READ NO_BACKEND"));
+      printCardBackendUnavailable(out, F("ERR:CARD_READ NO_BACKEND"), rawPort);
       return true;
     }
 
@@ -1910,9 +1932,6 @@ class MisterRequestBackend final : public mister_serial::CardBackend {
       const DeviceEnum childMode = mixed->modeForPhysicalPort(port);
 #ifdef ENABLE_INPUT_N64
       if (childMode == RZORD_N64) return PortMode::N64;
-#endif
-#ifdef ENABLE_INPUT_DREAMCAST
-      if (childMode == RZORD_DREAMCAST) return PortMode::Vmu;
 #endif
       return isPsxMemoryCardMode(childMode) ? PortMode::Psx : PortMode::None;
     }

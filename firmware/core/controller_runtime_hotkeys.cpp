@@ -14,10 +14,79 @@
 #include "firmware_support.h"
 #include "firmware_hotkeys.h"
 #include "hotkey_combo.h"
+#include "start_shortcuts.h"
 #include "../input/shared/input_button_bits.h"
 #include "../menu/menu_runtime_state.h"
 #include "../menu/menu_ui_state.h"
 #include "../output/output_runtime_state.h"
+#if ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS
+#include "../output/switch2/output_switch2pro_source_port.h"
+#endif
+
+#if ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS
+namespace start_shortcuts {
+namespace {
+Activity latest;
+bool activityValid = false;
+constexpr uint32_t kToastMs = 850;
+}
+
+uint16_t holdMs() {
+  return static_cast<uint16_t>(menu_start_hold_time) * 500;
+}
+
+const char* homeLabel(outputMode_t output) {
+  switch (canonicalizeOutputMode(output)) {
+    case OUTPUT_MISTER: case OUTPUT_MISTER_JOGCON: case OUTPUT_MISTER_NEGCON:
+    case OUTPUT_MISTER_PADDLE: case OUTPUT_MISTER_SPINNER:
+      return "OSD";
+    case OUTPUT_PS3: case OUTPUT_PS4: case OUTPUT_PS5:
+      return "PS";
+    case OUTPUT_XINPUT: case OUTPUT_XINPUT2P:
+#if defined(ENABLE_EXPERIMENTAL_XBOXONE_OUTPUT)
+    case OUTPUT_XBOXONE:
+#endif
+      return "Guide";
+    case OUTPUT_KEYBOARD: case OUTPUT_ROTARY_MOUSE:
+      return "Service";
+    case OUTPUT_HID: case OUTPUT_SWITCH: case OUTPUT_SWITCHPRO: case OUTPUT_SWITCH2PRO:
+      return "Home";
+    default:
+      return nullptr;
+  }
+}
+
+bool routedPort(uint8_t port, outputMode_t output) {
+  if (output == OUTPUT_SWITCH2PRO) return port == switch2pro_output_source_port();
+  return port < get_max_output_for_mode(output);
+}
+
+void activate(uint8_t port, Gesture gesture, direction_hotkey::Action action) {
+  const auto output = get_effective_output_mode();
+  if (!routedPort(port, output)) return;
+  latest = {gesture, action, output, port, millis()};
+  activityValid = true;
+}
+
+void clearActivity() {
+  activityValid = false;
+}
+
+bool recentActivity(Activity& activity) {
+  if (!activityValid) return false;
+  if (!menu_home_hotkey || menuOwnsControllerInput() || latest.port >= max_devices ||
+      !controllerFrameConst(latest.port).connected || latest.output != get_effective_output_mode() ||
+      !routedPort(latest.port, latest.output) ||
+      millis() - latest.at >= kToastMs) {
+    clearActivity();
+    return false;
+  }
+  activity = latest;
+  return true;
+}
+
+}  // namespace start_shortcuts
+#endif
 
 namespace controller_runtime_internal {
 
@@ -27,9 +96,21 @@ struct HeldVirtualHotkeyState {
   bool active = false;
 };
 
-// Start held alone this long sends Home, beside Down+Start (owner, 2026-11-14).
+// Start held alone this long sends Home, beside Down+Start.
 // Start reaches the host until then, so a tap is still Start.
-constexpr uint32_t kHoldStartHomeMs = 1000;
+#if ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS
+uint32_t holdStartHomeMs() { return start_shortcuts::holdMs(); }
+#else
+// System Settings > Hotkey > Hold Start, 0.5 s steps (default 1 s).
+// Steps match START_HOLD_TIME_DEFAULT/MAX in settings_store.h.
+constexpr uint8_t kHoldStartDefaultSteps = 2;
+constexpr uint8_t kHoldStartMaxSteps = 6;
+uint32_t holdStartHomeMs() {
+  const uint8_t steps = menu_start_hold_time >= 1 && menu_start_hold_time <= kHoldStartMaxSteps
+      ? menu_start_hold_time : kHoldStartDefaultSteps;
+  return static_cast<uint32_t>(steps) * 500u;
+}
+#endif
 // Home is then a tap while Start is still held: MiSTer Main opens its OSD on
 // the menu key's release (menu.cpp, KEY_F12 | UPSTROKE), and a held one is a
 // long press there (user_io.cpp opens joystick setup), so holding Home until
@@ -51,8 +132,7 @@ uint32_t virtualHotkeySuppressedButtons[MAX_USB_OUT] = {};
 
 bool holdStartHomeEnabled() {
 #if ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS
-  // Fixed-preset products have one Hotkeys toggle for every Start shortcut.
-  return menu_home_hotkey != 0;
+  return menu_home_hotkey != 0 && menu_start_hold_time != 0;
 #else
   return menu_hold_start_hotkey != 0;
 #endif
@@ -63,11 +143,12 @@ bool holdStartHomeEnabled() {
 // of Start on its own, held on its own, counts; anything else waits for
 // Start's release.
 HoldStartAction __not_in_flash_func(updateHoldStartHome)(HoldStartHotkeyState& state, bool enabled,
-                                                         uint32_t physicalButtons, uint32_t now) {
+                                                         uint32_t physicalButtons, uint32_t now,
+                                                         bool additionalControlsHeld = false) {
   const uint32_t buttons = physicalButtons & HOTKEY_ALLOWED_BUTTONS;
   if ((buttons & INPUT_START) == 0) {
     state.blocked = false;
-  } else if (buttons != INPUT_START) {
+  } else if (buttons != INPUT_START || additionalControlsHeld) {
     state.blocked = true;
   }
   if (!enabled || state.blocked || buttons != INPUT_START) {
@@ -80,7 +161,7 @@ HoldStartAction __not_in_flash_func(updateHoldStartHome)(HoldStartHotkeyState& s
     state.started_at = now;
   }
   if (!state.fired) {
-    if ((uint32_t)(now - state.started_at) < kHoldStartHomeMs) {
+    if ((uint32_t)(now - state.started_at) < holdStartHomeMs()) {
       return HoldStartAction::None;
     }
     // Timed from the first pass that sees the hold complete, so a slow pass
@@ -235,7 +316,12 @@ void __not_in_flash_func(updateHeldControllerHotkeysBeforeTransforms)() {
 #endif
 #if defined(ADAPT_CAP_DIRECTIONAL_HOTKEYS)
 #if !defined(ADAPT_CAP_CONTROLLER_HOTKEY_PROFILES)
+#if ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS
+  const bool homeAvailable = start_shortcuts::homeLabel(get_effective_output_mode()) != nullptr;
+  const uint32_t homeCombo = menu_home_hotkey && homeAvailable ? (INPUT_START | INPUT_PAD_D) : 0;
+#else
   const uint32_t homeCombo = menu_home_hotkey ? (INPUT_START | INPUT_PAD_D) : 0;
+#endif
 #endif
   const uint32_t captureCombo = 0; // Up is now a per-input action, not a global chord.
 #else
@@ -254,6 +340,9 @@ void __not_in_flash_func(updateHeldControllerHotkeysBeforeTransforms)() {
 #endif
 
   if (menuOwnsControllerInput()) {
+#if ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS
+    start_shortcuts::clearActivity();
+#endif
     for (uint8_t i = 0; i < MAX_USB_OUT; ++i) {
       homeHotkeyState[i] = HeldVirtualHotkeyState{};
       captureHotkeyState[i] = HeldVirtualHotkeyState{};
@@ -288,6 +377,8 @@ void __not_in_flash_func(updateHeldControllerHotkeysBeforeTransforms)() {
     const uint32_t homeCombo = directionalHomeHotkeyEnabled(i) ? (INPUT_START | INPUT_PAD_D) : 0;
     // Hold Start follows the controller's own Home choice, as Down+Start does.
     const bool holdStartEnabled = holdStartOn && directionalHomeHotkeyAllowed(i);
+#elif ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS
+    const bool holdStartEnabled = holdStartOn && homeAvailable;
 #else
     const bool holdStartEnabled = holdStartOn;
 #endif
@@ -308,8 +399,20 @@ void __not_in_flash_func(updateHeldControllerHotkeysBeforeTransforms)() {
     }
 
     const uint32_t physicalButtons = physicalHotkeyButtonsForController(i);
+    bool twinStickControlsHeld = false;
+#ifdef ENABLE_INPUT_DREAMCAST
+    if (deviceMode == RZORD_DREAMCAST && controllerFrameIsDreamcastTwinStick(frame)) {
+      twinStickControlsHeld = (pre_remap_buttons[i] &
+          DREAMCAST_TWIN_STICK_ADDITIONAL_CONTROLS) != 0;
+    }
+#endif
+#if ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS
+    const bool holdStartWasFired = holdStartState[i].fired;
+    const bool downWasActive = homeHotkeyState[i].active;
+#endif
     const HoldStartAction holdStart =
-        updateHoldStartHome(holdStartState[i], holdStartEnabled, physicalButtons, now);
+        updateHoldStartHome(holdStartState[i], holdStartEnabled, physicalButtons, now,
+                            twinStickControlsHeld);
     // Some serial controller protocols can expose the two edges of a chord in
     // adjacent polls. Bridge only that one-poll transition so Down->Start and
     // Start->Down are equivalent without turning sequential taps into a latch.
@@ -342,6 +445,9 @@ void __not_in_flash_func(updateHeldControllerHotkeysBeforeTransforms)() {
     if ((homeHotkeyState[i].active || canTriggerHome) &&
         applyHeldVirtualButtonHotkey(i, frame, homeHotkeyState[i], homeCombo,
                                      INPUT_HOME, homeButtons, virtualHotkeyOutputButtons[i])) {
+#if ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS
+      if (!downWasActive) start_shortcuts::activate(i, start_shortcuts::Gesture::Down, direction_hotkey::Off);
+#endif
       continue;
     }
 
@@ -363,6 +469,9 @@ void __not_in_flash_func(updateHeldControllerHotkeysBeforeTransforms)() {
       virtualHotkeySuppressedButtons[i] = INPUT_START;
       if (holdStart == HoldStartAction::Home) {
         virtualHotkeyOutputButtons[i] |= INPUT_HOME;
+#if ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS
+        if (!holdStartWasFired) start_shortcuts::activate(i, start_shortcuts::Gesture::Hold, direction_hotkey::Off);
+#endif
       }
     }
   }

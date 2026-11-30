@@ -349,6 +349,14 @@ bool shouldShowMultiControllerNameList() {
 #endif
 }
 
+void renderMixedWaitingStatus() {
+  oled_pixel::Origin statusOrigin(1, 25, 63);
+  display.setCursor(0, 4);
+  display.print("Reconnect same pads");
+  display.setCursor(0, 5);
+  display.print("Restart to rescan");
+}
+
 void renderAutoDetectScanningStatus() {
   oled_pixel::Origin statusOrigin(1, 25, 63);
   display.setRow(3);

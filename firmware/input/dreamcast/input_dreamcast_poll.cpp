@@ -1,6 +1,7 @@
 #include "Input_Dreamcast.h"
 
 #include "../../core/classic_analog_range.h"
+#include "../../core/classic_keyboard_state.h"
 #include "../../core/classic_mouse_motion.h"
 #include "../../core/classic_mouse_source.h"
 #include "../../core/controller_settings_state.h"
@@ -54,14 +55,24 @@ void RZInputDreamcast::quietVmuPolling(uint8_t port, uint16_t ms) {
   if (port >= MAX_USB_OUT) {
     return;
   }
-  vmuPollQuietUntil[port] = millis() + ms;
+  // Zero means no hold, so a hold that would end at zero ends 1 ms later.
+  const uint32_t until = millis() + ms;
+  vmuPollQuietUntil[port] = until != 0 ? until : 1;
 }
 
-bool RZInputDreamcast::isVmuPollingQuiet(uint8_t port, uint32_t now) const {
-  if (port >= MAX_USB_OUT) {
+bool RZInputDreamcast::isVmuPollingQuiet(uint8_t port, uint32_t now) {
+  if (port >= MAX_USB_OUT || vmuPollQuietUntil[port] == 0) {
     return false;
   }
-  return (int32_t)(vmuPollQuietUntil[port] - now) > 0;
+  if ((int32_t)(vmuPollQuietUntil[port] - now) > 0) {
+    return true;
+  }
+  // Over: forget it. millis() wraps every 49.7 days, and the signed comparison
+  // reads a time left in place, or the zero a session starts with, as a hold
+  // again 24.9 days later. poll() skips the controller update during a hold,
+  // so the pad then stopped responding for the next 24.9 days.
+  vmuPollQuietUntil[port] = 0;
+  return false;
 }
 
 void RZInputDreamcast::scheduleAutoVmuScan(uint8_t port, uint32_t now) {
@@ -91,17 +102,24 @@ void RZInputDreamcast::serviceAutoVmuScan(uint8_t port, uint32_t now) {
 bool RZInputDreamcast::poll() {
   beginPollCycle();
   uint32_t now = millis();
+  const bool singlePort = !physical_port_enabled(0) || !physical_port_enabled(1);
 
   for (uint8_t i = 0; i < input_ports && i < MAX_USB_OUT; ++i) {
+    if (!maple[i]) continue;
     controller_state_t& frame = inputFrame(i);
     if (!isVmuPollingQuiet(i, now)) {
       LatencyPhaseTraceScope dcUpdateTrace(LATENCY_TRACE_PHASE_DREAMCAST_UPDATE);
       maple[i]->update();
     }
 
-    bool isConnected = maple[i]->isConnected();
+    const bool busConnected = maple[i]->isConnected();
+    const bool unsupported = singlePort && busConnected &&
+                             !supportsMixedController(maple[i]->getDeviceInfo());
+    const bool isConnected = busConnected && !unsupported;
     const bool isMouse = isConnected && maple[i]->hasFunction(MAPLE_FUNC_MOUSE) &&
                          !maple[i]->hasFunction(MAPLE_FUNC_CONTROLLER);
+    const bool isKeyboard = isConnected && maple[i]->hasFunction(MAPLE_FUNC_KEYBOARD) &&
+                            !maple[i]->hasFunction(MAPLE_FUNC_CONTROLLER | MAPLE_FUNC_MOUSE);
     setClassicMouseInput(i, isMouse);
     setInputFrameConnected(frame, isConnected);
     if (isConnected) {
@@ -109,18 +127,20 @@ bool RZInputDreamcast::poll() {
     }
 
     if (isConnected && !wasConnected[i]) {
-      if (!isMouse) scheduleAutoVmuScan(i, now);
+      if (!singlePort && !isMouse && !isKeyboard) scheduleAutoVmuScan(i, now);
       resetClassicMouseMotion(i);
       resetClassicAnalogLearnState(RZORD_DREAMCAST, i);
     }
-    if (isConnected && !isMouse) {
+    if (!singlePort && isConnected && !isMouse && !isKeyboard) {
       serviceAutoVmuScan(i, now);
     }
 
     {
       LatencyPhaseTraceScope dcLabelTrace(LATENCY_TRACE_PHASE_DREAMCAST_LABEL);
       if (isConnected) {
-        setInputFrameTypeName(frame, isMouse ? "DC Mouse" : getControllerDeviceLabel(maple[i]->getDeviceInfo(), maple[i]->getAccessoryFunctionMask()));
+        setInputFrameTypeName(frame, isMouse ? "DC Mouse" : isKeyboard ? "DC Keyboard" : getControllerDeviceLabel(maple[i]->getDeviceInfo(), maple[i]->getAccessoryFunctionMask()));
+      } else if (unsupported) {
+        setInputFrameTypeName(frame, "Unsupported");
       } else {
         uint32_t seen_func = maple[i]->getLastSeenFunction();
         seen_func |= maple[i]->getAccessoryFunctionMask();
@@ -140,6 +160,8 @@ bool RZInputDreamcast::poll() {
         resetState(i);
         resetClassicMouseMotion(i);
       }
+      clearClassicKeyboardKeys(i);
+      clearClassicKeyboardText(i);
 
       setPortLed(i, isConnected ? HIGH : (initSuccess[i] ? LOW : HIGH));
       setUpdated(i);
@@ -149,6 +171,27 @@ bool RZInputDreamcast::poll() {
       continue;
     }
 
+    if (isKeyboard) {
+      // A keyboard drives no controller buttons: the frame stays connected
+      // and empty, and its keys go to the keyboard store, which Keyboard and
+      // KB+Mouse output send. A change asks for a report.
+      resetState(i);
+      frame.HAS_BTN_START = false;
+      frame.HAS_BTN_SELECT = false;
+      frame.HAS_ANALOG_STICK_MAIN = false;
+      frame.HAS_ANALOG_STICK_AUX = false;
+      frame.HAS_ANALOG_TRIGGERS = false;
+      frame.HAS_ANALOG_MAIN_BUTTONS = false;
+      frame.HAS_ANALOG_DPAD = false;
+      frame.analog_sticks = 0;
+      frame.analog_buttons = 0;
+      frame.analog_pad = 0;
+      const DreamcastKeyboardCondition& keys = maple[i]->getKeyboardCondition();
+      if (setClassicKeyboardKeys(i, keys.modifiers, keys.keys)) {
+        setUpdated(i);
+      }
+      continue;
+    }
     if (isMouse) {
       DreamcastMouseCondition sample;
       const bool fresh = maple[i]->takeMouseCondition(sample);

@@ -61,6 +61,7 @@ bool __not_in_flash_func(RZInputJaguar::poll)() {
   beginPollCycle();
 
   for (uint8_t port = 0; port < input_ports && port < MAX_USB_OUT; ++port) {
+    if (!physical_port_enabled(port)) continue;
     const uint8_t i = port;
 
 #if defined(ADAPT_FEATURE_JAGUAR_TRACE)

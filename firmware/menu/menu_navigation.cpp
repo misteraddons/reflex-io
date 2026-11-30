@@ -12,7 +12,7 @@
 #include "../output/output_runtime_state.h"
 
 bool menuItemSupportsDirectionalAdjustment(menu_item_enum item) {
-#if defined(ADAPT_FEATURE_FIRST_BOOT_SETUP)
+#if defined(ADAPT_FEATURE_MANUAL_MODE_LISTS)
   if (item == menu_item_input_mode || item == menu_item_output_mode) return false;
 #endif
   // Kiosk has a descriptor for its displayed state, but opens a choice page.

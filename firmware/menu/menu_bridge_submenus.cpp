@@ -8,6 +8,7 @@
 #include "menu_mode_lists.h"
 #include "menu_submenu_games.h"
 #include "menu_submenu_hotkeys.h"
+#include "menu_start_shortcuts.h"
 #include "menu_submenu_kiosk.h"
 #include "menu_submenu_oled.h"
 #include "menu_submenu_sound.h"
@@ -54,12 +55,17 @@ bool handleMenuSubmenus(bool btnChangeJustPressed, bool btnNavigateJustPressed,
     return true;
   }
 
+#if ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS && defined(USE_I2C_DISPLAY)
+  if (handleStartShortcutsPage(ctrl, btnChangeJustPressed,
+                               selected_visible, scroll_offset, bottom_right)) return true;
+#else
   if (handleHotkeysSubmenu(hotkeys_submenu_cursor, hotkeys_submenu_active,
       selected_visible, scroll_offset, bottom_right,
       ctrl.downJust, ctrl.upJust, ctrl.leftJust, ctrl.aJust, ctrl.rightJust, ctrl.bJust,
       btnNavigateJustPressed, btnChangeJustPressed)) {
     return true;
   }
+#endif
 
   if (handleKioskSubmenu(kiosk_submenu_selection, kiosk_submenu_active,
       selected_visible, scroll_offset, bottom_right,

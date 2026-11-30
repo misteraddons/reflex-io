@@ -176,11 +176,12 @@ bool should_hide_menu_item(menu_item_enum item) {
     case menu_item_buzzer:
       return true;
 #endif
+    case menu_item_hold_start_hotkey:
+      return !ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS;
     case menu_item_hotkey_hold_time:
     case menu_item_menu_hotkey:
     case menu_item_system_menu_hotkey:
     case menu_item_home_hotkey:
-    case menu_item_hold_start_hotkey:
     case menu_item_capture_hotkey:
       return true;
 #if !defined(ENABLE_BLUETOOTH_PAIRING)
@@ -454,6 +455,8 @@ bool is_system_setting(menu_item_enum item) {
     case menu_item_psx_periph:
     case menu_item_hotkeys:
     case menu_item_kiosk_mode:
+    case menu_item_start_shortcuts:
+    case menu_item_mixed_ports:
     case menu_item_menu_hotkey:
     case menu_item_system_menu_hotkey:
     case menu_item_home_hotkey:

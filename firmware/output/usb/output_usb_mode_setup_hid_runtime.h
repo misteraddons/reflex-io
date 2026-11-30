@@ -165,7 +165,12 @@ static void configure_rotary_mouse_output_runtime() {
   use_device_hid_class = true;
   configured_rotary_mouse_players = output_usb_player_count();
   for (uint8_t i = 0; i < configured_rotary_mouse_players; ++i) {
-    usb_device_hid[i] = new Adafruit_USBD_HID(rotarymouse_report_descriptor, sizeof(rotarymouse_report_descriptor), HID_ITF_PROTOCOL_NONE, 1, false);
+    // The first interface adds the MAME keyboard collection.
+    if (i == 0) {
+      usb_device_hid[i] = new Adafruit_USBD_HID(rotarymouse_keyboard_report_descriptor, sizeof(rotarymouse_keyboard_report_descriptor), HID_ITF_PROTOCOL_NONE, 1, false);
+    } else {
+      usb_device_hid[i] = new Adafruit_USBD_HID(rotarymouse_report_descriptor, sizeof(rotarymouse_report_descriptor), HID_ITF_PROTOCOL_NONE, 1, false);
+    }
   }
 
   // Report protocol only: the boot mouse subclass would let a host drop the

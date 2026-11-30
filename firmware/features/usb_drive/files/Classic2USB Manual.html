@@ -41,10 +41,17 @@ padding:.5rem 1rem;margin:1rem 0}
 <header>
 <h1>Reflex Adapt Classic2USB</h1>
 <p class="meta">Offline copy of the Classic2USB guide from https://docs.misteraddons.com/, without images.
-Generated 2026-11-13 from docs commit 6b990b5 2026-11-13. The online guide is newer when the two differ.</p>
+Generated 2026-11-28 from docs commit 8b30c55 2026-11-28. The online guide is newer when the two differ.</p>
 <nav class="toc"><ol>
 <li><a href="#overview">Reflex Adapt Classic2USB</a></li>
 <li><a href="#quick-start">Classic2USB Quick Start</a></li>
+<li><a href="#mister-setup">Classic2USB MiSTer Setup and Mapping</a></li>
+<li><a href="#core-compatibility">Classic2USB MiSTer Core Compatibility</a></li>
+<li><a href="#hosts-pc">Classic2USB on Windows and Linux</a></li>
+<li><a href="#hosts-switch">Classic2USB on Switch and Switch 2</a></li>
+<li><a href="#hosts-playstation">Classic2USB on PlayStation</a></li>
+<li><a href="#hosts-xbox">Classic2USB on Xbox</a></li>
+<li><a href="#hosts-other">Classic2USB on other hosts</a></li>
 <li><a href="#how-to">Classic2USB How-To Guides</a></li>
 <li><a href="#troubleshooting">Classic2USB Troubleshooting</a></li>
 <li><a href="#settings">Classic2USB Settings Reference</a></li>
@@ -73,8 +80,6 @@ Generated 2026-11-13 from docs commit 6b990b5 2026-11-13. The online guide is ne
 <li><a href="#button-maps">Classic2USB button maps for MiSTer cores</a></li>
 <li><a href="#choosing-an-output">Choosing a Classic2USB Output</a></li>
 <li><a href="#output-reference">Classic2USB output modes</a></li>
-<li><a href="#mister-setup">Classic2USB MiSTer Setup and Mapping</a></li>
-<li><a href="#core-compatibility">Classic2USB MiSTer Core Compatibility</a></li>
 <li><a href="#adapt-html">Adapt.html Device Manager</a></li>
 <li><a href="#n64-memory">Classic2USB N64 Memory Reference</a></li>
 <li><a href="#psx-memory-card">Classic2USB PlayStation Memory Card Reference</a></li>
@@ -241,10 +246,10 @@ Generated 2026-11-13 from docs commit 6b990b5 2026-11-13. The online guide is ne
 </tbody>
 </table>
 <h2 id="overview--controller-hotkeys">Controller hotkeys</h2>
-<p>Current firmware uses fixed, controller/output-specific shortcuts, enabled together with <strong>System Settings → Hotkeys</strong> (On by default).</p>
+<p><strong>Upcoming firmware:</strong> A future Classic2USB release will use fixed, controller/output-specific shortcuts, enabled together with <strong>System Settings → Hotkeys</strong> (On by default).</p>
 <ul>
-<li><strong>Start + Down</strong> sends Home, Guide or OSD.</li>
-<li><strong>Start + Left / Right / Up</strong> provide the controller's fixed extra actions. With Switch output, Left opens the NSO menu, Right sends Capture, and Up supplies Select where missing or X on the native NES/Genesis/N64 identities.</li>
+<li><strong>Start + Down</strong> sends Home, Guide or OSD where supported. Holding Start alone for 1.5 seconds sends the same action where supported; a shorter press remains Start.</li>
+<li><strong>Start + Left / Right / Up</strong> provide the controller's fixed extra actions. With Switch output, Left opens the NSO menu, Right sends Capture, and Up supplies Select where missing or X on native NES/Genesis. Native N64 leaves Up unassigned and passes both inputs through without a shortcut notice.</li>
 <li><strong>Capture / TPad</strong> is inactive in ordinary DInput/XInput PC and MiSTer output.</li>
 <li>Custom shortcut assignments and Menu Hold are not available; use the adapter buttons to open menus.</li>
 <li>Start a shortcut with exactly Start plus one cardinal direction and no other button. On Jaguar, Pause stands in for Start: Home is <strong>Down + Pause</strong>.</li>
@@ -603,7 +608,7 @@ first set System Settings → <strong>PC Mode</strong> to <strong>DInput</strong
 Connect it directly while setting up rather than through a hub.</p>
 <p>Leave <strong>Output</strong> on <strong>Auto</strong>. The adapter identifies the host and picks an
 output for it. It can restart once while it does this; that is normal. A confirmed
-native mouse can instead select Mouse output on a suitable host; see <a href="#output-reference--mouse-output">Mouse
+native mouse can instead select KB+Mouse output on a suitable host; see <a href="#output-reference--kbmouse-output">KB+Mouse
 output</a>.</p>
 <table>
 <thead>
@@ -643,6 +648,10 @@ output</a>.</p>
 </tr>
 </tbody>
 </table>
+<p>Each host has its own setup page under <strong>By host</strong>: <a href="#mister-setup">MiSTer</a>,
+<a href="#hosts-pc">Windows and Linux</a>, <a href="#hosts-switch">Switch and Switch 2</a>,
+<a href="#hosts-playstation">PlayStation</a>, <a href="#hosts-xbox">Xbox</a> and
+<a href="#hosts-other">other hosts</a>.</p>
 <p>On MiSTer keep <strong>MiSTer Mode</strong> on <strong>DInput</strong>, its default. DInput is the output
 MiSTer's controller database recognizes, and it keeps the device manager
 working. The <a href="#output-reference">output modes</a> page covers every output.</p>
@@ -806,8 +815,8 @@ defaults and asks whether to <strong>KEEP</strong> or <strong>ERASE</strong> you
 </table>
 <p>These are the default confirm/back buttons. <strong>System Settings → OK/Back</strong>
 lets you choose the East or South face-button convention instead.</p>
-<p><strong>Start + Down</strong> on the controller opens the MiSTer menu on MiSTer and sends
-Home or Guide on other hosts. System Settings → <strong>Hotkeys</strong> turns the Start
+<p><strong>Upcoming firmware:</strong> In a future Classic2USB release, <strong>Start + Down</strong> on the controller opens the MiSTer menu on MiSTer and sends
+Home or Guide on supported outputs. Holding Start alone for 1 second (adjustable in System Settings → Hold Start) sends the same action where supported; a shorter press remains Start. System Settings → <strong>Hotkeys</strong> turns the Start
 shortcuts on or off. See <a href="#hotkeys">controller hotkeys</a> for the rest.</p>
 <h2 id="quick-start--7-map-controllers-on-mister">7. Map controllers on MiSTer</h2>
 <ol>
@@ -926,6 +935,1385 @@ Manager are on the adapter's drive, in <code>config/inputs</code> and
 <code>Scripts/Reflex_Adapt</code>.</p>
 </details>
 </section>
+<section id="mister-setup">
+<h1 id="mister-setup--classic2usb-mister-setup-and-mapping">Classic2USB MiSTer Setup and Mapping</h1>
+<p>DInput (DirectInput, the generic USB game-controller output) is the recommended
+starting mode on MiSTer. It preserves WebHID (browser access for the device
+manager), serial management, analog controls, and the input-mode-specific USB
+identity. Neither mapping nor management needs a USB drive.</p>
+<p>The read-only <strong>USB Drive</strong> in System Settings is On by default. In DInput and
+the MiSTer outputs it adds a <code>CLASSIC2USB</code> disk with an offline guide, the
+official MiSTer maps with <code>install_maps.sh</code>, and a copy of Reflex
+Adapt Manager with <code>install_manager.sh</code>. Turn it Off if your own USB storage
+moves, because an extra USB disk can change MiSTer's mount numbering. See the
+<a href="#settings--system-settings">settings reference</a>.</p>
+<h2 id="mister-setup--recommended-setup">Recommended setup</h2>
+<ol>
+<li>Update MiSTer with Downloader or Update All, which keeps its
+   GameControllerDB file current.</li>
+<li>Connect Classic2USB and leave <strong>Input = Auto</strong>.</li>
+<li>Set <strong>Output = Auto</strong> and <strong>MiSTer Mode = DInput</strong>, or select DInput manually.</li>
+<li>Complete MiSTer's main joystick definition once, when MiSTer asks for it.</li>
+<li>Use the official core map only when the controller/core pairing needs one;
+   the <a href="#core-compatibility">core compatibility tables</a> say which do.</li>
+</ol>
+<h2 id="mister-setup--how-mister-mapping-works">How MiSTer mapping works</h2>
+<p>Classic2USB mapping has three layers:</p>
+<ol>
+<li>The firmware converts the physical controller into a shared neutral input
+   frame without discarding controller-specific controls.</li>
+<li>DInput publishes stable HID (USB human interface device) buttons and axes
+   plus a unique bcdDevice (USB device version) and product identity for the
+   active input mode.</li>
+<li>MiSTer's GameControllerDB selects the matching input-mode row. A core-specific
+   <code>.map</code> file can then provide a layout that the core cannot infer from the
+   standard MiSTer/SNES-style controls.</li>
+</ol>
+<p>GameControllerDB contains Classic2USB entries for every supported input mode,
+including separate core-specific rows where needed. Do not apply a blanket
+Nintendo <code>A/B</code> or <code>X/Y</code> swap: MiSTer names its common controls in SNES terms,
+while GameControllerDB entries translate each physical controller separately.</p>
+<p>MiSTer's <code>asysx</code> and <code>asysy</code> are its system analog pair. GameControllerDB
+usually maps the primary stick to both <code>leftx/lefty</code> and <code>asysx/asysy</code> so cores
+using either convention receive the same movement.</p>
+<h2 id="mister-setup--gamecontrollerdb">GameControllerDB</h2>
+<ul>
+<li>MiSTer reads the Classic2USB rows from
+  <code>/media/fat/linux/gamecontrollerdb/gamecontrollerdb.txt</code>, which is
+  maintained outside the Reflex Adapt project and updated by the normal
+  Downloader or Update All run. A matching row in <code>gamecontrollerdb_user.txt</code>
+  in the same folder takes precedence. The
+  <a href="#core-compatibility">core compatibility tables</a> assume a MiSTer whose
+  database includes the Classic2USB rows submitted in September 2026.</li>
+<li>Every Classic2USB input mode uses the shared VID:PID (USB vendor and product
+  IDs) plus an input-specific bcdDevice, allowing MiSTer to select the correct
+  row.</li>
+<li>Core-specific GameControllerDB rows handle many cross-system pairings without
+  requiring a local <code>.map</code> file.</li>
+<li>The OSD confirm and back buttons are set per input identity so the physical
+  primary and secondary buttons behave naturally in the MiSTer OSD.</li>
+<li>When a local map exists, MiSTer applies it after GameControllerDB.</li>
+</ul>
+<h2 id="mister-setup--official-core-maps">Official core maps</h2>
+<p>These mapping files are supplied for the documented Classic2USB input
+identities. The <a href="#core-compatibility">core compatibility tables</a> show which
+controller and core pairings need a file and list every official map with its
+download; those downloads are the complete, current set. Copy the required
+file to <code>/media/fat/config/inputs/</code>.</p>
+<p>The USB Drive carries the same maps. Its <code>Scripts/Reflex_Adapt/install_maps.sh</code>
+copies them to <code>/media/fat/config/inputs/</code> and first saves any existing map with
+different contents as <code>&lt;name&gt;.bak</code>. Copy the drive's <code>Scripts/Reflex_Adapt</code>
+folder to <code>/media/fat/Scripts</code> and run the script from <strong>Reflex_Adapt</strong> in the
+Scripts menu while the drive is connected, or run it from the drive over SSH.</p>
+<p><a href="https://docs.misteraddons.com/products/reflex-adapt/manager/">Reflex Adapt Manager</a> 0.5.0 and later carry the same ten maps.
+<strong>Install missing mappings</strong> adds any that are missing and never overwrites an
+existing file; <strong>Restore official mappings</strong> backs up and replaces changed
+official map files after you confirm. Run Downloader or Update All to bring an
+older Manager up to date first.</p>
+<h2 id="mister-setup--analog-triggers">Analog triggers</h2>
+<p>For DInput/MiSTer, <strong>Quick Settings → Triggers</strong> offers three choices.</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Trigger output</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Analog</strong></td>
+<td>Variable trigger axes, with physical trigger-button presses suppressed before remapping.</td>
+</tr>
+<tr>
+<td><strong>Digital</strong></td>
+<td>Trigger buttons, with the analog trigger axes at their released value.</td>
+</tr>
+<tr>
+<td><strong>Analog+Digital</strong></td>
+<td>Variable trigger axes plus native or threshold-generated trigger-button presses.</td>
+</tr>
+</tbody>
+</table>
+<p>Dreamcast controllers, Saturn 3D pads and DualShock 2 controllers default to
+<strong>Analog</strong>. GameCube and Wii analog-trigger controllers default to
+<strong>Analog+Digital</strong>. Select the option that suits the core and its mapping.</p>
+<h3 id="mister-setup--analog-trigger-usb-profiles">Analog-trigger USB profiles</h3>
+<p>The DS2 analog profile gives GameControllerDB an identity for the controller's
+trigger axes, and the neGcon pad profile one for a neGcon's I and II. All
+three PlayStation profiles use the same USB vendor/product IDs and USB product
+name.</p>
+<table>
+<thead>
+<tr>
+<th>USB field</th>
+<th>DS2 analog profile</th>
+<th>neGcon pad profile</th>
+<th>Base PlayStation profile</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Product name</td>
+<td><code>Reflex Adapt Classic2USB</code></td>
+<td><code>Reflex Adapt Classic2USB</code></td>
+<td><code>Reflex Adapt Classic2USB</code></td>
+</tr>
+<tr>
+<td>VID / PID</td>
+<td><code>16D0:1460</code></td>
+<td><code>16D0:1460</code></td>
+<td><code>16D0:1460</code></td>
+</tr>
+<tr>
+<td>Serial/profile string</td>
+<td><code>ReflexPSDS2</code></td>
+<td><code>ReflexPSNeGcon</code></td>
+<td><code>ReflexPSDS1</code></td>
+</tr>
+<tr>
+<td>Device version (<code>bcdDevice</code>)</td>
+<td><code>0x0147</code></td>
+<td><code>0x0172</code></td>
+<td><code>0x0122</code></td>
+</tr>
+</tbody>
+</table>
+<p>In DInput/MiSTer output, a pressure-capable DualShock 2 selects the DS2 profile
+after 500 ms of stable detection when <strong>Triggers</strong> is <strong>Analog</strong> or
+<strong>Analog+Digital</strong>. The adapter briefly reconnects to USB to apply the identity.
+Selecting <strong>Digital</strong>, or disconnecting the last qualifying DS2, restores the
+base PlayStation profile.</p>
+<p>One USB identity covers both controller ports. With a DS2 profile active, a
+digital PlayStation pad on the other port supplies fully released or pressed
+trigger axes (<code>0</code> or <code>255</code>). Saturn 3D and digital Saturn pads can share the
+Saturn analog profile in the same way.</p>
+<p>A neGcon selects the neGcon pad profile the same way when <strong>Output</strong> is
+<strong>DInput</strong> or <strong>MiSTer</strong> rather than <strong>MiSTer neGcon</strong>, and <strong>I Button</strong> or
+<strong>II Button</strong> is <strong>Analog</strong>. Its I and II then read as Cross and Square in
+every core, as they do when set to <strong>Digital</strong>. A DualShock 2 on the other port keeps the
+DS2 profile, and setting both I and II to <strong>Digital</strong> restores the base
+PlayStation profile.</p>
+<div class="admonition note">
+<p class="admonition-title">Development firmware testing</p>
+<p>The DS2 analog and neGcon pad profiles require matching GameControllerDB
+entries. Use the supplied test database when validating this firmware
+candidate. Hardware acceptance of both profiles, and of mixed controllers,
+is pending.</p>
+</div>
+<h2 id="mister-setup--special-playstation-controllers">Special PlayStation controllers</h2>
+<p>neGcon, JogCon and GunCon each have a dedicated MiSTer output:</p>
+<ol>
+<li>With <strong>Output = Auto</strong> and <strong>MiSTer Mode = DInput</strong>, Classic2USB switches to
+   the matching MiSTer output when it detects one of these controllers on
+   MiSTer.</li>
+<li>Otherwise, set <strong>Output</strong> in Quick Settings to <strong>MiSTer neGcon</strong>,
+   <strong>MiSTer JogCon</strong> or <strong>MiSTer GunCon</strong>.</li>
+<li>
+<p>Check the home screen: it shows <strong>MiSTer-nGc</strong>, <strong>MiSTer-Jog</strong> or
+   <strong>MiSTer-Gun</strong>.</p>
+</li>
+<li>
+<p><strong>neGcon:</strong> in the PSX core OSD, set <strong>Pad 1 = Wheel-NegCon</strong>. MiSTer reads
+  the neGcon output as a wheel, and only that pad type reads both I and II as
+  analog. USB identity and GameControllerDB mapping cannot change the core's
+  emulated pad type. On this output I, II and L send pressure only by default;
+  set <strong>I Button</strong>, <strong>II Button</strong> or <strong>L Button</strong> to <strong>Digital</strong> in Quick
+  Settings when a core needs a button press instead. On <strong>DInput</strong> or
+  <strong>MiSTer</strong> output a neGcon takes the
+  <a href="#mister-setup--analog-trigger-usb-profiles">neGcon pad profile</a> instead.</p>
+</li>
+<li><strong>JogCon:</strong> select the JogCon mode you want in Classic2USB Quick Settings;
+  the modes are in the <a href="#input-modes-playstation">input reference</a>.</li>
+<li><strong>GunCon:</strong> GameControllerDB includes validated mappings for the supported
+  light-gun cores.</li>
+</ol>
+<h2 id="mister-setup--dinput-rumble">DInput rumble</h2>
+<p>Classic2USB's DInput rumble uses the same report format as the Google Stadia
+controller, so MiSTer's Stadia driver must recognize the Reflex VID:PID. The
+firmware side is complete.</p>
+<ul>
+<li>The upstream MiSTer Linux kernel has included the Reflex IDs in its Stadia
+  driver since September 2026.</li>
+<li>An older installed kernel can lack them. DInput controls still work on it,
+  but DInput rumble does not.</li>
+<li>XInput (the Xbox-controller protocol) rumble uses Linux's XInput driver and
+  does not depend on the Stadia-driver change.</li>
+<li>GameCube, N64 Rumble Pak, DualShock/DualShock 2, and other supported rumble
+  devices still depend on the selected core sending a force-feedback effect.</li>
+</ul>
+<h2 id="mister-setup--core-artwork-on-the-oled">Core artwork on the OLED</h2>
+<p>Artwork-capable Classic2USB and MiSTer Serial builds can display Venice1200's
+i2c2oled core images. In a Manager build carrying <strong>Core Art setup / updates</strong>,
+use the setup action to rebuild existing artwork, or the download/update action
+to obtain the PIX collection. The initial conversion takes several minutes.</p>
+<p><strong>System Settings → MiSTer OLED → Artwork</strong> displays the core image across the
+whole OLED. <strong>Inputs</strong> displays normal controller feedback. A new core, game or
+changed artwork wakes the OLED and restarts the configured inactivity timer.
+Metadata and progress updates do not wake the OLED. The screensaver remains
+available between those events. Artwork has no title,
+player-label or loading overlay. Reload the core after rebuilding its image.</p>
+<h2 id="mister-setup--troubleshooting-mappings">Troubleshooting mappings</h2>
+<ul>
+<li>Confirm the OLED shows the intended input mode before opening a core.</li>
+<li>Remove or rename stale files for the same VID:PID and product identity.</li>
+<li>Check <code>/media/fat/config/inputs/</code> before creating a new map.</li>
+<li>Let GameControllerDB provide the baseline, then add a core map only when the
+  core-specific layout needs it.</li>
+<li>If MiSTer loads the generic Classic2USB row instead of the input-specific
+  identity, reconnect after changing input mode so USB can re-enumerate.</li>
+</ul>
+</section>
+<section id="core-compatibility">
+<h1 id="core-compatibility--classic2usb-mister-core-compatibility">Classic2USB MiSTer Core Compatibility</h1>
+
+<p>Find your controller in the left column and the core across the top.</p>
+<p>The tables assume <strong>Output = Auto</strong> with <strong>MiSTer Mode = DInput</strong> and a MiSTer
+updated on or after 18 September 2026, so that its GameControllerDB file
+(<code>/media/fat/linux/gamecontrollerdb/gamecontrollerdb.txt</code>, updated by
+Downloader or Update All) carries the current Classic2USB rows. Setup steps are on the
+<a href="#mister-setup">MiSTer setup page</a>.</p>
+<h2 id="core-compatibility--legend">Legend</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">Mark</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">✓</td>
+<td>Works out of the box. A mapping written for this core is in the database and has been checked on real hardware.</td>
+</tr>
+<tr>
+<td style="text-align: center;">○</td>
+<td>A mapping written for this core that nobody has checked on hardware yet. Most are still waiting for the next database release; see the end of this page.</td>
+</tr>
+<tr>
+<td style="text-align: center;">~</td>
+<td>No mapping written for this core, so your controller's own default mapping applies. Buttons work, but a core with more controls than your controller has will leave some unreachable.</td>
+</tr>
+<tr>
+<td style="text-align: center;">+</td>
+<td>Use the official map file for this pairing. Click the + to download it; no other file is needed.</td>
+</tr>
+<tr>
+<td style="text-align: center;">✗</td>
+<td>A mapping is in the database, but it cannot reach every control this core needs. The map file that would is still in review.</td>
+</tr>
+<tr>
+<td style="text-align: center;">·</td>
+<td>Not usable: this identity has no D-pad.</td>
+</tr>
+</tbody>
+</table>
+<p>Every row written for a core before 18 September 2026 was tested on hardware
+before it was submitted, which is why most of those cells are ticks. Most
+circles are this September's additions: written, not yet checked on hardware,
+and not yet in a database release. They are listed at the end of this page and
+reach your MiSTer with the next release. Five circles are already in the database but not
+yet checked on hardware: Atari DB9 and Atari Driving in NES, neGcon in SNES and
+PSX, and JogCon in PSX.</p>
+<p>A controller is never left unmapped: every Classic2USB input mode has a default
+row that applies in any core. ~ means exactly that and nothing worse; it is the
+normal state for cores nobody has tailored a layout for, including N64, Saturn,
+Jaguar, Virtual Boy, 2600, Lynx, ColecoVision and WonderSwan, which have no
+Classic2USB rows of their own at all.</p>
+<h2 id="core-compatibility--console-cores">Console cores</h2>
+<table>
+<thead>
+<tr>
+<th>Controller</th>
+<th style="text-align: center;">NES</th>
+<th style="text-align: center;">SNES</th>
+<th style="text-align: center;">Genesis / Mega CD / 32X</th>
+<th style="text-align: center;">SMS</th>
+<th style="text-align: center;">Game Boy / GBC / SGB</th>
+<th style="text-align: center;">GBA</th>
+<th style="text-align: center;">TG16 / TG-CD</th>
+<th style="text-align: center;">N64</th>
+<th style="text-align: center;">Saturn</th>
+<th style="text-align: center;">PSX</th>
+<th style="text-align: center;">Neo Geo</th>
+<th style="text-align: center;">Neo Geo Pocket</th>
+<th style="text-align: center;">Atari 2600</th>
+<th style="text-align: center;">Atari 7800</th>
+<th style="text-align: center;">Atari Lynx</th>
+<th style="text-align: center;">ColecoVision</th>
+<th style="text-align: center;">WonderSwan</th>
+<th style="text-align: center;">Jaguar</th>
+<th style="text-align: center;">Virtual Boy</th>
+<th style="text-align: center;">3DO</th>
+<th style="text-align: center;">Game &amp; Watch</th>
+<th style="text-align: center;">GameTank</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>NES</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+</tr>
+<tr>
+<td>SNES<br/>Super Famicom</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;"><a href="config/inputs/Jaguar_input_16d0_1460_ReflexSNES_v3.map">+</a></td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+</tr>
+<tr>
+<td>N64</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;"><a href="config/inputs/N64_input_16d0_1460_ReflexN64_v3.map">+</a></td>
+<td style="text-align: center;">✗</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✗</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+</tr>
+<tr>
+<td>GameCube</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;"><a href="config/inputs/PSX_input_16d0_1460_ReflexGC_v3.map">+</a></td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+</tr>
+<tr>
+<td>Wii Classic<br/>Nunchuk</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;"><a href="config/inputs/PSX_input_16d0_1460_ReflexWii_v3.map">+</a></td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+</tr>
+<tr>
+<td>Virtual Boy</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">✗</td>
+<td style="text-align: center;">✗</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;"><a href="config/inputs/VirtualBoy_input_16d0_1460_ReflexVboy_v3.map">+</a></td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+</tr>
+<tr>
+<td>Genesis<br/>Mega Drive</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✗</td>
+<td style="text-align: center;"><a href="config/inputs/Saturn_input_16d0_1460_ReflexMD_v3.map">+</a></td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✗</td>
+<td style="text-align: center;">✗</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+</tr>
+<tr>
+<td>Saturn</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✗</td>
+<td style="text-align: center;"><a href="config/inputs/Saturn_input_16d0_1460_ReflexSat_v3.map">+</a></td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✗</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+</tr>
+<tr>
+<td>Dreamcast</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+</tr>
+<tr>
+<td>PlayStation<br/>DualShock</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;"><a href="config/inputs/PSX_input_16d0_1460_ReflexPSDS1_v3.map">+</a></td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+</tr>
+<tr>
+<td>PC Engine<br/>TurboGrafx</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">✗</td>
+<td style="text-align: center;"><a href="config/inputs/Saturn_input_16d0_1460_ReflexPCE_v3.map">+</a></td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✗</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+</tr>
+<tr>
+<td>Neo Geo</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+</tr>
+<tr>
+<td>3DO</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+</tr>
+<tr>
+<td>Jaguar</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;"><a href="config/inputs/Jaguar_input_16d0_1460_ReflexJag_v3.map">+</a></td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✗</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">○</td>
+</tr>
+<tr>
+<td>Atari DB9<br/>Master System<br/>C64</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+</tr>
+<tr>
+<td>Japanese PC<br/>MSX, FM Towns<br/>X68000</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+</tr>
+<tr>
+<td>neGcon</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+</tr>
+<tr>
+<td>JogCon</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">○</td>
+</tr>
+<tr>
+<td>GunCon</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+</tr>
+<tr>
+<td>Atari<br/>Driving</td>
+<td style="text-align: center;">○</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+</tr>
+</tbody>
+</table>
+<h2 id="core-compatibility--computer-cores">Computer cores</h2>
+<p>No computer core has a Classic2USB row of its own, so every controller uses its
+default mapping: the D-pad plus one or two fire buttons, which is what these
+cores read.</p>
+<table>
+<thead>
+<tr>
+<th>Controller</th>
+<th style="text-align: center;">Amiga</th>
+<th style="text-align: center;">C64</th>
+<th style="text-align: center;">Atari 800</th>
+<th style="text-align: center;">MSX</th>
+<th style="text-align: center;">ao486</th>
+<th style="text-align: center;">Spectrum</th>
+<th style="text-align: center;">X68000</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>NES</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+</tr>
+<tr>
+<td>SNES<br/>Super Famicom</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+</tr>
+<tr>
+<td>N64</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+</tr>
+<tr>
+<td>GameCube</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+</tr>
+<tr>
+<td>Wii Classic<br/>Nunchuk</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+</tr>
+<tr>
+<td>Virtual Boy</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+</tr>
+<tr>
+<td>Genesis<br/>Mega Drive</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+</tr>
+<tr>
+<td>Saturn</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+</tr>
+<tr>
+<td>Dreamcast</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+</tr>
+<tr>
+<td>PlayStation<br/>DualShock</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+</tr>
+<tr>
+<td>PC Engine<br/>TurboGrafx</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+</tr>
+<tr>
+<td>Neo Geo</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+</tr>
+<tr>
+<td>3DO</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+</tr>
+<tr>
+<td>Jaguar</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+</tr>
+<tr>
+<td>Atari DB9<br/>Master System<br/>C64</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+</tr>
+<tr>
+<td>Japanese PC<br/>MSX, FM Towns<br/>X68000</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+</tr>
+<tr>
+<td>neGcon</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+</tr>
+<tr>
+<td>JogCon</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+<td style="text-align: center;">~</td>
+</tr>
+<tr>
+<td>GunCon</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+</tr>
+<tr>
+<td>Atari<br/>Driving</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+<td style="text-align: center;">·</td>
+</tr>
+</tbody>
+</table>
+<h2 id="core-compatibility--official-map-files">Official map files</h2>
+<p>Copy the file to <code>/media/fat/config/inputs/</code> on the MiSTer SD card. Each file
+is bound to the Classic2USB identity of one input mode and one core. These
+downloads are the complete, current set.</p>
+<p><a href="https://docs.misteraddons.com/products/reflex-adapt/manager/">Reflex Adapt Manager</a> 0.5.0 and later install the same ten maps
+with <strong>Install missing mappings</strong>, which never overwrites an existing file. Run
+Downloader or Update All to bring an older Manager up to date first.</p>
+<table>
+<thead>
+<tr>
+<th>Controller</th>
+<th>Core</th>
+<th>Download</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Genesis</td>
+<td>Saturn</td>
+<td><a href="config/inputs/Saturn_input_16d0_1460_ReflexMD_v3.map">Saturn_input_16d0_1460_ReflexMD_v3.map</a></td>
+</tr>
+<tr>
+<td>GameCube</td>
+<td>PSX</td>
+<td><a href="config/inputs/PSX_input_16d0_1460_ReflexGC_v3.map">PSX_input_16d0_1460_ReflexGC_v3.map</a></td>
+</tr>
+<tr>
+<td>Jaguar</td>
+<td>Jaguar</td>
+<td><a href="config/inputs/Jaguar_input_16d0_1460_ReflexJag_v3.map">Jaguar_input_16d0_1460_ReflexJag_v3.map</a></td>
+</tr>
+<tr>
+<td>N64</td>
+<td>N64</td>
+<td><a href="config/inputs/N64_input_16d0_1460_ReflexN64_v3.map">N64_input_16d0_1460_ReflexN64_v3.map</a></td>
+</tr>
+<tr>
+<td>PC Engine (six-button pad)</td>
+<td>Saturn</td>
+<td><a href="config/inputs/Saturn_input_16d0_1460_ReflexPCE_v3.map">Saturn_input_16d0_1460_ReflexPCE_v3.map</a></td>
+</tr>
+<tr>
+<td>PlayStation</td>
+<td>PSX</td>
+<td><a href="config/inputs/PSX_input_16d0_1460_ReflexPSDS1_v3.map">PSX_input_16d0_1460_ReflexPSDS1_v3.map</a></td>
+</tr>
+<tr>
+<td>Saturn</td>
+<td>Saturn</td>
+<td><a href="config/inputs/Saturn_input_16d0_1460_ReflexSat_v3.map">Saturn_input_16d0_1460_ReflexSat_v3.map</a></td>
+</tr>
+<tr>
+<td>SNES (NTT Data keypad)</td>
+<td>Jaguar</td>
+<td><a href="config/inputs/Jaguar_input_16d0_1460_ReflexSNES_v3.map">Jaguar_input_16d0_1460_ReflexSNES_v3.map</a></td>
+</tr>
+<tr>
+<td>Virtual Boy</td>
+<td>VB</td>
+<td><a href="config/inputs/VirtualBoy_input_16d0_1460_ReflexVboy_v3.map">VirtualBoy_input_16d0_1460_ReflexVboy_v3.map</a></td>
+</tr>
+<tr>
+<td>Wii Classic</td>
+<td>PSX</td>
+<td><a href="config/inputs/PSX_input_16d0_1460_ReflexWii_v3.map">PSX_input_16d0_1460_ReflexWii_v3.map</a></td>
+</tr>
+</tbody>
+</table>
+<p>Wii Classic to PSX and Dreamcast to PSX also work from the database alone; the
+Wii Classic map is optional.</p>
+<p>The ✗ cells are waiting on candidate maps that are still in review. The 3DO
+core shows why one is needed: its two rows reach A, B and C, but the core ties
+C to Stop and R to Coin, and nothing in the database reaches Play.</p>
+<h2 id="core-compatibility--special-identities">Special identities</h2>
+<ul>
+<li><strong>neGcon:</strong> four face buttons, both shoulders and Start reach any core
+  through the default row; I and II sit where SNES B and Y sit, A and B where
+  SNES A and X sit. I and II send button presses only when <strong>I Button</strong> and
+  <strong>II Button</strong> are set to <strong>Digital</strong> in Quick Settings; by default they send
+  pressure only. In the PSX core OSD set <strong>Pad 1 = Wheel-NegCon</strong> for its
+  twist and analog controls.</li>
+<li><strong>JogCon:</strong> a PlayStation pad with a dial, so any core sees a normal
+  four-button pad. Select the JogCon mode in Classic2USB Quick Settings; the
+  PSX core reads the dial through its own identity.</li>
+<li><strong>GunCon:</strong> a light gun with a trigger and two buttons and no D-pad. It is
+  mapped for the light-gun cores listed and cannot play the others.</li>
+<li><strong>Atari Driving:</strong> a dial and one button. The Atari 2600 core reads the dial
+  as a paddle; the NES row exists but was not accepted as a general gamepad.</li>
+</ul>
+<h2 id="core-compatibility--waiting-for-the-next-database-release">Waiting for the next database release</h2>
+<p>These rows are written but will not reach your MiSTer until the next
+GameControllerDB release. The tables above mark them ○:</p>
+<table>
+<thead>
+<tr>
+<th>Controller</th>
+<th>Core</th>
+<th>Change</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Genesis / Mega Drive</td>
+<td>NES</td>
+<td>C becomes the NES A button; A is unused.</td>
+</tr>
+<tr>
+<td>Saturn</td>
+<td>NES</td>
+<td>C becomes the NES A button, R becomes Select; A is unused.</td>
+</tr>
+<tr>
+<td>Saturn</td>
+<td>GB / SGB / 7800</td>
+<td>Select moves from L to R.</td>
+</tr>
+<tr>
+<td>Neo Geo</td>
+<td>SNES</td>
+<td>Positional layout: A, B, C, D become SNES B, A, Y, X.</td>
+</tr>
+<tr>
+<td>neGcon</td>
+<td>NES</td>
+<td>New row: A and B, with R as Select.</td>
+</tr>
+<tr>
+<td>Every four-face pad</td>
+<td>Genesis, Mega CD, 32X</td>
+<td>New rows: the pad's four faces become Sega B, C, Z and Y, so a PlayStation, SNES, GameCube, Wii Classic, Dreamcast, Neo Geo, N64 or Virtual Boy pad reaches C, Z and Mode for the first time.</td>
+</tr>
+<tr>
+<td>Every four-face pad</td>
+<td>TG16</td>
+<td>New rows: the same four faces become I, II, V and VI.</td>
+</tr>
+<tr>
+<td>PC Engine</td>
+<td>TG16</td>
+<td>New row: all six buttons in order, which its own core never had.</td>
+</tr>
+<tr>
+<td>JogCon</td>
+<td>every core the PlayStation pad has a row for</td>
+<td>New rows: the JogCon reports identically, so it now inherits the same layouts.</td>
+</tr>
+<tr>
+<td>Jaguar</td>
+<td>SNES, PSX, TG16, GBA, Neo Geo, GameTank, Game &amp; Watch</td>
+<td>New rows: keypad 8 becomes the fourth face and 7 and 9 the shoulders, which the pad always sent but no row bound.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="core-compatibility--reporting-a-result">Reporting a result</h2>
+<p>If an ○ or ~ cell works, or a ✓ cell does not, say which controller, core and
+MiSTer version you used in the
+<a href="https://discord.gg/g36PFMaRbP">Classic2USB Discord group</a>. Include the OLED's
+input mode and whether <code>/media/fat/config/inputs/</code> holds a file for the
+same identity, because a local map overrides the database.</p>
+</section>
+<section id="hosts-pc">
+<h1 id="hosts-pc--classic2usb-on-windows-and-linux">Classic2USB on Windows and Linux</h1>
+<h2 id="hosts-pc--windows">Windows</h2>
+<p>Leave <strong>Output</strong> on <strong>Auto</strong>. Windows gets <strong>XInput</strong>, the Xbox controller output most PC games expect, with two players.</p>
+<p>System Settings → <strong>PC Mode</strong> chooses what Auto uses on Windows:</p>
+<table>
+<thead>
+<tr>
+<th>PC Mode</th>
+<th>Use it for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>XInput</strong> (default)</td>
+<td>Most games and Steam</td>
+</tr>
+<tr>
+<td><strong>DInput</strong></td>
+<td><a href="#adapt-html">Adapt.html</a>, the USB drive, and emulators that read generic game controllers</td>
+</tr>
+<tr>
+<td><strong>KB+Mouse</strong></td>
+<td>MAME without mapping a controller: its default keys for two players, and a mouse</td>
+</tr>
+</tbody>
+</table>
+<p>PC Mode also lists Xbox One, PS3, PS4, PS5 and Switch Pro. These are USB protocols for PC software, not console support: Xbox One falls back to DInput and PS5 to PS4.</p>
+<h2 id="hosts-pc--linux">Linux</h2>
+<p>Auto does not identify Linux, so it uses System Settings → <strong>MiSTer Mode</strong>, which gives <strong>DInput</strong> by default. Linux reads DInput as a generic game controller.</p>
+<h2 id="hosts-pc--gc-adapter-on-windows">GC Adapter on Windows</h2>
+<p>The <a href="#hosts-switch--gc-adapter">GC Adapter</a> device makes the adapter a Wii U GameCube adapter, for software such as Dolphin. Windows does not treat it as a gamepad, so it needs the WinUSB driver:</p>
+<ol>
+<li>With GC Adapter active, open <a href="https://zadig.akeo.ie/">Zadig</a>.</li>
+<li>Select the WUP-028 device and install <strong>WinUSB</strong>.</li>
+<li>In Dolphin, set Port 1 to <strong>GameCube Adapter for Wii U</strong>.</li>
+</ol>
+<p>To undo this, switch the driver back with Device Manager or Zadig.</p>
+<h2 id="hosts-pc--mouse-and-special-outputs">Mouse and special outputs</h2>
+<p>A native mouse, a rotary controller or a stick can drive a mouse; see <a href="#output-reference--kbmouse-output">KB+Mouse output</a>. A PS2 IR remote can act as a 64-button bank; see <a href="#output-reference--ps2-remote-output">Remote output</a>.</p>
+<p><a class="md-button" href="#choosing-an-output">Choosing an output</a> <a class="md-button" href="#troubleshooting">Troubleshooting</a></p>
+</section>
+<section id="hosts-switch">
+<h1 id="hosts-switch--classic2usb-on-switch-and-switch-2">Classic2USB on Switch and Switch 2</h1>
+<h2 id="hosts-switch--set-up">Set up</h2>
+<ol>
+<li>On the console, turn on <strong>Pro Controller Wired Communication</strong>. On Switch it is under System Settings → Controllers and Sensors. On Switch 2 it is under System Settings → Controllers &amp; Accessories. See <a href="https://en-americas-support.nintendo.com/app/answers/detail/a_id/26315/~/how-to-enable%2Fdisable-pro-controller-wired-communication">Nintendo's instructions</a>.</li>
+<li>Leave <strong>Output</strong> on <strong>Auto</strong> and connect Classic2USB with a USB data cable. Auto picks <strong>Switch Pro</strong>. It can restart once while it does this.</li>
+<li>Plug in the controller. With Switch Pro, two controllers are two players.</li>
+</ol>
+<p>The home screen shows the result. If the console does not respond, set <strong>Output</strong> to <strong>Switch Pro</strong> by hand and <strong>Device</strong> to <strong>Switch Pro</strong>, then reconnect.</p>
+<table>
+<thead>
+<tr>
+<th>Console</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Switch 2</td>
+<td>Detection tested on one console</td>
+</tr>
+<tr>
+<td>Switch</td>
+<td>No test recorded on current firmware</td>
+</tr>
+</tbody>
+</table>
+<h2 id="hosts-switch--shortcuts">Shortcuts</h2>
+<p><strong>Start + Left</strong> opens the Switch Online suspend menu, <strong>Start + Right</strong> sends Capture and <strong>Start + Down</strong> sends Home. See <a href="#hotkeys--switch-shortcuts">Switch shortcuts</a> for each identity.</p>
+<h2 id="hosts-switch--nso-identities">NSO identities</h2>
+<p>With Switch Pro output, the <strong>Device</strong> row in Quick Settings can present the adapter as a Nintendo Switch Online controller. The row appears only when the output is Switch Pro: chosen by hand, or by Auto on a Switch or Switch 2.</p>
+<table>
+<thead>
+<tr>
+<th>Input</th>
+<th>Device choices</th>
+<th>Default</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>NES</td>
+<td>Switch Pro, <strong>NES NSO</strong></td>
+<td>Switch Pro</td>
+<td></td>
+</tr>
+<tr>
+<td>SNES</td>
+<td>Switch Pro, <strong>SNES NSO</strong></td>
+<td>Switch Pro</td>
+<td></td>
+</tr>
+<tr>
+<td>Genesis / Mega Drive</td>
+<td>Switch Pro, <strong>Genesis NSO</strong></td>
+<td>Switch Pro</td>
+<td></td>
+</tr>
+<tr>
+<td>N64</td>
+<td>Switch Pro, <strong>N64 NSO</strong></td>
+<td>N64 NSO</td>
+<td>Needs exactly one connected controller. With two, the row is hidden and Switch Pro is used</td>
+</tr>
+<tr>
+<td>GameCube</td>
+<td>Switch Pro, <strong>GC Adapter</strong></td>
+<td>Switch Pro</td>
+<td>There is no native GameCube NSO identity</td>
+</tr>
+<tr>
+<td>Any other input</td>
+<td>No Device row</td>
+<td>Switch Pro</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>An NSO identity is one player. When you save a new one, the adapter asks <strong>Use NES NSO?</strong> (or the matching name). Choose <strong>Enable</strong>, or <strong>Cancel</strong> to stay on Switch Pro, which keeps two players.</p>
+<h2 id="hosts-switch--switch-2-pro">Switch 2 Pro</h2>
+<p>System Settings → <strong>Switch2</strong> decides what Auto uses on a Switch 2. The default, <strong>Switch Pro</strong>, is the choice with a recorded console result. <strong>Switch2 Pro</strong>, or the manual <strong>Switch 2 Pro</strong> output, is preliminary and untested on a console. It is one player and has no Device row.</p>
+<h2 id="hosts-switch--gc-adapter">GC Adapter</h2>
+<p>GC Adapter is not in the Output list. Select it from the Device row:</p>
+<ol>
+<li>Connect a GameCube controller and check that the input is GameCube.</li>
+<li>Set <strong>Output</strong> to <strong>Switch Pro</strong>. On a Switch with Auto, it already is.</li>
+<li>Set <strong>Device</strong> to <strong>GC Adapter</strong>.</li>
+<li>Save. USB reconnects as a Wii U GameCube adapter.</li>
+</ol>
+<p>No hardware result for this mode is recorded on current firmware. On a PC it needs a driver; see <a href="#hosts-pc--gc-adapter-on-windows">GC Adapter on Windows</a>.</p>
+<h2 id="hosts-switch--if-it-is-not-recognised">If it is not recognised</h2>
+<ul>
+<li>Check that Pro Controller Wired Communication is on.</li>
+<li>Use a USB data cable connected directly to the console or dock.</li>
+<li>Test with <strong>Device</strong> set to <strong>Switch Pro</strong>. Report a failing NSO identity along with your input controller.</li>
+</ul>
+<p><a class="md-button" href="#troubleshooting">Troubleshooting</a> <a class="md-button" href="#output-reference">Output modes</a></p>
+</section>
+<section id="hosts-playstation">
+<h1 id="hosts-playstation--classic2usb-on-playstation">Classic2USB on PlayStation</h1>
+<h2 id="hosts-playstation--ps3">PS3</h2>
+<p>Leave <strong>Output</strong> on <strong>Auto</strong>; it picks <strong>PS3</strong>, one player. PS3 output uses the native wired DualShock 3 protocol.</p>
+<ul>
+<li>A directly connected DualShock 2 sends pressure for its twelve pressure-sensitive buttons. DualShock and digital pads send presses only, and pressure through a multitap is not supported.</li>
+<li>Set <strong>Rumble</strong> to <strong>Variable</strong> or <strong>Max</strong> to receive rumble. Rumble in PS3 console games is still being checked.</li>
+<li><strong>Start + Down</strong> sends the PS button; see <a href="#hotkeys">Controller hotkeys</a>.</li>
+</ul>
+<h2 id="hosts-playstation--ps4">PS4</h2>
+<p>Auto picks <strong>PS4</strong>, one player. PS4 output needs your own authentication keys:</p>
+<ol>
+<li>Set <strong>Output</strong> to <strong>DInput</strong> and open <a href="#adapt-html">Adapt.html</a>.</li>
+<li>Upload your <code>key.pem</code>, <code>serial.txt</code> and <code>sig.bin</code>. Adapt.html is the only way to load them.</li>
+<li>Set Output back to <strong>Auto</strong> and connect to the PS4.</li>
+</ol>
+<p>Without keys the home screen shows <code>PS4 NoAuth</code>. <strong>Start + Down</strong> sends the PS button here too. Never publish or share your key files. PS4 output is untested on a console.</p>
+<h2 id="hosts-playstation--ps5">PS5</h2>
+<p>Not supported. The PS5 choices under PC Mode and MiSTer Mode fall back to PS4 and do not authenticate with a PS5.</p>
+<p><a class="md-button" href="#output-reference">Output modes</a> <a class="md-button" href="#troubleshooting">Troubleshooting</a></p>
+</section>
+<section id="hosts-xbox">
+<h1 id="hosts-xbox--classic2usb-on-xbox">Classic2USB on Xbox</h1>
+<h2 id="hosts-xbox--xbox-360">Xbox 360</h2>
+<p>Leave <strong>Output</strong> on <strong>Auto</strong>; it picks <strong>Xbox 360</strong>, one player. No key upload is needed. Untested on a console.</p>
+<h2 id="hosts-xbox--original-xbox">Original Xbox</h2>
+<p>Auto picks <strong>Xbox Classic</strong>, one player, with analog triggers. It has no Home button, so the Start + Down shortcut passes through as normal input. Untested on a console.</p>
+<h2 id="hosts-xbox--xbox-one-and-xbox-series">Xbox One and Xbox Series</h2>
+<p>Not supported. The Xbox One choice under PC Mode and MiSTer Mode falls back to DInput.</p>
+<p><a class="md-button" href="#output-reference">Output modes</a> <a class="md-button" href="#troubleshooting">Troubleshooting</a></p>
+</section>
+<section id="hosts-other">
+<h1 id="hosts-other--classic2usb-on-other-hosts">Classic2USB on other hosts</h1>
+<p>These notes come from older project records and have not been repeated on current firmware.</p>
+<ul>
+<li><strong>Polymega:</strong> Auto does not identify it. Select <strong>Xbox 360</strong> by hand.</li>
+<li><strong>Analogue Pocket:</strong> Select <strong>Xbox 360</strong> by hand.</li>
+<li><strong>Wii U:</strong> <a href="#hosts-switch--gc-adapter">GC Adapter</a> works only inside games that support the adapter, such as Super Smash Bros. The system menu does not accept it.</li>
+</ul>
+<p>For a host not listed here, start with Auto, then try <strong>DInput</strong> and <strong>XInput</strong> by hand.</p>
+<p><a class="md-button" href="#choosing-an-output">Choosing an output</a></p>
+</section>
 <section id="how-to">
 <h1 id="how-to--classic2usb-how-to-guides">Classic2USB How-To Guides</h1>
 <p>All of these start in Quick Settings: tap the Mode button on the home screen. A row appears only when the connected controller and output can use it. <strong>Your edits are not kept until you Save</strong>: choose <strong>Save</strong> on the bottom row, or hold the Mode button for 1.5 seconds. See <a href="#settings--open-navigate-and-save">Open, navigate and save</a>.</p>
@@ -992,7 +2380,7 @@ Manager are on the adapter's drive, in <code>config/inputs</code> and
 <li>Set each control to <strong>P1</strong> or <strong>P2</strong>.</li>
 <li>Choose <strong>Back</strong>, then Save. Changing <strong>Enabled</strong> can restart USB.</li>
 </ol>
-<p>A control set to P2 is read only from controller 2, so pressing it on controller 1 does nothing. If the assigned controller is unplugged, that control stops working. Both controllers feel rumble from the host. The row is hidden for a connected neGcon, on Mouse output, and for INTV and Coleco.</p>
+<p>A control set to P2 is read only from controller 2, so pressing it on controller 1 does nothing. If the assigned controller is unplugged, that control stops working. Both controllers feel rumble from the host. The row is hidden for a connected neGcon, on KB+Mouse output, and for INTV and Coleco.</p>
 <h2 id="how-to--stick-cal">Stick Cal</h2>
 <p>Use this when a stick cannot reach its full range. It is not available for N64, and it covers the first controller only.</p>
 <ol>
@@ -1020,7 +2408,7 @@ Manager are on the adapter's drive, in <code>config/inputs</code> and
 <li>Press OK to reach <strong>Done</strong>, and OK again to leave.</li>
 <li>Save Quick Settings.</li>
 </ol>
-<p>The row is hidden on MiSTer Paddle, MiSTer Spinner and Mouse output.</p>
+<p>The row is hidden on MiSTer Paddle, MiSTer Spinner and KB+Mouse output.</p>
 <h2 id="how-to--nes-and-famicom-vaus">NES and Famicom Vaus</h2>
 <div class="admonition note">
 <p class="admonition-title">Untested</p>
@@ -1123,7 +2511,7 @@ Manager are on the adapter's drive, in <code>config/inputs</code> and
 <ol>
 <li><strong>A controller with motors.</strong> That means DualShock or DualShock 2, an N64 Rumble Pak, a wired GameCube pad, or SNES RumbleTech hardware. WaveBird has none, and ordinary SNES pads have none even if the row appears.</li>
 <li><strong>Rumble switched on.</strong> In Quick Settings, open <strong>Rumble</strong> and set it to <strong>Variable</strong> or <strong>Max</strong>, or <strong>On</strong> for a single motor. <strong>Test Heavy</strong>, <strong>Test Light</strong> or <strong>Test Motor</strong> runs the motor without the host, which rules out the controller.</li>
-<li><strong>An output that carries it.</strong> Keyboard, Mouse, Remote and the MiSTer neGcon, Paddle, Spinner and GunCon outputs do not.</li>
+<li><strong>An output that carries it.</strong> KB+Mouse, Remote and the MiSTer neGcon, Paddle, Spinner and GunCon outputs do not.</li>
 <li><strong>A host that sends it.</strong> The game or core must request rumble.</li>
 </ol>
 <p>On MiSTer with DInput, an older kernel can lack the driver support; see <a href="#mister-setup--dinput-rumble">DInput rumble</a>. XInput does not depend on it.</p>
@@ -1131,9 +2519,9 @@ Manager are on the adapter's drive, in <code>config/inputs</code> and
 <ul>
 <li>Use a USB data cable, connected directly to the console.</li>
 <li>Leave Output on Auto and reconnect. If that fails, set the output by hand; see <a href="#choosing-an-output--output-by-host">Output by host</a>.</li>
-<li><strong>Switch or Switch 2:</strong> turn on <strong>Pro Controller Wired Communication</strong>. On Switch it is under System Settings → Controllers and Sensors. On Switch 2 it is under System Settings → Controllers &amp; Accessories.</li>
+<li><strong>Switch or Switch 2:</strong> turn on <strong>Pro Controller Wired Communication</strong>. On Switch it is under System Settings → Controllers and Sensors. On Switch 2 it is under System Settings → Controllers &amp; Accessories. See <a href="#hosts-switch">Switch and Switch 2</a>.</li>
 <li><strong>Switch, NSO identity:</strong> test with <strong>Device</strong> set to <strong>Switch Pro</strong>. Report a failing identity along with your input controller.</li>
-<li><strong>PS4:</strong> the home screen shows <code>PS4 NoAuth</code> when no keys are stored. Upload your own keys; see <a href="#output-reference--notes-on-individual-modes">PS4 notes</a>.</li>
+<li><strong>PS4:</strong> the home screen shows <code>PS4 NoAuth</code> when no keys are stored. Upload your own keys; see <a href="#hosts-playstation--ps4">PlayStation</a>.</li>
 <li><strong>Xbox 360:</strong> no key upload is needed.</li>
 <li><strong>Xbox One, Xbox Series or PS5:</strong> these are not supported.</li>
 </ul>
@@ -1286,8 +2674,8 @@ Manager are on the adapter's drive, in <code>config/inputs</code> and
 </tr>
 <tr>
 <td><strong>Output</strong></td>
-<td>Auto, DInput, XInput, Keyboard (MAME), Xbox Classic, Xbox 360, PS3, PS4, Switch Pro, Switch 2 Pro, Mouse, Remote; MiSTer JogCon, neGcon, Paddle, Spinner and GunCon modes</td>
-<td>Chooses the USB interface presented to the host. Auto identifies the host and uses the appropriate output or the System Settings host preference; confirmed native mice can select Mouse under the <a href="#output-reference--mouse-output">Auto mouse conditions</a>. PS4 requires your own authentication keys. The specialized MiSTer outputs are for matching controller/core setups, not general gamepad substitutes. See <a href="#output-reference">Output modes</a>.</td>
+<td>Auto, DInput, XInput, Xbox Classic, Xbox 360, PS3, PS4, Switch Pro, Switch 2 Pro, KB+Mouse, Remote; MiSTer JogCon, neGcon, Paddle, Spinner and GunCon modes</td>
+<td>Chooses the USB interface presented to the host. Auto identifies the host and uses the appropriate output or the System Settings host preference; confirmed native mice can select KB+Mouse under the <a href="#output-reference--kbmouse-output">Auto mouse conditions</a>. PS4 requires your own authentication keys. The specialized MiSTer outputs are for matching controller/core setups, not general gamepad substitutes. See <a href="#output-reference">Output modes</a>.</td>
 </tr>
 </tbody>
 </table>
@@ -1344,12 +2732,17 @@ Manager are on the adapter's drive, in <code>config/inputs</code> and
 <tr>
 <td><strong>Mouse</strong></td>
 <td>Off / Left Joy / Right Joy, as available</td>
-<td>Selects a stick for pointer movement where applicable. Dedicated Mouse output also supports native mice and rotary inputs; see <a href="#output-reference--mouse-output">Mouse output</a>.</td>
+<td>Selects a stick for pointer movement where applicable. Dedicated KB+Mouse output also supports native mice and rotary inputs; see <a href="#output-reference--kbmouse-output">KB+Mouse output</a>.</td>
 </tr>
 <tr>
 <td><strong>Mouse Players</strong></td>
 <td>1P / 2P; default 1P</td>
-<td>Mouse output uses physical P1 only or exposes independent P1 and P2 mice. Saved per input mode; changing the count restarts USB.</td>
+<td>KB+Mouse output exposes one mouse (port 1, or port 2 when only it has a console mouse) or independent P1 and P2 mice. Saved per input mode; changing the count restarts USB.</td>
+</tr>
+<tr>
+<td><strong>Gain</strong></td>
+<td>1/16 to 16x; default 8x for an SNES mouse, 1x for the others</td>
+<td>Pointer speed of a connected console mouse on KB+Mouse output. Saved per input mode; with mixed ports it is on that port's page.</td>
 </tr>
 <tr>
 <td><strong>Pointer Speed</strong></td>
@@ -1692,7 +3085,7 @@ Manager are on the adapter's drive, in <code>config/inputs</code> and
 <tr>
 <td><strong>Hotkeys</strong></td>
 <td>Off / On; default On</td>
-<td>Enables all fixed Start + direction shortcuts together. The preset follows controller and output; no custom-assignment or Menu Hold editor is exposed in current Classic2USB. See <a href="#hotkeys">Controller hotkeys</a>.</td>
+<td>Upcoming firmware: enables fixed Start shortcuts together. Presets follow controller and output; custom assignment and Menu Hold editors are unavailable. See <a href="#hotkeys">Controller hotkeys</a>.</td>
 </tr>
 <tr>
 <td><strong>Sound</strong></td>
@@ -1731,7 +3124,7 @@ Manager are on the adapter's drive, in <code>config/inputs</code> and
 </tr>
 </tbody>
 </table>
-<p><strong>Host-preference choices:</strong> the current firmware's PC Mode and MiSTer Mode list DInput, XInput, Keyboard, Xbox One, PS3, PS4, PS5 and Switch Pro. These are PC/generic-host USB preferences, not additional supported consoles. In Classic2USB, Xbox One falls back to DInput and PS5 falls back to PS4; neither provides native console authentication. PS4's key requirements still apply. Prefer DInput/XInput unless you specifically need another protocol.</p>
+<p><strong>Host-preference choices:</strong> the current firmware's PC Mode and MiSTer Mode list DInput, XInput, KB+Mouse, Xbox One, PS3, PS4, PS5 and Switch Pro. These are PC/generic-host USB preferences, not additional supported consoles. In Classic2USB, Xbox One falls back to DInput and PS5 falls back to PS4; neither provides native console authentication. PS4's key requirements still apply. Prefer DInput/XInput unless you specifically need another protocol.</p>
 <h3 id="settings--sound-submenu">Sound submenu</h3>
 <p><strong>Mode</strong> chooses Off / Low / High (default Low). Each event below is independently On/Off; all default On. <strong>Back saves</strong> the submenu.</p>
 <table>
@@ -1893,7 +3286,7 @@ Manager are on the adapter's drive, in <code>config/inputs</code> and
 <tbody>
 <tr>
 <td><strong>PC Mode</strong></td>
-<td>DInput, XInput, Keyboard, Xbox One, PS3, PS4, PS5, Switch Pro</td>
+<td>DInput, XInput, KB+Mouse, Xbox One, PS3, PS4, PS5, Switch Pro</td>
 <td>XInput</td>
 <td>The output Auto uses after it identifies Windows. Xbox One falls back to DInput and PS5 to PS4, so neither adds console support. It does not change a manually chosen Output.</td>
 </tr>
@@ -1955,7 +3348,7 @@ Manager are on the adapter's drive, in <code>config/inputs</code> and
 <td><strong>Hotkeys</strong></td>
 <td>Off, On</td>
 <td>On</td>
-<td>Turns all fixed Start + direction shortcuts on or off together. See <a href="#hotkeys">Controller hotkeys</a>.</td>
+<td>Upcoming firmware: turns fixed Start shortcuts on or off together. See <a href="#hotkeys">Controller hotkeys</a>.</td>
 </tr>
 <tr>
 <td><strong>Sound</strong></td>
@@ -2087,9 +3480,15 @@ Manager are on the adapter's drive, in <code>config/inputs</code> and
 </section>
 <section id="hotkeys">
 <h1 id="hotkeys--classic2usb-controller-hotkeys">Classic2USB Controller Hotkeys</h1>
+<blockquote>
+<p><strong>Firmware 1.0.2 and later:</strong> Start Shortcuts and the adjustable Hold Start time are in firmware 1.0.2. Earlier firmware may differ.</p>
+</blockquote>
 <h2 id="hotkeys--enable-or-disable-shortcuts">Enable or disable shortcuts</h2>
-<p><strong>System Settings → Hotkeys</strong> turns all Start + direction shortcuts <strong>On or Off together</strong>; the default is On. Current Classic2USB uses <strong>fixed presets</strong> selected automatically for the controller and output, not custom assignments saved per input mode.</p>
+<p><strong>System Settings → Hotkeys</strong> turns all Start + direction shortcuts <strong>On or Off together</strong>; the default is On. The upcoming firmware uses <strong>fixed presets</strong> selected automatically for the controller and output, not custom assignments saved per input mode.</p>
 <p>Quick Settings no longer has Start+Left/Right/Up editors. Controller Quick Menu/System Menu assignments and Menu Hold are not available: use the adapter's Mode button to open menus. Normal button remapping remains separate. See the <a href="#settings">Settings reference</a>.</p>
+<p><strong>System Settings → Start Shortcuts</strong> shows the assignments for the connected controller and active output. The arrows mean Start plus that D-pad direction. Use Left or Right in this screen to view another connected player. The home screen briefly shows the chord and result when a shortcut fires.</p>
+<p></p>
+<p></p>
 <h2 id="hotkeys--switch-shortcuts">Switch shortcuts</h2>
 <p>With Switch output selected, or Auto identifying a Switch, <strong>Start + Left opens the Switch Online suspend menu</strong>; hold it for rewind where the game supports rewind (N64 rewind needs Switch 2). <strong>Start + Right sends Capture</strong>, and <strong>Start + Down sends Home</strong>. Native identities use their own available buttons to perform those actions.</p>
 <table>
@@ -2142,6 +3541,64 @@ Manager are on the adapter's drive, in <code>config/inputs</code> and
 </table>
 <p>Every column means <strong>Start + that direction</strong>. On native NES and Genesis identities, Up provides the host's X action, which the HOME menu uses to close software; closing software this way has not yet been confirmed on hardware. It is not the NSO menu shortcut. Native N64 leaves Start + Up unassigned so both inputs pass through. On Switch Pro, controllers without Select include N64, GameCube, Genesis, Saturn, Dreamcast and neGcon. Controllers already providing Select keep Up unassigned.</p>
 <p>A six-button Genesis controller's physical Mode button still works; physical Select also maps to native Genesis Mode. GameCube offers Switch Pro or GC Adapter output, not a native GameCube NSO identity.</p>
+<h2 id="hotkeys--examples-across-outputs">Examples across outputs</h2>
+<p>These examples use the upcoming defaults. Each column means <strong>Start + the direction</strong>; the full per-input table follows.</p>
+<table>
+<thead>
+<tr>
+<th>Input and output</th>
+<th>Left</th>
+<th>Right</th>
+<th>Up</th>
+<th>Down</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>N64 → Switch Pro</td>
+<td>NSO menu (ZL + ZR)</td>
+<td>Capture</td>
+<td>Minus</td>
+<td>Home</td>
+</tr>
+<tr>
+<td>N64 → native N64 NSO</td>
+<td>NSO menu (extra ZR)</td>
+<td>Capture</td>
+<td>Unassigned; Start and Up pass through</td>
+<td>Home</td>
+</tr>
+<tr>
+<td>N64 → PS3</td>
+<td>L3</td>
+<td>R3</td>
+<td>Select</td>
+<td>PS button</td>
+</tr>
+<tr>
+<td>N64 → PS4</td>
+<td>L3</td>
+<td>R3</td>
+<td>Share</td>
+<td>PS button</td>
+</tr>
+<tr>
+<td>N64 → MiSTer</td>
+<td>L3</td>
+<td>R3</td>
+<td>Select</td>
+<td>OSD</td>
+</tr>
+<tr>
+<td>SNES → PS4</td>
+<td>L2</td>
+<td>R2</td>
+<td>Touchpad click</td>
+<td>PS button</td>
+</tr>
+</tbody>
+</table>
+<p>The unassigned native N64 Up chord shows no shortcut notice. Assigned shortcuts show a notice. A touchpad click does not send a touch or swipe. Output support and host behavior still determine what each action does.</p>
 <h2 id="hotkeys--other-output-presets-by-controller">Other-output presets by controller</h2>
 <p>Every column below means <strong>Start + that direction</strong>. These are host actions, not physical input-button names. LB/RB become L1/R1 on PlayStation and Black/White on Xbox Classic; LT/RT become L2/R2 or Xbox Classic L/R.</p>
 <table>
@@ -2234,7 +3691,7 @@ Manager are on the adapter's drive, in <code>config/inputs</code> and
 </tr>
 </tbody>
 </table>
-<p><strong>Start + Down</strong> sends Home/Guide/OSD where supported. On Jaguar, Pause is the Start equivalent: <strong>Down + Pause</strong>.</p>
+<p><strong>Start + Down</strong> sends Home, PS, Guide or MiSTer OSD where supported. KB+Mouse output sends MAME Service. Holding <strong>Start</strong> alone for 1 second taps the same action; <strong>System Settings → Hold Start</strong> sets the time (Off, or 0.5 to 3.0 seconds). A shorter press remains Start. Xbox Classic and other outputs without a Home equivalent leave both gestures as normal input. On Jaguar, use <strong>Down + Pause</strong> or hold <strong>Pause</strong>.</p>
 <ul>
 <li>N64 uses L3/R3 shortcuts because its triggers are already occupied by the default <a href="#input-modes-n64">N64 assignments</a>.</li>
 <li>GameCube retains its existing analog-trigger, digital-click and Z mappings; these shortcuts do not replace them.</li>
@@ -2247,7 +3704,7 @@ Manager are on the adapter's drive, in <code>config/inputs</code> and
 <li><strong>Capture/TPad</strong> sends Capture in supported Switch output modes and a touchpad <strong>click</strong> in supported PlayStation output modes. It does not simulate touch coordinates or swipes.</li>
 <li>Capture is inactive in ordinary DInput/XInput PC and MiSTer output. Automatic console-style preferences on those hosts do not consume the Capture chord or enable the Switch NSO menu preset.</li>
 <li>It is not automatically a MiSTer screenshot shortcut.</li>
-<li>Native NSO reports expose fewer controls than a full Pro controller. Unavailable actions show <strong>N/A</strong> and do not consume the chord.</li>
+<li>Native NSO reports expose fewer controls than a full Pro controller. The shortcut map omits unavailable actions and their chords pass through.</li>
 <li>A PS5-related report field in shared code is not PS5 console authentication. Classic2USB does not support native PS5 output; see the <a href="#output-reference">output reference</a>.</li>
 </ul>
 <h2 id="hotkeys--operation-and-safety">Operation and safety</h2>
@@ -2263,7 +3720,12 @@ Manager are on the adapter's drive, in <code>config/inputs</code> and
 <section id="firmware-changes">
 <h1 id="firmware-changes--classic2usb-firmware-changes">Classic2USB Firmware Changes</h1>
 <h2 id="firmware-changes--current-firmware">Current firmware</h2>
-<p>The current firmware adds Mouse output and native mouse input, the PS2 Remote
+<p>Firmware 1.0.2 adds <a href="#input-reference--mixed-ports">mixed ports</a>, the
+<a href="#input-modes-dreamcast--keyboard">Dreamcast keyboard</a>, and
+<a href="#output-reference--kbmouse-output">KB+Mouse output</a>, which joins
+Mouse and Keyboard (MAME) output and adds a Gain setting for console mice. <strong>Hold Start</strong> is adjustable in
+System Settings (Off, or 0.5 to 3.0 seconds; default 1 second).</p>
+<p>Earlier firmware added Mouse output and native mouse input, the PS2 Remote
 64-button output and PSX fishing reel scaling. See the <a href="#output-reference">output modes</a>
 and <a href="#input-modes-playstation">PlayStation input</a> for use and hardware limits.
 Hardware compatibility is not guaranteed by a successful software build.
@@ -2395,9 +3857,35 @@ Position</code> swaps Nintendo-style face-button positions where applicable, mai
 <li>Classic-controller turbo belongs to the physical source and runs before remapping. Moving that source to a different output moves its pulsed signal, not another button's turbo setting. Editing a remap does not reset the turbo rate.</li>
 <li>Save the input-mode settings to retain changes after reboot. See the <a href="#input-modes-n64">N64-specific assignment rules</a> and <a href="#hotkeys">Start shortcuts</a>.</li>
 </ul>
+<h2 id="input-reference--mixed-ports">Mixed ports</h2>
+<p>Firmware 1.0.2 and later can read a different console on each controller port:
+for example an N64 pad on port 1 and a Dreamcast pad on port 2. Mixed ports
+work on <strong>DInput</strong>, <strong>MiSTer</strong> and <strong>KB+Mouse</strong> output; on other outputs the
+adapter reads one console at a time.</p>
+<ol>
+<li>Set <strong>Input</strong> to <strong>Auto</strong>, and Output to DInput, MiSTer or KB+Mouse.</li>
+<li>Connect a controller to each port, then restart the adapter.</li>
+<li>Home shows both controllers. Quick Settings has a page for each port.</li>
+</ol>
+<p></p>
+<p>With one pad on port 2 and nothing on port 1, Home draws that pad in the center.
+A console mouse is drawn as a mouse beside the other port's pad.</p>
+<p></p>
+<p></p>
+<p>With mixed ports the Quick Menu lists each port and the output, and each port
+opens its own page. A console mouse's page holds its <strong>Gain</strong>. On KB+Mouse the
+mixed port pages have no Stick, Wheel or Buttons rows: a port uses what was saved
+for its console's input mode.</p>
+<p></p>
+<p></p>
+<p>The pairing is chosen at power-on. To change it, connect the new pair and
+restart. If Auto picks the wrong console, choose each port's console in
+<strong>System Settings → Mixed Ports</strong>, Save, and restart. Multitaps, the
+PlayStation, 3DO and PC Engine mice, and IR controllers need both ports on the
+same console.</p>
 <h2 id="input-reference--native-mice">Native mice</h2>
 <p>Direct SNES, Saturn, Sega/Mega Drive, PlayStation, N64, 3DO, PC Engine and
-Dreamcast mouse input is preliminary, pending testing. Select <a href="#output-reference--mouse-output">Mouse output</a>
+Dreamcast mouse input is preliminary, pending testing. Select <a href="#output-reference--kbmouse-output">KB+Mouse output</a>
 for relative movement and clicks. Auto input can identify these families;
 leave a PC Engine mouse stationary during discovery. Mouse layouts through
 multitaps or chains are not supported. Hardware coverage varies: SNES and
@@ -3295,6 +4783,21 @@ plugged in. See <a href="#input-reference--quick-settings">Quick Settings</a>.</
 </table>
 <h2 id="input-modes-dreamcast--pad">Pad</h2>
 <p></p>
+<h2 id="input-modes-dreamcast--keyboard">Keyboard</h2>
+<p>The Dreamcast keyboard shows as <strong>DC Keyboard</strong> (firmware 1.0.2 and later). Its
+keys reach the computer on
+<a href="#output-reference--kbmouse-output">KB+Mouse</a> output; other outputs ignore
+it. The keyboard's lights are not driven.</p>
+<p>A Dreamcast keyboard needs <strong>KB+Mouse</strong> output. Before 1.0.2 there was a separate
+Keyboard (MAME) output; a saved Keyboard choice now gives KB+Mouse, which types
+the same way. Select the output in the Quick Menu, or set PC Mode or MiSTer Mode
+to KB+Mouse.</p>
+<p>Home shows a keyboard whose keys fill in while held, alone or with a mouse on
+the other port. Here Left Shift, Left Ctrl, A and S are held:</p>
+<p></p>
+<p>Beside a pad, its half shows <strong>Sh</strong>, <strong>Ct</strong> and <strong>Al</strong> (filled in while held)
+and the last characters you typed, newest on the right:</p>
+<p></p>
 <h2 id="input-modes-dreamcast--wheel">Wheel</h2>
 <p></p>
 <h2 id="input-modes-dreamcast--mission">Mission</h2>
@@ -3359,7 +4862,7 @@ plugged in. See <a href="#input-reference--quick-settings">Quick Settings</a>.</
 <tr>
 <td>PlayStation Mouse</td>
 <td>Untested</td>
-<td>Relative movement and two clicks through Mouse output; physical testing pending</td>
+<td>Relative movement and two clicks through KB+Mouse output; physical testing pending</td>
 </tr>
 <tr>
 <td>Agetec fishing controller</td>
@@ -8053,7 +9556,7 @@ question, and says whether a map file is published or still in review.</p>
 <th>Host</th>
 <th>Use</th>
 <th style="text-align: right;">Players</th>
-<th>Notes</th>
+<th>Setup</th>
 </tr>
 </thead>
 <tbody>
@@ -8061,55 +9564,61 @@ question, and says whether a map file is published or still in review.</p>
 <td>Windows PC</td>
 <td>Auto, which gives <strong>XInput</strong></td>
 <td style="text-align: right;">2</td>
-<td>Change <strong>PC Mode</strong> to choose another output for Auto. Use <strong>DInput</strong> for <a href="#adapt-html">Adapt.html</a></td>
+<td><a href="#hosts-pc">Windows and Linux</a></td>
 </tr>
 <tr>
 <td>Linux PC</td>
 <td>Auto, which gives <strong>DInput</strong></td>
 <td style="text-align: right;">2</td>
-<td>Auto does not identify Linux, so <strong>MiSTer Mode</strong> applies</td>
+<td><a href="#hosts-pc">Windows and Linux</a></td>
 </tr>
 <tr>
 <td>MiSTer</td>
 <td>Auto, which gives <strong>DInput</strong></td>
 <td style="text-align: right;">2</td>
-<td>See <a href="#mister-setup">MiSTer setup</a></td>
+<td><a href="#mister-setup">MiSTer setup</a></td>
 </tr>
 <tr>
 <td>Switch</td>
 <td>Auto, which gives <strong>Switch Pro</strong></td>
 <td style="text-align: right;">2</td>
-<td>One with an NSO identity. No test on a Switch 1 is recorded</td>
+<td><a href="#hosts-switch">Switch and Switch 2</a>. No test on a Switch 1 is recorded</td>
 </tr>
 <tr>
 <td>Switch 2</td>
 <td>Auto, which gives <strong>Switch Pro</strong></td>
 <td style="text-align: right;">2</td>
-<td>One with an NSO identity. Detection is tested on one console. See <a href="#choosing-an-output--switch-2-pro">Switch 2 Pro</a></td>
+<td><a href="#hosts-switch">Switch and Switch 2</a>. Detection is tested on one console</td>
 </tr>
 <tr>
 <td>PS3</td>
 <td>Auto, which gives <strong>PS3</strong></td>
 <td style="text-align: right;">1</td>
-<td>Rumble in console games is still being checked</td>
+<td><a href="#hosts-playstation">PlayStation</a></td>
 </tr>
 <tr>
 <td>PS4</td>
 <td>Auto, which gives <strong>PS4</strong></td>
 <td style="text-align: right;">1</td>
-<td>Needs your own keys; see <a href="#output-reference--notes-on-individual-modes">PS4 notes</a>. Untested on a PS4</td>
+<td><a href="#hosts-playstation">PlayStation</a>. Needs your own keys. Untested on a PS4</td>
 </tr>
 <tr>
 <td>Xbox 360</td>
 <td>Auto, which gives <strong>Xbox 360</strong></td>
 <td style="text-align: right;">1</td>
-<td>Needs no key upload. Untested on a console</td>
+<td><a href="#hosts-xbox">Xbox</a>. Untested on a console</td>
 </tr>
 <tr>
 <td>Xbox Classic</td>
 <td>Auto, which gives <strong>Xbox Classic</strong></td>
 <td style="text-align: right;">1</td>
-<td>Original Xbox. Untested on a console</td>
+<td><a href="#hosts-xbox">Xbox</a>. Untested on a console</td>
+</tr>
+<tr>
+<td>Polymega, Analogue Pocket, Wii U</td>
+<td>Set by hand</td>
+<td style="text-align: right;"></td>
+<td><a href="#hosts-other">Other hosts</a></td>
 </tr>
 </tbody>
 </table>
@@ -8129,11 +9638,11 @@ question, and says whether a map file is published or still in review.</p>
 </tr>
 <tr>
 <td>MAME without mapping a controller</td>
-<td><strong>Keyboard (MAME)</strong>: fixed default keys for two players</td>
+<td><strong>KB+Mouse</strong>: MAME's default keys for two players</td>
 </tr>
 <tr>
 <td>A mouse from a stick, native mouse or rotary controller</td>
-<td><strong>Mouse</strong>; see <a href="#output-reference--mouse-output">Mouse output</a></td>
+<td><strong>KB+Mouse</strong>; see <a href="#output-reference--kbmouse-output">KB+Mouse output</a></td>
 </tr>
 <tr>
 <td>A JogCon, neGcon, GunCon, paddle or spinner in a MiSTer core</td>
@@ -8145,11 +9654,11 @@ question, and says whether a map file is published or still in review.</p>
 </tr>
 <tr>
 <td>GameCube adapter software</td>
-<td><strong>GC Adapter</strong>; see <a href="#choosing-an-output--gc-adapter">below</a></td>
+<td><strong>GC Adapter</strong>; see <a href="#hosts-switch--gc-adapter">GC Adapter</a></td>
 </tr>
 </tbody>
 </table>
-<p>The manual list shows Auto, XInput, DInput, Remote (64 buttons), Keyboard (MAME), MiSTer JogCon, MiSTer neGcon, MiSTer Paddle, MiSTer Spinner, Mouse, MiSTer GunCon, Xbox Classic, Xbox 360, PS3, PS4, Switch Pro and Switch 2 Pro. System Settings → <strong>Mode lists</strong> can shorten it.</p>
+<p>The manual list shows Auto, XInput, DInput, Remote (64 buttons), MiSTer JogCon, MiSTer neGcon, MiSTer Paddle, MiSTer Spinner, KB+Mouse, MiSTer GunCon, Xbox Classic, Xbox 360, PS3, PS4, Switch Pro and Switch 2 Pro. System Settings → <strong>Mode lists</strong> can shorten it.</p>
 <h2 id="choosing-an-output--how-auto-picks">How Auto picks</h2>
 <ol>
 <li>The adapter connects as a basic USB device and watches how the host talks to it.</li>
@@ -8161,86 +9670,10 @@ question, and says whether a map file is published or still in review.</p>
 <p>Two refinements apply after detection:</p>
 <ul>
 <li>With DInput on a MiSTer or other generic host, a detected JogCon, neGcon or GunCon uses its MiSTer output.</li>
-<li>A mouse-only input can select Mouse; see <a href="#output-reference--mouse-output">Mouse output</a>.</li>
+<li>A mouse-only input can select KB+Mouse; see <a href="#output-reference--kbmouse-output">KB+Mouse output</a>.</li>
 </ul>
 <p>A manual Output turns all of this off. Holding the Left device button for 3 seconds on the home screen returns Input and Output to Auto.</p>
-<h2 id="choosing-an-output--nso-identities">NSO identities</h2>
-<p>With Switch Pro output, the <strong>Device</strong> row in Quick Settings can present the adapter as a Nintendo Switch Online controller. The row appears only when the output is Switch Pro: chosen by hand, or by Auto on a Switch or Switch 2.</p>
-<table>
-<thead>
-<tr>
-<th>Input</th>
-<th>Device choices</th>
-<th>Default</th>
-<th>Notes</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>NES</td>
-<td>Switch Pro, <strong>NES NSO</strong></td>
-<td>Switch Pro</td>
-<td></td>
-</tr>
-<tr>
-<td>SNES</td>
-<td>Switch Pro, <strong>SNES NSO</strong></td>
-<td>Switch Pro</td>
-<td></td>
-</tr>
-<tr>
-<td>Genesis / Mega Drive</td>
-<td>Switch Pro, <strong>Genesis NSO</strong></td>
-<td>Switch Pro</td>
-<td></td>
-</tr>
-<tr>
-<td>N64</td>
-<td>Switch Pro, <strong>N64 NSO</strong></td>
-<td>N64 NSO</td>
-<td>Needs exactly one connected controller. With two, the row is hidden and Switch Pro is used</td>
-</tr>
-<tr>
-<td>GameCube</td>
-<td>Switch Pro, <strong>GC Adapter</strong></td>
-<td>Switch Pro</td>
-<td>There is no native GameCube NSO identity</td>
-</tr>
-<tr>
-<td>Any other input</td>
-<td>No Device row</td>
-<td>Switch Pro</td>
-<td></td>
-</tr>
-</tbody>
-</table>
-<p>An NSO identity is one player. When you save a new one, the adapter asks <strong>Use NES NSO?</strong> (or the matching name). Choose <strong>Enable</strong>, or <strong>Cancel</strong> to stay on Switch Pro, which keeps two players. See <a href="#hotkeys--switch-shortcuts">Controller hotkeys</a> for what the Start shortcuts do on each identity.</p>
-<h2 id="choosing-an-output--switch-2-pro">Switch 2 Pro</h2>
-<p>System Settings → <strong>Switch2</strong> decides what Auto uses on a Switch 2. The default, <strong>Switch Pro</strong>, is the choice with a recorded console result. <strong>Switch2 Pro</strong>, or the manual <strong>Switch 2 Pro</strong> output, is preliminary and untested on a console. It is one player and has no Device row.</p>
-<h2 id="choosing-an-output--gc-adapter">GC Adapter</h2>
-<p>GC Adapter is not in the Output list. Select it from the Device row:</p>
-<ol>
-<li>Connect a GameCube controller and check that the input is GameCube.</li>
-<li>Set <strong>Output</strong> to <strong>Switch Pro</strong>. On a Switch with Auto, it already is.</li>
-<li>Set <strong>Device</strong> to <strong>GC Adapter</strong>.</li>
-<li>Save. USB reconnects as a Wii U GameCube adapter.</li>
-</ol>
-<p>No hardware result for this mode is recorded on current firmware.</p>
-<h3 id="choosing-an-output--windows-driver-zadig">Windows driver (Zadig)</h3>
-<p>Windows does not treat the adapter as a gamepad in this mode, so software such as Dolphin needs the WinUSB driver. Consoles do not need this.</p>
-<ol>
-<li>With GC Adapter active, open <a href="https://zadig.akeo.ie/">Zadig</a>.</li>
-<li>Select the WUP-028 device and install <strong>WinUSB</strong>.</li>
-<li>In Dolphin, set Port 1 to <strong>GameCube Adapter for Wii U</strong>.</li>
-</ol>
-<p>To undo this, switch the driver back with Device Manager or Zadig.</p>
-<h2 id="choosing-an-output--other-hosts">Other hosts</h2>
-<p>These notes come from older project records and have not been repeated on current firmware.</p>
-<ul>
-<li><strong>Polymega:</strong> Auto does not identify it. Select <strong>Xbox 360</strong> by hand.</li>
-<li><strong>Analogue Pocket:</strong> Select <strong>Xbox 360</strong> by hand.</li>
-<li><strong>Wii U:</strong> GC Adapter works only inside games that support the adapter, such as Super Smash Bros. The system menu does not accept it.</li>
-</ul>
+<p>Switch NSO identities, Switch 2 Pro and GC Adapter are on the <a href="#hosts-switch">Switch and Switch 2</a> page.</p>
 <p><a class="md-button" href="#output-reference">Output modes</a> <a class="md-button" href="#troubleshooting">Troubleshooting</a></p>
 </section>
 <section id="output-reference">
@@ -8326,11 +9759,11 @@ mouse.</p>
 <td>Switch Pro-style output; ZL and ZR are digital</td>
 </tr>
 <tr>
-<td>Mouse</td>
-<td>USB mouse hosts</td>
-<td style="text-align: right;">1 or 2</td>
+<td>KB+Mouse</td>
+<td>USB mouse and keyboard hosts</td>
+<td style="text-align: right;">2 (1 or 2 mice)</td>
 <td>No</td>
-<td>Native mouse or supported stick/rotary input; see <a href="#output-reference--mouse-output">Mouse output</a></td>
+<td>MAME keys from any pad; native mouse, Dreamcast keyboard or supported stick/rotary input; see <a href="#output-reference--kbmouse-output">KB+Mouse output</a></td>
 </tr>
 <tr>
 <td>Remote</td>
@@ -8338,13 +9771,6 @@ mouse.</p>
 <td style="text-align: right;">1</td>
 <td>No</td>
 <td>PS2 IR Remote button bank; application support varies</td>
-</tr>
-<tr>
-<td>Keyboard (MAME)</td>
-<td>Keyboard-compatible USB hosts</td>
-<td style="text-align: right;">2</td>
-<td>No</td>
-<td>Fixed MAME default keys for players 1 and 2</td>
 </tr>
 <tr>
 <td>MiSTer JogCon, MiSTer neGcon, MiSTer Paddle, MiSTer Spinner</td>
@@ -8362,14 +9788,162 @@ mouse.</p>
 </tr>
 </tbody>
 </table>
-<h2 id="output-reference--mouse-output">Mouse output</h2>
-<p>Select <strong>Output = Mouse</strong>, then <strong>Mouse Players = 1P or 2P</strong> in Quick
-Settings and Save. 1P uses physical port 1 only; 2P exposes independent mice
-on ports 1 and 2. The setting is saved per input mode and a changed count
+<h2 id="output-reference--kbmouse-output">KB+Mouse output</h2>
+<p>Firmware before 1.0.2 calls this output <strong>Mouse</strong> and has a separate <strong>Keyboard
+(MAME)</strong> output, which KB+Mouse replaces.</p>
+<p>Select <strong>Output = KB+Mouse</strong>, then <strong>Mouse Players = 1P or 2P</strong> in Quick
+Settings and Save. With 1P, one USB mouse follows port 1, or port 2 when only
+port 2 has a console mouse; 2P exposes independent mice on ports 1 and 2. The setting is saved per input mode and a changed count
 restarts USB. Use direct connections, not multitaps. MiSTer's ordinary USB
 mouse path combines mice into one stream, so use 1P there. MAME can distinguish
 two mice with <code>-mouse -multimouse</code> and per-game input assignments.</p>
-<p>With Output Auto, a stable, driver-confirmed mouse-only input can select Mouse
+<p>KB+Mouse is also a keyboard. An ordinary pad's buttons and D-pad send MAME's
+default keys (player 1 on port 1, player 2 on port 2), and its stick moves the
+pointer. Choose its mouse clicks under <strong>Buttons</strong> and its scrolling under
+<strong>Wheel</strong>; both start off. Mice and rotary controllers keep their clicks and
+send keys from the other buttons, and a Dreamcast keyboard types its own keys.
+Keys come from both ports, with 1P too.</p>
+<table>
+<thead>
+<tr>
+<th>Controller</th>
+<th>Pointer</th>
+<th>Clicks</th>
+<th>Keys</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pad</td>
+<td>Its stick, if it has one</td>
+<td>None until chosen</td>
+<td>Every button and the D-pad</td>
+</tr>
+<tr>
+<td>Console mouse</td>
+<td>Its movement</td>
+<td>Its own buttons</td>
+<td>Buttons that are not clicks</td>
+</tr>
+<tr>
+<td>Rotary controller</td>
+<td>Its wheel, dial or twist</td>
+<td>Its default clicks</td>
+<td>Other buttons, and the D-pad unless it scrolls</td>
+</tr>
+<tr>
+<td>Dreamcast keyboard</td>
+<td>None</td>
+<td>None</td>
+<td>The keys you type</td>
+</tr>
+</tbody>
+</table>
+<h3 id="output-reference--mame-keys">MAME keys</h3>
+<table>
+<thead>
+<tr>
+<th>Button (PlayStation name)</th>
+<th>Player 1 key (port 1)</th>
+<th>Player 2 key (port 2)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>D-pad</td>
+<td>Arrow keys</td>
+<td>R, F, D, G (up, down, left, right)</td>
+</tr>
+<tr>
+<td>Square</td>
+<td>Left Ctrl</td>
+<td>A</td>
+</tr>
+<tr>
+<td>Triangle</td>
+<td>Left Alt</td>
+<td>S</td>
+</tr>
+<tr>
+<td>R1</td>
+<td>Space</td>
+<td>Q</td>
+</tr>
+<tr>
+<td>L1</td>
+<td>Left Shift</td>
+<td>W</td>
+</tr>
+<tr>
+<td>Cross</td>
+<td>Z</td>
+<td>E</td>
+</tr>
+<tr>
+<td>Circle</td>
+<td>X</td>
+<td>Right Ctrl</td>
+</tr>
+<tr>
+<td>R2</td>
+<td>C</td>
+<td>Right Shift</td>
+</tr>
+<tr>
+<td>L2</td>
+<td>V</td>
+<td>Enter</td>
+</tr>
+<tr>
+<td>Start</td>
+<td>1</td>
+<td>2</td>
+</tr>
+<tr>
+<td>Select (Coin)</td>
+<td>5</td>
+<td>6</td>
+</tr>
+<tr>
+<td>Down + Start, or Hold Start (Service)</td>
+<td>9</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Button Remap</strong> shows destinations as button numbers (B1, B2 and so on), not
+key names; moving a button there moves its key.</p>
+<h3 id="output-reference--pad-settings">Pad settings</h3>
+<p>With a pad, Quick Settings adds <strong>Stick</strong> (which stick moves the pointer),
+<strong>Pointer Speed</strong> (1 to 16), <strong>Wheel</strong> and <strong>Buttons</strong>:</p>
+<p></p>
+<p><strong>Buttons</strong> chooses the pad button for each mouse click. All start at None, so
+every button is a key:</p>
+<p></p>
+<h3 id="output-reference--rotary-controllers">Rotary controllers</h3>
+<p>A JogCon, neGcon, Jaguar rotary or Atari Driving controller also has
+<strong>Rotary Gain</strong>, <strong>Reverse</strong> and <strong>Mouse Axis</strong> (X, Y or Wheel):</p>
+<p></p>
+<p>Its Buttons page starts with default clicks:</p>
+<p></p>
+<h3 id="output-reference--mouse-players">Mouse Players</h3>
+<p><strong>1P</strong> sends one USB mouse; <strong>2P</strong> sends one for each port. Keys come from both
+ports either way:</p>
+<p></p>
+<h3 id="output-reference--from-keyboard-mame">From Keyboard (MAME)</h3>
+<p>A saved Keyboard output, PC Mode or MiSTer Mode becomes KB+Mouse; Button Remaps
+saved for Keyboard are not carried over. KB+Mouse is not a boot-protocol
+keyboard, so a BIOS or another host that accepts only those gets no keys.</p>
+<h3 id="output-reference--mouse-gain">Mouse Gain</h3>
+<p><strong>Gain</strong> sets the pointer speed of a console mouse, from 1/16 to 16x. It is a
+Quick Settings row while the mouse is connected, or a row on that port's page
+with <a href="#input-reference--mixed-ports">mixed ports</a>, and is saved per input
+mode. An SNES mouse starts at 8x and every other mouse at 1x. OK on the row opens the
+list:</p>
+<p></p>
+<p></p>
+<h3 id="output-reference--auto-output">Auto output</h3>
+<p>With Output Auto, a stable, driver-confirmed mouse-only input can select KB+Mouse
 on Windows or a generic HID host after two seconds; a connected gamepad restores
 the host preference. Explicit output choices take priority. PC Engine mouse
 discovery requires the mouse to be stationary. Native mouse support and the
@@ -8493,1202 +10067,6 @@ JogCon, neGcon or GunCon switches to its MiSTer output automatically.</p>
   <a href="#hotkeys">hotkeys page</a>. Capture and TPad are not an automatic MiSTer
   screenshot binding.</li>
 </ul>
-</section>
-<section id="mister-setup">
-<h1 id="mister-setup--classic2usb-mister-setup-and-mapping">Classic2USB MiSTer Setup and Mapping</h1>
-<p>DInput (DirectInput, the generic USB game-controller output) is the recommended
-starting mode on MiSTer. It preserves WebHID (browser access for the device
-manager), serial management, analog controls, and the input-mode-specific USB
-identity. Neither mapping nor management needs a USB drive.</p>
-<p>The read-only <strong>USB Drive</strong> in System Settings is On by default. In DInput and
-the MiSTer outputs it adds a <code>CLASSIC2USB</code> disk with an offline guide, the
-official MiSTer maps with <code>install_maps.sh</code>, and a copy of Reflex
-Adapt Manager with <code>install_manager.sh</code>. Turn it Off if your own USB storage
-moves, because an extra USB disk can change MiSTer's mount numbering. See the
-<a href="#settings--system-settings">settings reference</a>.</p>
-<h2 id="mister-setup--recommended-setup">Recommended setup</h2>
-<ol>
-<li>Update MiSTer with Downloader or Update All, which keeps its
-   GameControllerDB file current.</li>
-<li>Connect Classic2USB and leave <strong>Input = Auto</strong>.</li>
-<li>Set <strong>Output = Auto</strong> and <strong>MiSTer Mode = DInput</strong>, or select DInput manually.</li>
-<li>Complete MiSTer's main joystick definition once, when MiSTer asks for it.</li>
-<li>Use the official core map only when the controller/core pairing needs one;
-   the <a href="#core-compatibility">core compatibility tables</a> say which do.</li>
-</ol>
-<h2 id="mister-setup--how-mister-mapping-works">How MiSTer mapping works</h2>
-<p>Classic2USB mapping has three layers:</p>
-<ol>
-<li>The firmware converts the physical controller into a shared neutral input
-   frame without discarding controller-specific controls.</li>
-<li>DInput publishes stable HID (USB human interface device) buttons and axes
-   plus a unique bcdDevice (USB device version) and product identity for the
-   active input mode.</li>
-<li>MiSTer's GameControllerDB selects the matching input-mode row. A core-specific
-   <code>.map</code> file can then provide a layout that the core cannot infer from the
-   standard MiSTer/SNES-style controls.</li>
-</ol>
-<p>GameControllerDB contains Classic2USB entries for every supported input mode,
-including separate core-specific rows where needed. Do not apply a blanket
-Nintendo <code>A/B</code> or <code>X/Y</code> swap: MiSTer names its common controls in SNES terms,
-while GameControllerDB entries translate each physical controller separately.</p>
-<p>MiSTer's <code>asysx</code> and <code>asysy</code> are its system analog pair. GameControllerDB
-usually maps the primary stick to both <code>leftx/lefty</code> and <code>asysx/asysy</code> so cores
-using either convention receive the same movement.</p>
-<h2 id="mister-setup--gamecontrollerdb">GameControllerDB</h2>
-<ul>
-<li>MiSTer reads the Classic2USB rows from
-  <code>/media/fat/linux/gamecontrollerdb/gamecontrollerdb.txt</code>, which is
-  maintained outside the Reflex Adapt project and updated by the normal
-  Downloader or Update All run. A matching row in <code>gamecontrollerdb_user.txt</code>
-  in the same folder takes precedence. The
-  <a href="#core-compatibility">core compatibility tables</a> assume a MiSTer whose
-  database includes the Classic2USB rows submitted in September 2026.</li>
-<li>Every Classic2USB input mode uses the shared VID:PID (USB vendor and product
-  IDs) plus an input-specific bcdDevice, allowing MiSTer to select the correct
-  row.</li>
-<li>Core-specific GameControllerDB rows handle many cross-system pairings without
-  requiring a local <code>.map</code> file.</li>
-<li>The OSD confirm and back buttons are set per input identity so the physical
-  primary and secondary buttons behave naturally in the MiSTer OSD.</li>
-<li>When a local map exists, MiSTer applies it after GameControllerDB.</li>
-</ul>
-<h2 id="mister-setup--official-core-maps">Official core maps</h2>
-<p>These mapping files are supplied for the documented Classic2USB input
-identities. The <a href="#core-compatibility">core compatibility tables</a> show which
-controller and core pairings need a file and list every official map with its
-download; those downloads are the complete, current set. Copy the required
-file to <code>/media/fat/config/inputs/</code>.</p>
-<p>The USB Drive carries the same maps. Its <code>Scripts/Reflex_Adapt/install_maps.sh</code>
-copies them to <code>/media/fat/config/inputs/</code> and first saves any existing map with
-different contents as <code>&lt;name&gt;.bak</code>. Copy the drive's <code>Scripts/Reflex_Adapt</code>
-folder to <code>/media/fat/Scripts</code> and run the script from <strong>Reflex_Adapt</strong> in the
-Scripts menu while the drive is connected, or run it from the drive over SSH.</p>
-<p><a href="https://docs.misteraddons.com/products/reflex-adapt/manager/">Reflex Adapt Manager</a> 0.5.0 and later carry the same ten maps.
-<strong>Install missing mappings</strong> adds any that are missing and never overwrites an
-existing file; <strong>Restore official mappings</strong> backs up and replaces changed
-official map files after you confirm. Run Downloader or Update All to bring an
-older Manager up to date first.</p>
-<h2 id="mister-setup--analog-triggers">Analog triggers</h2>
-<p>For DInput/MiSTer, <strong>Quick Settings → Triggers</strong> offers three choices.</p>
-<table>
-<thead>
-<tr>
-<th>Option</th>
-<th>Trigger output</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><strong>Analog</strong></td>
-<td>Variable trigger axes, with physical trigger-button presses suppressed before remapping.</td>
-</tr>
-<tr>
-<td><strong>Digital</strong></td>
-<td>Trigger buttons, with the analog trigger axes at their released value.</td>
-</tr>
-<tr>
-<td><strong>Analog+Digital</strong></td>
-<td>Variable trigger axes plus native or threshold-generated trigger-button presses.</td>
-</tr>
-</tbody>
-</table>
-<p>Dreamcast controllers, Saturn 3D pads and DualShock 2 controllers default to
-<strong>Analog</strong>. GameCube and Wii analog-trigger controllers default to
-<strong>Analog+Digital</strong>. Select the option that suits the core and its mapping.</p>
-<h3 id="mister-setup--analog-trigger-usb-profiles">Analog-trigger USB profiles</h3>
-<p>The DS2 analog profile gives GameControllerDB an identity for the controller's
-trigger axes, and the neGcon pad profile one for a neGcon's I and II. All
-three PlayStation profiles use the same USB vendor/product IDs and USB product
-name.</p>
-<table>
-<thead>
-<tr>
-<th>USB field</th>
-<th>DS2 analog profile</th>
-<th>neGcon pad profile</th>
-<th>Base PlayStation profile</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Product name</td>
-<td><code>Reflex Adapt Classic2USB</code></td>
-<td><code>Reflex Adapt Classic2USB</code></td>
-<td><code>Reflex Adapt Classic2USB</code></td>
-</tr>
-<tr>
-<td>VID / PID</td>
-<td><code>16D0:1460</code></td>
-<td><code>16D0:1460</code></td>
-<td><code>16D0:1460</code></td>
-</tr>
-<tr>
-<td>Serial/profile string</td>
-<td><code>ReflexPSDS2</code></td>
-<td><code>ReflexPSNeGcon</code></td>
-<td><code>ReflexPSDS1</code></td>
-</tr>
-<tr>
-<td>Device version (<code>bcdDevice</code>)</td>
-<td><code>0x0147</code></td>
-<td><code>0x0172</code></td>
-<td><code>0x0122</code></td>
-</tr>
-</tbody>
-</table>
-<p>In DInput/MiSTer output, a pressure-capable DualShock 2 selects the DS2 profile
-after 500 ms of stable detection when <strong>Triggers</strong> is <strong>Analog</strong> or
-<strong>Analog+Digital</strong>. The adapter briefly reconnects to USB to apply the identity.
-Selecting <strong>Digital</strong>, or disconnecting the last qualifying DS2, restores the
-base PlayStation profile.</p>
-<p>One USB identity covers both controller ports. With a DS2 profile active, a
-digital PlayStation pad on the other port supplies fully released or pressed
-trigger axes (<code>0</code> or <code>255</code>). Saturn 3D and digital Saturn pads can share the
-Saturn analog profile in the same way.</p>
-<p>A neGcon selects the neGcon pad profile the same way when <strong>Output</strong> is
-<strong>DInput</strong> or <strong>MiSTer</strong> rather than <strong>MiSTer neGcon</strong>, and <strong>I Button</strong> or
-<strong>II Button</strong> is <strong>Analog</strong>. Its I and II then read as Cross and Square in
-every core, as they do when set to <strong>Digital</strong>. A DualShock 2 on the other port keeps the
-DS2 profile, and setting both I and II to <strong>Digital</strong> restores the base
-PlayStation profile.</p>
-<div class="admonition note">
-<p class="admonition-title">Development firmware testing</p>
-<p>The DS2 analog and neGcon pad profiles require matching GameControllerDB
-entries. Use the supplied test database when validating this firmware
-candidate. Hardware acceptance of both profiles, and of mixed controllers,
-is pending.</p>
-</div>
-<h2 id="mister-setup--special-playstation-controllers">Special PlayStation controllers</h2>
-<p>neGcon, JogCon and GunCon each have a dedicated MiSTer output:</p>
-<ol>
-<li>With <strong>Output = Auto</strong> and <strong>MiSTer Mode = DInput</strong>, Classic2USB switches to
-   the matching MiSTer output when it detects one of these controllers on
-   MiSTer.</li>
-<li>Otherwise, set <strong>Output</strong> in Quick Settings to <strong>MiSTer neGcon</strong>,
-   <strong>MiSTer JogCon</strong> or <strong>MiSTer GunCon</strong>.</li>
-<li>
-<p>Check the home screen: it shows <strong>MiSTer-nGc</strong>, <strong>MiSTer-Jog</strong> or
-   <strong>MiSTer-Gun</strong>.</p>
-</li>
-<li>
-<p><strong>neGcon:</strong> in the PSX core OSD, set <strong>Pad 1 = Wheel-NegCon</strong>. MiSTer reads
-  the neGcon output as a wheel, and only that pad type reads both I and II as
-  analog. USB identity and GameControllerDB mapping cannot change the core's
-  emulated pad type. On this output I, II and L send pressure only by default;
-  set <strong>I Button</strong>, <strong>II Button</strong> or <strong>L Button</strong> to <strong>Digital</strong> in Quick
-  Settings when a core needs a button press instead. On <strong>DInput</strong> or
-  <strong>MiSTer</strong> output a neGcon takes the
-  <a href="#mister-setup--analog-trigger-usb-profiles">neGcon pad profile</a> instead.</p>
-</li>
-<li><strong>JogCon:</strong> select the JogCon mode you want in Classic2USB Quick Settings;
-  the modes are in the <a href="#input-modes-playstation">input reference</a>.</li>
-<li><strong>GunCon:</strong> GameControllerDB includes validated mappings for the supported
-  light-gun cores.</li>
-</ol>
-<h2 id="mister-setup--dinput-rumble">DInput rumble</h2>
-<p>Classic2USB's DInput rumble uses the same report format as the Google Stadia
-controller, so MiSTer's Stadia driver must recognize the Reflex VID:PID. The
-firmware side is complete.</p>
-<ul>
-<li>The upstream MiSTer Linux kernel has included the Reflex IDs in its Stadia
-  driver since September 2026.</li>
-<li>An older installed kernel can lack them. DInput controls still work on it,
-  but DInput rumble does not.</li>
-<li>XInput (the Xbox-controller protocol) rumble uses Linux's XInput driver and
-  does not depend on the Stadia-driver change.</li>
-<li>GameCube, N64 Rumble Pak, DualShock/DualShock 2, and other supported rumble
-  devices still depend on the selected core sending a force-feedback effect.</li>
-</ul>
-<h2 id="mister-setup--core-artwork-on-the-oled">Core artwork on the OLED</h2>
-<p>Artwork-capable Classic2USB and MiSTer Serial builds can display Venice1200's
-i2c2oled core images. In a Manager build carrying <strong>Core Art setup / updates</strong>,
-use the setup action to rebuild existing artwork, or the download/update action
-to obtain the PIX collection. The initial conversion takes several minutes.</p>
-<p><strong>System Settings → MiSTer OLED → Artwork</strong> displays the core image across the
-whole OLED. <strong>Inputs</strong> displays normal controller feedback. A new core, game or
-changed artwork wakes the OLED and restarts the configured inactivity timer.
-Metadata and progress updates do not wake the OLED. The screensaver remains
-available between those events. Artwork has no title,
-player-label or loading overlay. Reload the core after rebuilding its image.</p>
-<h2 id="mister-setup--troubleshooting-mappings">Troubleshooting mappings</h2>
-<ul>
-<li>Confirm the OLED shows the intended input mode before opening a core.</li>
-<li>Remove or rename stale files for the same VID:PID and product identity.</li>
-<li>Check <code>/media/fat/config/inputs/</code> before creating a new map.</li>
-<li>Let GameControllerDB provide the baseline, then add a core map only when the
-  core-specific layout needs it.</li>
-<li>If MiSTer loads the generic Classic2USB row instead of the input-specific
-  identity, reconnect after changing input mode so USB can re-enumerate.</li>
-</ul>
-</section>
-<section id="core-compatibility">
-<h1 id="core-compatibility--classic2usb-mister-core-compatibility">Classic2USB MiSTer Core Compatibility</h1>
-
-<p>Find your controller in the left column and the core across the top.</p>
-<p>The tables assume <strong>Output = Auto</strong> with <strong>MiSTer Mode = DInput</strong> and a MiSTer
-updated on or after 18 September 2026, so that its GameControllerDB file
-(<code>/media/fat/linux/gamecontrollerdb/gamecontrollerdb.txt</code>, updated by
-Downloader or Update All) carries the current Classic2USB rows. Setup steps are on the
-<a href="#mister-setup">MiSTer setup page</a>.</p>
-<h2 id="core-compatibility--legend">Legend</h2>
-<table>
-<thead>
-<tr>
-<th style="text-align: center;">Mark</th>
-<th>Meaning</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td style="text-align: center;">✓</td>
-<td>Works out of the box. A mapping written for this core is in the database and has been checked on real hardware.</td>
-</tr>
-<tr>
-<td style="text-align: center;">○</td>
-<td>A mapping written for this core that nobody has checked on hardware yet. Most are still waiting for the next database release; see the end of this page.</td>
-</tr>
-<tr>
-<td style="text-align: center;">~</td>
-<td>No mapping written for this core, so your controller's own default mapping applies. Buttons work, but a core with more controls than your controller has will leave some unreachable.</td>
-</tr>
-<tr>
-<td style="text-align: center;">+</td>
-<td>Use the official map file for this pairing. Click the + to download it; no other file is needed.</td>
-</tr>
-<tr>
-<td style="text-align: center;">✗</td>
-<td>A mapping is in the database, but it cannot reach every control this core needs. The map file that would is still in review.</td>
-</tr>
-<tr>
-<td style="text-align: center;">·</td>
-<td>Not usable: this identity has no D-pad.</td>
-</tr>
-</tbody>
-</table>
-<p>Every row written for a core before 18 September 2026 was tested on hardware
-before it was submitted, which is why most of those cells are ticks. Most
-circles are this September's additions: written, not yet checked on hardware,
-and not yet in a database release. They are listed at the end of this page and
-reach your MiSTer with the next release. Five circles are already in the database but not
-yet checked on hardware: Atari DB9 and Atari Driving in NES, neGcon in SNES and
-PSX, and JogCon in PSX.</p>
-<p>A controller is never left unmapped: every Classic2USB input mode has a default
-row that applies in any core. ~ means exactly that and nothing worse; it is the
-normal state for cores nobody has tailored a layout for, including N64, Saturn,
-Jaguar, Virtual Boy, 2600, Lynx, ColecoVision and WonderSwan, which have no
-Classic2USB rows of their own at all.</p>
-<h2 id="core-compatibility--console-cores">Console cores</h2>
-<table>
-<thead>
-<tr>
-<th>Controller</th>
-<th style="text-align: center;">NES</th>
-<th style="text-align: center;">SNES</th>
-<th style="text-align: center;">Genesis / Mega CD / 32X</th>
-<th style="text-align: center;">SMS</th>
-<th style="text-align: center;">Game Boy / GBC / SGB</th>
-<th style="text-align: center;">GBA</th>
-<th style="text-align: center;">TG16 / TG-CD</th>
-<th style="text-align: center;">N64</th>
-<th style="text-align: center;">Saturn</th>
-<th style="text-align: center;">PSX</th>
-<th style="text-align: center;">Neo Geo</th>
-<th style="text-align: center;">Neo Geo Pocket</th>
-<th style="text-align: center;">Atari 2600</th>
-<th style="text-align: center;">Atari 7800</th>
-<th style="text-align: center;">Atari Lynx</th>
-<th style="text-align: center;">ColecoVision</th>
-<th style="text-align: center;">WonderSwan</th>
-<th style="text-align: center;">Jaguar</th>
-<th style="text-align: center;">Virtual Boy</th>
-<th style="text-align: center;">3DO</th>
-<th style="text-align: center;">Game &amp; Watch</th>
-<th style="text-align: center;">GameTank</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>NES</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-</tr>
-<tr>
-<td>SNES<br/>Super Famicom</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;"><a href="config/inputs/Jaguar_input_16d0_1460_ReflexSNES_v3.map">+</a></td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-</tr>
-<tr>
-<td>N64</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;"><a href="config/inputs/N64_input_16d0_1460_ReflexN64_v3.map">+</a></td>
-<td style="text-align: center;">✗</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✗</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-</tr>
-<tr>
-<td>GameCube</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;"><a href="config/inputs/PSX_input_16d0_1460_ReflexGC_v3.map">+</a></td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-</tr>
-<tr>
-<td>Wii Classic<br/>Nunchuk</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;"><a href="config/inputs/PSX_input_16d0_1460_ReflexWii_v3.map">+</a></td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-</tr>
-<tr>
-<td>Virtual Boy</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">✗</td>
-<td style="text-align: center;">✗</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;"><a href="config/inputs/VirtualBoy_input_16d0_1460_ReflexVboy_v3.map">+</a></td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-</tr>
-<tr>
-<td>Genesis<br/>Mega Drive</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✗</td>
-<td style="text-align: center;"><a href="config/inputs/Saturn_input_16d0_1460_ReflexMD_v3.map">+</a></td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✗</td>
-<td style="text-align: center;">✗</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-</tr>
-<tr>
-<td>Saturn</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✗</td>
-<td style="text-align: center;"><a href="config/inputs/Saturn_input_16d0_1460_ReflexSat_v3.map">+</a></td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✗</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-</tr>
-<tr>
-<td>Dreamcast</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-</tr>
-<tr>
-<td>PlayStation<br/>DualShock</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;"><a href="config/inputs/PSX_input_16d0_1460_ReflexPSDS1_v3.map">+</a></td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-</tr>
-<tr>
-<td>PC Engine<br/>TurboGrafx</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">✗</td>
-<td style="text-align: center;"><a href="config/inputs/Saturn_input_16d0_1460_ReflexPCE_v3.map">+</a></td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✗</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-</tr>
-<tr>
-<td>Neo Geo</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-</tr>
-<tr>
-<td>3DO</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-</tr>
-<tr>
-<td>Jaguar</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;"><a href="config/inputs/Jaguar_input_16d0_1460_ReflexJag_v3.map">+</a></td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✗</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">○</td>
-</tr>
-<tr>
-<td>Atari DB9<br/>Master System<br/>C64</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-</tr>
-<tr>
-<td>Japanese PC<br/>MSX, FM Towns<br/>X68000</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-</tr>
-<tr>
-<td>neGcon</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-</tr>
-<tr>
-<td>JogCon</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">○</td>
-</tr>
-<tr>
-<td>GunCon</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">✓</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-</tr>
-<tr>
-<td>Atari<br/>Driving</td>
-<td style="text-align: center;">○</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-</tr>
-</tbody>
-</table>
-<h2 id="core-compatibility--computer-cores">Computer cores</h2>
-<p>No computer core has a Classic2USB row of its own, so every controller uses its
-default mapping: the D-pad plus one or two fire buttons, which is what these
-cores read.</p>
-<table>
-<thead>
-<tr>
-<th>Controller</th>
-<th style="text-align: center;">Amiga</th>
-<th style="text-align: center;">C64</th>
-<th style="text-align: center;">Atari 800</th>
-<th style="text-align: center;">MSX</th>
-<th style="text-align: center;">ao486</th>
-<th style="text-align: center;">Spectrum</th>
-<th style="text-align: center;">X68000</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>NES</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-</tr>
-<tr>
-<td>SNES<br/>Super Famicom</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-</tr>
-<tr>
-<td>N64</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-</tr>
-<tr>
-<td>GameCube</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-</tr>
-<tr>
-<td>Wii Classic<br/>Nunchuk</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-</tr>
-<tr>
-<td>Virtual Boy</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-</tr>
-<tr>
-<td>Genesis<br/>Mega Drive</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-</tr>
-<tr>
-<td>Saturn</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-</tr>
-<tr>
-<td>Dreamcast</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-</tr>
-<tr>
-<td>PlayStation<br/>DualShock</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-</tr>
-<tr>
-<td>PC Engine<br/>TurboGrafx</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-</tr>
-<tr>
-<td>Neo Geo</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-</tr>
-<tr>
-<td>3DO</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-</tr>
-<tr>
-<td>Jaguar</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-</tr>
-<tr>
-<td>Atari DB9<br/>Master System<br/>C64</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-</tr>
-<tr>
-<td>Japanese PC<br/>MSX, FM Towns<br/>X68000</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-</tr>
-<tr>
-<td>neGcon</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-</tr>
-<tr>
-<td>JogCon</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-<td style="text-align: center;">~</td>
-</tr>
-<tr>
-<td>GunCon</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-</tr>
-<tr>
-<td>Atari<br/>Driving</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-<td style="text-align: center;">·</td>
-</tr>
-</tbody>
-</table>
-<h2 id="core-compatibility--official-map-files">Official map files</h2>
-<p>Copy the file to <code>/media/fat/config/inputs/</code> on the MiSTer SD card. Each file
-is bound to the Classic2USB identity of one input mode and one core. These
-downloads are the complete, current set.</p>
-<p><a href="https://docs.misteraddons.com/products/reflex-adapt/manager/">Reflex Adapt Manager</a> 0.5.0 and later install the same ten maps
-with <strong>Install missing mappings</strong>, which never overwrites an existing file. Run
-Downloader or Update All to bring an older Manager up to date first.</p>
-<table>
-<thead>
-<tr>
-<th>Controller</th>
-<th>Core</th>
-<th>Download</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Genesis</td>
-<td>Saturn</td>
-<td><a href="config/inputs/Saturn_input_16d0_1460_ReflexMD_v3.map">Saturn_input_16d0_1460_ReflexMD_v3.map</a></td>
-</tr>
-<tr>
-<td>GameCube</td>
-<td>PSX</td>
-<td><a href="config/inputs/PSX_input_16d0_1460_ReflexGC_v3.map">PSX_input_16d0_1460_ReflexGC_v3.map</a></td>
-</tr>
-<tr>
-<td>Jaguar</td>
-<td>Jaguar</td>
-<td><a href="config/inputs/Jaguar_input_16d0_1460_ReflexJag_v3.map">Jaguar_input_16d0_1460_ReflexJag_v3.map</a></td>
-</tr>
-<tr>
-<td>N64</td>
-<td>N64</td>
-<td><a href="config/inputs/N64_input_16d0_1460_ReflexN64_v3.map">N64_input_16d0_1460_ReflexN64_v3.map</a></td>
-</tr>
-<tr>
-<td>PC Engine (six-button pad)</td>
-<td>Saturn</td>
-<td><a href="config/inputs/Saturn_input_16d0_1460_ReflexPCE_v3.map">Saturn_input_16d0_1460_ReflexPCE_v3.map</a></td>
-</tr>
-<tr>
-<td>PlayStation</td>
-<td>PSX</td>
-<td><a href="config/inputs/PSX_input_16d0_1460_ReflexPSDS1_v3.map">PSX_input_16d0_1460_ReflexPSDS1_v3.map</a></td>
-</tr>
-<tr>
-<td>Saturn</td>
-<td>Saturn</td>
-<td><a href="config/inputs/Saturn_input_16d0_1460_ReflexSat_v3.map">Saturn_input_16d0_1460_ReflexSat_v3.map</a></td>
-</tr>
-<tr>
-<td>SNES (NTT Data keypad)</td>
-<td>Jaguar</td>
-<td><a href="config/inputs/Jaguar_input_16d0_1460_ReflexSNES_v3.map">Jaguar_input_16d0_1460_ReflexSNES_v3.map</a></td>
-</tr>
-<tr>
-<td>Virtual Boy</td>
-<td>VB</td>
-<td><a href="config/inputs/VirtualBoy_input_16d0_1460_ReflexVboy_v3.map">VirtualBoy_input_16d0_1460_ReflexVboy_v3.map</a></td>
-</tr>
-<tr>
-<td>Wii Classic</td>
-<td>PSX</td>
-<td><a href="config/inputs/PSX_input_16d0_1460_ReflexWii_v3.map">PSX_input_16d0_1460_ReflexWii_v3.map</a></td>
-</tr>
-</tbody>
-</table>
-<p>Wii Classic to PSX and Dreamcast to PSX also work from the database alone; the
-Wii Classic map is optional.</p>
-<p>The ✗ cells are waiting on candidate maps that are still in review. The 3DO
-core shows why one is needed: its two rows reach A, B and C, but the core ties
-C to Stop and R to Coin, and nothing in the database reaches Play.</p>
-<h2 id="core-compatibility--special-identities">Special identities</h2>
-<ul>
-<li><strong>neGcon:</strong> four face buttons, both shoulders and Start reach any core
-  through the default row; I and II sit where SNES B and Y sit, A and B where
-  SNES A and X sit. I and II send button presses only when <strong>I Button</strong> and
-  <strong>II Button</strong> are set to <strong>Digital</strong> in Quick Settings; by default they send
-  pressure only. In the PSX core OSD set <strong>Pad 1 = Wheel-NegCon</strong> for its
-  twist and analog controls.</li>
-<li><strong>JogCon:</strong> a PlayStation pad with a dial, so any core sees a normal
-  four-button pad. Select the JogCon mode in Classic2USB Quick Settings; the
-  PSX core reads the dial through its own identity.</li>
-<li><strong>GunCon:</strong> a light gun with a trigger and two buttons and no D-pad. It is
-  mapped for the light-gun cores listed and cannot play the others.</li>
-<li><strong>Atari Driving:</strong> a dial and one button. The Atari 2600 core reads the dial
-  as a paddle; the NES row exists but was not accepted as a general gamepad.</li>
-</ul>
-<h2 id="core-compatibility--waiting-for-the-next-database-release">Waiting for the next database release</h2>
-<p>These rows are written but will not reach your MiSTer until the next
-GameControllerDB release. The tables above mark them ○:</p>
-<table>
-<thead>
-<tr>
-<th>Controller</th>
-<th>Core</th>
-<th>Change</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Genesis / Mega Drive</td>
-<td>NES</td>
-<td>C becomes the NES A button; A is unused.</td>
-</tr>
-<tr>
-<td>Saturn</td>
-<td>NES</td>
-<td>C becomes the NES A button, R becomes Select; A is unused.</td>
-</tr>
-<tr>
-<td>Saturn</td>
-<td>GB / SGB / 7800</td>
-<td>Select moves from L to R.</td>
-</tr>
-<tr>
-<td>Neo Geo</td>
-<td>SNES</td>
-<td>Positional layout: A, B, C, D become SNES B, A, Y, X.</td>
-</tr>
-<tr>
-<td>neGcon</td>
-<td>NES</td>
-<td>New row: A and B, with R as Select.</td>
-</tr>
-<tr>
-<td>Every four-face pad</td>
-<td>Genesis, Mega CD, 32X</td>
-<td>New rows: the pad's four faces become Sega B, C, Z and Y, so a PlayStation, SNES, GameCube, Wii Classic, Dreamcast, Neo Geo, N64 or Virtual Boy pad reaches C, Z and Mode for the first time.</td>
-</tr>
-<tr>
-<td>Every four-face pad</td>
-<td>TG16</td>
-<td>New rows: the same four faces become I, II, V and VI.</td>
-</tr>
-<tr>
-<td>PC Engine</td>
-<td>TG16</td>
-<td>New row: all six buttons in order, which its own core never had.</td>
-</tr>
-<tr>
-<td>JogCon</td>
-<td>every core the PlayStation pad has a row for</td>
-<td>New rows: the JogCon reports identically, so it now inherits the same layouts.</td>
-</tr>
-<tr>
-<td>Jaguar</td>
-<td>SNES, PSX, TG16, GBA, Neo Geo, GameTank, Game &amp; Watch</td>
-<td>New rows: keypad 8 becomes the fourth face and 7 and 9 the shoulders, which the pad always sent but no row bound.</td>
-</tr>
-</tbody>
-</table>
-<h2 id="core-compatibility--reporting-a-result">Reporting a result</h2>
-<p>If an ○ or ~ cell works, or a ✓ cell does not, say which controller, core and
-MiSTer version you used in the
-<a href="https://discord.gg/g36PFMaRbP">Classic2USB Discord group</a>. Include the OLED's
-input mode and whether <code>/media/fat/config/inputs/</code> holds a file for the
-same identity, because a local map overrides the database.</p>
 </section>
 <section id="adapt-html">
 <h1 id="adapt-html--adapthtml-device-manager">Adapt.html Device Manager</h1>

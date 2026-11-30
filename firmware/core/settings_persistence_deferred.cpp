@@ -1,6 +1,7 @@
 #include "../product_config.h"
 
 #include "settings_persistence_deferred.h"
+#include "eeprom_helper.h"
 
 #if defined(ADAPT_CAP_DEFERRED_SETTINGS_PERSISTENCE) || defined(REFLEX_HOST_TEST_DEFERRED_SETTINGS)
 
@@ -10,7 +11,6 @@
 #include <Arduino.h>
 #include <string.h>
 
-#include "eeprom_helper.h"
 #include "settings_layout.h"
 #include "../output/output_runtime_state.h"
 #if !defined(REFLEX_HOST_TEST_DEFERRED_SETTINGS) && defined(ADAPT_OUTPUT_USB_DEVICE)
@@ -231,10 +231,12 @@ bool settingsPersistenceReadPendingPerMode(DeviceEnum, PerModeSettingsRecord&) {
 void settingsPersistenceStageGlobal(const GlobalSettingsRecord&) {}
 void settingsPersistenceStagePerMode(DeviceEnum, const PerModeSettingsRecord&) {}
 void settingsPersistenceService() {}
-bool settingsPersistenceFlushNow() { return true; }
+bool settingsPersistenceFlushNow() {
+  return !eeprom_commit_retry_pending() || persistentEepromCommit();
+}
 void settingsPersistenceDiscardDeferred() {}
 void settingsPersistenceBeginImmediate() {}
 void settingsPersistenceEndImmediate() {}
-bool settingsPersistenceHasPending() { return false; }
+bool settingsPersistenceHasPending() { return eeprom_commit_retry_pending(); }
 
 #endif

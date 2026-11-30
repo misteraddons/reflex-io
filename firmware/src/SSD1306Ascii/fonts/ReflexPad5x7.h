@@ -44,7 +44,8 @@
 // ; (59) FACE BUTTON pressed    < (60) FACE BUTTON released
 // > (62) SHOULDER BUTTON pressed (4px tall, centered)  ? (63) SHOULDER BUTTON released (4px tall, centered)
 // ^ (94) DASH BUTTON pressed    ` (96) DASH BUTTON released
-// { (123) RECTANGLE BUTTON pressed (4px tall, centered)  } (125) RECTANGLE BUTTON released (4px tall, centered)
+// { (123) RECTANGLE BUTTON pressed  } (125) RECTANGLE BUTTON released
+// Both use rows 1–5 to center on the middle row of the 7-pixel glyph.
 // 129 LOCK icon
 // 130 KEY icon
 // 131 PS triangle pressed      132 PS triangle released
@@ -161,9 +162,9 @@ GLCDFONTDECL(ReflexPad5x7) = {
     0x44, 0x28, 0x10, 0x28, 0x44,// x
     0x0C, 0x50, 0x50, 0x50, 0x3C,// y
     0x44, 0x64, 0x54, 0x4C, 0x44,// z
-    0x3C, 0x3C, 0x3C, 0x3C, 0x3C,// { RECTANGLE BUTTON pressed (4 pixels tall, centered)
+    0x3E, 0x3E, 0x3E, 0x3E, 0x3E,// { RECTANGLE BUTTON pressed
     0x00, 0x00, 0x7F, 0x00, 0x00,// |
-    0x3C, 0x24, 0x24, 0x24, 0x3C,// } RECTANGLE BUTTON released (4 pixels tall, centered)
+    0x3E, 0x22, 0x22, 0x22, 0x3E,// } RECTANGLE BUTTON released
     0x08, 0x08, 0x2A, 0x1C, 0x08,// ->
     0x08, 0x1C, 0x2A, 0x08, 0x08, // <-
     0x00, 0x06, 0x09, 0x09, 0x06, // degree symbol

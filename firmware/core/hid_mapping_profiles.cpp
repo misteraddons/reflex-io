@@ -200,7 +200,8 @@ bool readLatest(HidMappingProfileList& list, uint8_t* active_slot = nullptr,
 }
 
 bool programSector() {
-#if defined(ADAPT_SETTINGS_JOURNAL_ACTIVE) && ADAPT_POLICY_FIXED_END_RESERVED_FLASH_LAYOUT
+#if defined(ADAPT_SETTINGS_JOURNAL_ACTIVE) && \
+    (ADAPT_POLICY_FIXED_END_RESERVED_FLASH_LAYOUT || defined(ADAPT_BRIDGE_USB_TO_DB15))
   // Both A/B copies share this sector, so only the journal keeps a power cut
   // mid-save from losing every learned map. It parks the USB host itself.
   return settingsJournalWriteSector(SettingsJournalTarget::kHidMappings,

@@ -374,7 +374,14 @@ void rp2040CrashTelemetryEarlyBootArm(bool holdAfterUnexpectedReset) {
       holdAfterUnexpectedReset && lastWatchdogBreadcrumbValid &&
       lastWatchdogPhase != RP2040_CRASH_PHASE_INTENTIONAL_RESET;
   if ((watchdog_hw->ctrl & WATCHDOG_CTRL_ENABLE_BITS) == 0) {
+    // The SDK writes scratch[4] when arming. Auto input still needs its
+    // one-boot handoff until persisted settings have been loaded.
+    const bool restoreInputHint =
+        watchdog_hw->scratch[AUTO_INPUT_MODE_SCRATCH_MAGIC] == AUTO_INPUT_MODE_MAGIC;
     watchdog_enable(kEarlyBootWatchdogTimeoutMs, true);
+    if (restoreInputHint) {
+      watchdog_hw->scratch[AUTO_INPUT_MODE_SCRATCH_MAGIC] = AUTO_INPUT_MODE_MAGIC;
+    }
   }
   // Preserve the NOLOAD hard-fault and watchdog breadcrumbs across both the
   // early and runtime timeout paths.

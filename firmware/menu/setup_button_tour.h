@@ -5,7 +5,8 @@
 // Practice settings never leave this object. Holds use the same 1.5-second
 // threshold as the menus, and every successful hold consumes its release.
 namespace setup_button_tour {
-enum Lesson : uint8_t { Scroll, Toggle, Cancel, Save, Defaults, Finished };
+enum Lesson : uint8_t { Scroll, Toggle, Cancel, Save, Defaults, HomeShortcuts, Finished };
+enum class Result : uint8_t { None, Setup, Skip };
 struct State {
   Lesson lesson = Scroll;
   uint8_t cursor = 0;
@@ -15,28 +16,62 @@ struct State {
   bool intro = true;
   bool waitRelease = false;
   bool timing = false;
+  uint8_t choiceButtons = 0;
   uint32_t holdStart = 0;
 };
 constexpr uint32_t kHoldMs = 1500;
 
 inline void begin(State& state) { state = State{}; state.active = true; }
 
-// Returns true only when the final short press finishes the tour. Wrong or
-// incomplete gestures cannot skip a lesson or run a real menu action.
-inline bool update(State& s, bool left, bool right, bool leftTap,
-                   bool rightTap, uint32_t now) {
-  if (!s.active) return false;
+// Require a short, single-button press that started on this page. BOOTSEL
+// can report a Left tap after both debounced levels have returned to idle.
+inline Result updateChoice(State& s, bool left, bool right, bool leftTap,
+                           bool rightTap, uint32_t now) {
+  constexpr uint8_t kLeft = 1, kRight = 2;
+  const uint8_t pressed = (left ? kLeft : 0) | (right ? kRight : 0);
+  if (pressed) {
+    if (!s.timing) {
+      s.timing = true;
+      s.holdStart = now;
+      s.choiceButtons = 0;
+    }
+    s.choiceButtons |= pressed;
+    return Result::None;
+  }
+  if (s.timing) {
+    s.timing = false;
+    if (uint32_t(now - s.holdStart) >= kHoldMs) s.choiceButtons = 0;
+  }
+
+  if (rightTap && s.choiceButtons == kRight) {
+    s.choiceButtons = 0;
+    if (s.lesson == HomeShortcuts) {
+      s.lesson = Finished;
+      return Result::None;
+    }
+    s.active = false;
+    return Result::Setup;
+  }
+  if (s.lesson == Finished && leftTap && s.choiceButtons == kLeft) {
+    s.active = false;
+    return Result::Skip;
+  }
+  return Result::None;
+}
+
+inline Result update(State& s, bool left, bool right, bool leftTap,
+                     bool rightTap, uint32_t now) {
+  if (!s.active) return Result::None;
   if (s.waitRelease) {
     if (!left && !right) s.waitRelease = false;
-    return false;
+    return Result::None;
   }
   if (s.intro) {
     if (rightTap) s.intro = false;
-    return false;
+    return Result::None;
   }
-  if (s.lesson == Finished) {
-    if (rightTap) { s.active = false; return true; }
-    return false;
+  if (s.lesson == HomeShortcuts || s.lesson == Finished) {
+    return updateChoice(s, left, right, leftTap, rightTap, now);
   }
   const bool expectedHold =
       (s.lesson == Cancel && left && !right) ||
@@ -53,12 +88,12 @@ inline bool update(State& s, bool left, bool right, bool leftTap,
         s.lesson = Defaults;
       } else {
         s.saved = s.edited = 0;
-        s.lesson = Finished;
+        s.lesson = HomeShortcuts;
       }
       s.timing = false;
       s.waitRelease = true;
     }
-    return false;
+    return Result::None;
   }
   s.timing = false;
   if (leftTap) {
@@ -68,6 +103,6 @@ inline bool update(State& s, bool left, bool right, bool leftTap,
     s.edited ^= uint8_t(1u << s.cursor);
     if (s.lesson == Toggle) s.lesson = Cancel;
   }
-  return false;
+  return Result::None;
 }
 }  // namespace setup_button_tour

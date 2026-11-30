@@ -79,8 +79,9 @@ void renderBootJingleTest() {
     const uint8_t index = scroll + row;
     display.setCursor(0, row + 1);
     if (index < buzzerAuditionCandidateCount()) {
-      display.print(index == boot_jingle_test_cursor ? ">" : " ");
-      display.print(buzzerAuditionCandidateName(index));
+      printMenuCursorLine(display, row + 1, index == boot_jingle_test_cursor,
+                          buzzerAuditionCandidateName(index));
+      continue;
     } else if (index == buzzerAuditionCandidateCount()) {
       printMenuButton(display, "Back", index == boot_jingle_test_cursor);
     }
@@ -214,28 +215,19 @@ bool handleSoundSubmenu(
 
     if (idx == 0) {
       bool selected = (sound_submenu_cursor == 0);
-      display.print(selected ? ">" : " ");
-      display.print(F("Mode"));
-      display.clearToEOL();
-
-      display.setCursor(98, row + 1);
-      display.print(buzzer_mode_names[menu_buzzer_mode <= 2 ? menu_buzzer_mode : 0]);
+      printMenuValueRow(display, row + 1, selected, "Mode",
+                        buzzer_mode_names[menu_buzzer_mode <= 2 ? menu_buzzer_mode : 0]);
     } else if (idx == 1) {
       const bool selected = (sound_submenu_cursor == 1);
-      display.print(selected ? ">" : " ");
-      display.print(F("Boot Jingles >"));
-      display.clearToEOL();
+      beginMenuListRow(display, "Boot Jingles", selected, true);
+      finishMenuListRow(display, true);
     } else if (idx <= SOUND_EVENT_COUNT + 1) {
       const uint8_t soundIdx = idx - 2;
       bool selected = (idx == sound_submenu_cursor);
       bool enabled = (menu_sound_events & sound_event_items[soundIdx].mask) != 0;
 
-      display.print(selected ? ">" : " ");
-      display.print(sound_event_items[soundIdx].name);
-      display.clearToEOL();
-
-      display.setCursor(100, row + 1);
-      display.print(enabled ? "On" : "Off");
+      printMenuValueRow(display, row + 1, selected, sound_event_items[soundIdx].name,
+                        enabled ? "On" : "Off");
     } else if (idx == SOUND_EVENT_COUNT + 2) {
       printMenuButton(display, "Back", sound_submenu_cursor == SOUND_EVENT_COUNT + 2);
       display.clearToEOL();

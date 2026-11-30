@@ -179,7 +179,8 @@ HotkeyBindingSet buildLegacyHotkeyBindings() {
     if (!menuHotkeySystemEnabledFromRaw(globalSettings.menu_hotkey)) {
       bindings.system_menu = 0;
     }
-    if ((globalSettings.home_hotkey & HOME_HOTKEY_VALUE_MASK) == 0) {
+    if (homeHotkeyRawValid(globalSettings.home_hotkey) &&
+        (globalSettings.home_hotkey & HOME_HOTKEY_ENABLED_MASK) == 0) {
       bindings.home = 0;
     }
     if (globalSettings.capture_hotkey == 0) {

@@ -31,7 +31,7 @@ bool inputModeAvailableInMenu(DeviceEnum mode) {
 
 bool should_hide_input_mode(DeviceEnum mode) {
   if (!inputModeAvailableInMenu(mode)) return true;
-#if defined(ADAPT_FEATURE_FIRST_BOOT_SETUP)
+#if defined(ADAPT_FEATURE_MANUAL_MODE_LISTS)
 #ifdef ENABLE_INPUT_AUTODETECT
   if (mode == RZORD_AUTODETECT) return false;
 #endif

@@ -6,6 +6,7 @@ bool RZInputColecoVision::poll() {
   beginPollCycle();
 
   for (uint8_t port = 0; port < input_ports; ++port) {
+    if (!physical_port_enabled(port)) continue;
     const uint16_t raw = readController(port);
     // Accept a state once two consecutive polls agree (one poll of latency).
     const bool stable = raw == colecovision_pending_state[port];

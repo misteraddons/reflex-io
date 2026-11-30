@@ -50,10 +50,33 @@ constexpr uint8_t MENU_HOTKEY_OPTION_MASK = MENU_HOTKEY_KIOSK_MASK |
     USB2DB15_MULTI_BIND_OFF_MASK | USB2DB15_GAME_SELECTION_MASK |
     MISTER_DISPLAY_INPUTS_MASK;
 constexpr uint8_t MENU_HOTKEY_FORMAT_MASK = 0x80;
-// home_hotkey keeps Down+Start On/Off (0/1) in its low bits. The top bit turns
+// home_hotkey keeps Down+Start On/Off (0/1) in bit 0. The top bit turns
 // Hold Start off, so records written before Hold Start existed read it as On.
+// Bits 1-3 hold the Hold Start time in 0.5 s steps on products whose hotkeys
+// are assignable (0 = the default, which is never written as a number). Bits
+// 4-6 stay clear, so an erased 0xFF byte still reads as invalid.
 constexpr uint8_t HOME_HOTKEY_VALUE_MASK = 0x7F;
+constexpr uint8_t HOME_HOTKEY_ENABLED_MASK = 0x01;
+constexpr uint8_t HOME_HOTKEY_HOLD_TIME_SHIFT = 1;
+constexpr uint8_t HOME_HOTKEY_HOLD_TIME_MASK = 0x0E;
+constexpr uint8_t HOME_HOTKEY_RESERVED_MASK = 0x70;
 constexpr uint8_t HOLD_START_HOTKEY_OFF_MASK = 0x80;
+// Fixed Start presets leave the legacy Capture switch unused. Tag its upper
+// bits so records made before the duration setting load the default.
+// Steps are 0.5 s each: 0 is Off, 2 (1.0 s) is the default (owner, 2026-11-26).
+constexpr uint8_t START_HOLD_TIME_DEFAULT = 2;
+constexpr uint8_t START_HOLD_TIME_MAX = 6;
+// controller_runtime_hotkeys.cpp repeats these two for its host-tested runtime.
+static_assert(START_HOLD_TIME_DEFAULT == 2 && START_HOLD_TIME_MAX == 6, "Hold Start steps");
+constexpr uint8_t START_HOLD_TIME_TAG = 0x80;
+inline constexpr uint8_t startHoldTimeFromRaw(uint8_t raw) {
+  const uint8_t steps = (raw >> 1) & 0x07;
+  return (raw & 0xF0) == START_HOLD_TIME_TAG && steps <= START_HOLD_TIME_MAX
+      ? steps : START_HOLD_TIME_DEFAULT;
+}
+inline constexpr uint8_t encodeStartHoldTime(uint8_t raw, uint8_t steps) {
+  return (raw & 1) | START_HOLD_TIME_TAG | (steps << 1);
+}
 constexpr uint8_t WIN_OUTPUT_VALUE_MASK = 0x07;
 constexpr uint8_t WIN_OUTPUT_TRANSPORT_SHIFT = 3;
 constexpr uint8_t WIN_OUTPUT_TRANSPORT_MASK = 0x18;
@@ -186,7 +209,7 @@ inline constexpr uint8_t encodeMenuHotkeyFlags(bool quick, bool system, uint8_t 
 // An invalid Down+Start value (an erased 0xFF included) does not vouch for the
 // Hold Start bit either, so such a byte reads both settings at their defaults.
 inline constexpr bool homeHotkeyRawValid(uint8_t raw) {
-  return (raw & HOME_HOTKEY_VALUE_MASK) <= 1;
+  return (raw & HOME_HOTKEY_RESERVED_MASK) == 0;
 }
 
 inline constexpr bool holdStartHotkeyEnabledFromRaw(uint8_t raw) {
@@ -195,8 +218,34 @@ inline constexpr bool holdStartHotkeyEnabledFromRaw(uint8_t raw) {
 
 inline constexpr uint8_t encodeHomeHotkey(uint8_t raw, bool enabled) {
   return static_cast<uint8_t>(
-      (homeHotkeyRawValid(raw) ? (raw & HOLD_START_HOTKEY_OFF_MASK) : 0) |
-      (enabled ? 1 : 0));
+      (homeHotkeyRawValid(raw)
+           ? (raw & (HOLD_START_HOTKEY_OFF_MASK | HOME_HOTKEY_HOLD_TIME_MASK)) : 0) |
+      (enabled ? HOME_HOTKEY_ENABLED_MASK : 0));
+}
+
+// Hold Start time on assignable-hotkey products, 1-6 = 0.5-3.0 s. Off stays
+// the separate Off flag (HoldStartHotkey). A byte that never stored a time
+// reads the default.
+inline constexpr uint8_t homeHotkeyHoldStartTimeFromRaw(uint8_t raw) {
+  return homeHotkeyRawValid(raw) &&
+         ((raw & HOME_HOTKEY_HOLD_TIME_MASK) >> HOME_HOTKEY_HOLD_TIME_SHIFT) != 0 &&
+         ((raw & HOME_HOTKEY_HOLD_TIME_MASK) >> HOME_HOTKEY_HOLD_TIME_SHIFT) <= START_HOLD_TIME_MAX
+      ? static_cast<uint8_t>((raw & HOME_HOTKEY_HOLD_TIME_MASK) >> HOME_HOTKEY_HOLD_TIME_SHIFT)
+      : START_HOLD_TIME_DEFAULT;
+}
+
+// The default time is stored as 0, the never-set value. Images from before the
+// time setting accept only 0 or 1 in the low seven bits and read anything else
+// as invalid, which turns Down+Start and Hold Start back on. So only a time the
+// user moved off the default costs those two choices on a rollback.
+inline constexpr uint8_t encodeHomeHotkeyHoldStartTime(uint8_t raw, uint8_t steps) {
+  return static_cast<uint8_t>(
+      (homeHotkeyRawValid(raw)
+           ? (raw & (HOME_HOTKEY_ENABLED_MASK | HOLD_START_HOTKEY_OFF_MASK))
+           : HOME_HOTKEY_ENABLED_MASK) |
+      (steps == START_HOLD_TIME_DEFAULT
+           ? 0
+           : ((steps << HOME_HOTKEY_HOLD_TIME_SHIFT) & HOME_HOTKEY_HOLD_TIME_MASK)));
 }
 
 inline constexpr uint8_t encodeHoldStartHotkey(uint8_t raw, bool enabled) {
@@ -419,6 +468,7 @@ enum class SettingId : uint8_t {
   Ps2RemoteOutput,
   MisterDisplay,
   HoldStartHotkey,
+  StartHoldTime,
   Count,
 };
 

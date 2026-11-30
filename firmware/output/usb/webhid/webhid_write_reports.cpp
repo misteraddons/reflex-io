@@ -36,7 +36,8 @@ void webhid_write_turbo_report(const uint8_t* buffer, uint16_t bufsize) {
 // written here.
 static bool webhidRemapValueAllowed(uint8_t source, uint8_t value) {
   return remapValueAllowed(deviceMode, source, value) &&
-         (value < REMAP_MAX_BUTTONS || isN64StoredAssignment(deviceMode, source, value));
+         (value < REMAP_MAX_BUTTONS || isN64StoredAssignment(deviceMode, source, value) ||
+          isDreamcastTwinStickStoredMode(deviceMode, source, value));
 }
 
 void webhid_write_remap_report(const uint8_t* buffer, uint16_t bufsize) {
@@ -46,7 +47,16 @@ void webhid_write_remap_report(const uint8_t* buffer, uint16_t bufsize) {
   uint8_t remaps[REMAP_MAX_BUTTONS];
   memcpy(remaps, active_remaps, REMAP_MAX_BUTTONS);
   if (buffer[1] == 0xFF && bufsize >= 2 + REMAP_RECORD_BUTTONS) {
+#ifdef ENABLE_INPUT_DREAMCAST
+    // Older Adapt pages fill hidden Dreamcast rows with identity.
+    const bool preserveTwinStick = deviceMode == RZORD_DREAMCAST &&
+        dreamcastTwinStickModeIsEncoded(remaps[DREAMCAST_TWIN_STICK_MODE_SLOT]) &&
+        !dreamcastTwinStickModeIsEncoded(buffer[2 + DREAMCAST_TWIN_STICK_MODE_SLOT]);
+#endif
     for (uint8_t i = 0; i < REMAP_RECORD_BUTTONS; i++) {
+#ifdef ENABLE_INPUT_DREAMCAST
+      if (preserveTwinStick && i >= DREAMCAST_TWIN_STICK_MODE_SLOT) continue;
+#endif
       uint8_t val = buffer[2 + i];
       remaps[i] = webhidRemapValueAllowed(i, val) ? val : i;
     }

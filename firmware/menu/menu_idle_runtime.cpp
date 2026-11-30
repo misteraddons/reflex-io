@@ -3,9 +3,12 @@
 #include "../platform/runtime/platform_menu_runtime.h"
 
 #include "../core/controller_frame_state.h"
+#include "../core/classic_keyboard_state.h"
 #include "../core/classic_mouse_motion.h"
+#include "../core/controller_output_cache_state.h"
 #include "../core/controller_settings_state.h"
 #include "../core/device_runtime_state.h"
+#include "../core/rotary_motion_state.h"
 #include "../core/rumble_test_runtime.h"
 #include "../input/autodetect/input_autodetect_runtime_state.h"
 #if defined(ADAPT_CAP_JVS_INPUT_STATUS)
@@ -195,8 +198,17 @@ bool handleControllerIdleWakeActivity() {
   static uint32_t lastWakeButtons[MAX_USB_OUT] = { 0 };
   static bool lastConnected[MAX_USB_OUT] = { false };
   static IdleControllerActivityTracker motionTrackers[MAX_USB_OUT] = {};
+  // A native keyboard (Dreamcast) drives no frame buttons; its key presses
+  // wake the screensaver like a button press. Mouse clicks are frame buttons
+  // and mouse motion is the motion sequence below, so both already count.
+  static uint8_t lastKeyboardPresses[kClassicKeyboardPorts] = {};
 
   bool newWakePress = false;
+  for (uint8_t i = 0; i < kClassicKeyboardPorts; ++i) {
+    const uint8_t presses = classicKeyboardPressSequence(i);
+    if (initialized && presses != lastKeyboardPresses[i]) newWakePress = true;
+    lastKeyboardPresses[i] = presses;
+  }
   bool connectionChanged = false;
   bool controllerMotionActivity = false;
   const uint8_t portCount = inputPortCount();
@@ -206,6 +218,17 @@ bool handleControllerIdleWakeActivity() {
     const uint32_t wakeButtons = connected ? getScreensaverWakeButtons(frame) : 0;
     controller_state_t motionFrame = frame;
     motionFrame.connected = connected;
+    RawAnalogInputSnapshot raw{};
+    if (connected && getRawAnalogInputSnapshot(deviceMode, i, raw)) {
+      motionFrame.sticks_precision_bits = raw.precision;
+      motionFrame.LX = raw.lx;
+      motionFrame.LY = raw.ly;
+      motionFrame.RX = raw.rx;
+      motionFrame.RY = raw.ry;
+      motionFrame.paddle = raw.paddle;
+      motionFrame.analog_buttons = raw.analog_buttons;
+      motionFrame.analog_pad = raw.analog_pad;
+    }
 
     if (initialized && lastConnected[i] != connected) {
       connectionChanged = true;
@@ -213,8 +236,9 @@ bool handleControllerIdleWakeActivity() {
     if (initialized && (wakeButtons & ~lastWakeButtons[i]) != 0) {
       newWakePress = true;
     }
-    if (updateIdleControllerMotionActivity(motionTrackers[i], motionFrame,
-                                          classicMouseMotionActivitySequence(i))) {
+    if (updateIdleControllerMotionActivity(
+            motionTrackers[i], motionFrame, classicMouseMotionActivitySequence(i),
+            rotaryMotionActivitySequence(i))) {
       controllerMotionActivity = true;
     }
 

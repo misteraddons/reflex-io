@@ -10,6 +10,7 @@ bool didControllerNamesChange();
 bool shouldShowAutoDetectScanning(uint8_t connectedCount);
 bool shouldShowMultiControllerNameList();
 void renderAutoDetectScanningStatus();
+void renderMixedWaitingStatus();
 void renderConnectedPortNames();
 void renderJvsRawDebugLine(bool force = false);
 void renderXinputMultiDiagOverlay(bool force = false);

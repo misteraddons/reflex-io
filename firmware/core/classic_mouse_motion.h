@@ -34,11 +34,50 @@ inline int16_t classicMouseBoundedAdd(int16_t value, int16_t delta) {
   return sum > 1016 ? 1016 : (sum < -1016 ? -1016 : sum);
 }
 
-inline void queueClassicMouseMotion(uint8_t port, int16_t dx, int16_t dy,
-                                    int16_t wheel = 0) {
+// The pointer gain each port's samples are queued with (Mouse output's Gain,
+// owner 2026-11-28), numerator over denominator; 1/1 elsewhere. The remainder
+// a fractional gain leaves stays here, so slow motion still adds up.
+struct ClassicMouseGain {
+  uint8_t numerator = 1;
+  uint8_t denominator = 1;
+  int16_t rest_x = 0;
+  int16_t rest_y = 0;
+};
+
+inline ClassicMouseGain* classicMouseGainState() {
+  static ClassicMouseGain state[MAX_USB_OUT] = {};
+  return state;
+}
+
+inline void setClassicMouseGain(uint8_t port, uint8_t numerator, uint8_t denominator) {
+  if (port >= MAX_USB_OUT || numerator == 0 || denominator == 0) return;
+  ClassicMouseGain& gain = classicMouseGainState()[port];
+  if (gain.numerator == numerator && gain.denominator == denominator) return;
+  gain = {};
+  gain.numerator = numerator;
+  gain.denominator = denominator;
+}
+
+inline int16_t classicMouseScaled(int16_t delta, int16_t& rest, uint8_t numerator,
+                                  uint8_t denominator) {
+  const int32_t total = static_cast<int32_t>(delta) * numerator + rest;
+  const int32_t whole = total / denominator;  // toward zero; the rest keeps its sign
+  rest = static_cast<int16_t>(total - whole * denominator);
+  return static_cast<int16_t>(whole > 1016 ? 1016 : (whole < -1016 ? -1016 : whole));
+}
+
+// Out of line, one copy in flash: the drivers' poll functions run from RAM,
+// and an inline queue with the gain copied itself into each of them.
+inline __attribute__((noinline)) void queueClassicMouseMotion(uint8_t port, int16_t dx, int16_t dy,
+                                                              int16_t wheel = 0) {
   if (port >= MAX_USB_OUT) return;
   if (dx != 0 || dy != 0 || wheel != 0) {
     ++classicMouseMotionActivityState()[port];
+  }
+  ClassicMouseGain& gain = classicMouseGainState()[port];
+  if (gain.numerator != gain.denominator) {
+    dx = classicMouseScaled(dx, gain.rest_x, gain.numerator, gain.denominator);
+    dy = classicMouseScaled(dy, gain.rest_y, gain.numerator, gain.denominator);
   }
   ClassicMouseMotion& state = classicMouseMotionState()[port];
   state.x = classicMouseBoundedAdd(state.x, dx);
@@ -73,7 +112,10 @@ inline void consumeClassicMouseMotion(uint8_t port, int8_t dx, int8_t dy,
   consumeClassicMouseAxis(state.wheel, wheel);
 }
 inline void resetClassicMouseMotion(uint8_t port) {
-  if (port < MAX_USB_OUT) classicMouseMotionState()[port] = {};
+  if (port >= MAX_USB_OUT) return;
+  classicMouseMotionState()[port] = {};
+  classicMouseGainState()[port].rest_x = 0;
+  classicMouseGainState()[port].rest_y = 0;
 }
 inline void resetAllClassicMouseMotion() {
   for (uint8_t port = 0; port < MAX_USB_OUT; ++port) resetClassicMouseMotion(port);

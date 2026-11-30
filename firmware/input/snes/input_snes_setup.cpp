@@ -4,6 +4,23 @@
 
 RZInputSnes::RZInputSnes() : RZInputModule() { }
 
+RZInputSnes::~RZInputSnes() {
+  if (usesSinglePhysicalPort()) {
+    for (uint8_t port = 0; port < input_ports; ++port) {
+      if (!snes[port]) continue;
+      const auto& pins = input_snes_config[port];
+      pinMode(pins.clk, INPUT);
+      pinMode(pins.lat, INPUT);
+      pinMode(pins.dat0, INPUT);
+    }
+  }
+  releaseInputPortObjects(snes);
+}
+
+bool RZInputSnes::usesSinglePhysicalPort() const {
+  return physical_port_enabled(0) != physical_port_enabled(1);
+}
+
 bool RZInputSnes::confirmDisconnect(uint8_t index) {
   if (index >= MAX_USB_OUT)
     return false;
@@ -639,6 +656,7 @@ void RZInputSnes::releaseVausExclusivePins(uint8_t port) {
 
 void RZInputSnes::setup() {
   const uint8_t internalMode = getInternalMode();
+  const bool singlePort = usesSinglePhysicalPort();
   releaseInputPortObjects(snes);
 
   // NES, SNES, and Virtual Boy are all shift-register inputs. Keep the normal
@@ -651,6 +669,7 @@ void RZInputSnes::setup() {
   setInputPortCount(input_ports);
 
   for (uint8_t i = 0; i < MAX_USB_OUT; ++i) {
+    if (singlePort && (i >= input_ports || !physical_port_enabled(i))) continue;
     controller_state_t& frame = inputFrame(i);
     dtype[i] = SNES_DEVICE_NONE;
     disconnect_confirm_frames[i] = 0;
@@ -666,7 +685,7 @@ void RZInputSnes::setup() {
     clearInputFrameTypeName(frame);
   }
 
-  if (vausModeActive()) {
+  if (!singlePort && vausModeActive()) {
     // Vaus reuses NES electrical pins differently from SnesLib. Do not create
     // SnesPort objects: it would drive the knob input and perform unsupported
     // accessory probing. There is exactly one Vaus controller per port.
@@ -678,15 +697,19 @@ void RZInputSnes::setup() {
     return;
   }
 
-  for (uint8_t port = 0; port < input_ports; ++port) {
-    releaseVausExclusivePins(port);
+  if (!singlePort) {
+    for (uint8_t port = 0; port < input_ports; ++port) {
+      releaseVausExclusivePins(port);
+    }
   }
 
   for (uint8_t i = 0; i < input_ports; ++i) {
+    if (!physical_port_enabled(i)) continue;
     input_snes_config_t c = input_snes_config[i];
     // Keep dat1 available in SNES mode so multitap detection/polling still works.
     // Rumble transmission is gated off when multitap is actually active.
-    snes[i] = new SnesPort(c.clk, c.lat, c.dat0, c.dat1, c.sel);
+    snes[i] = new SnesPort(c.clk, c.lat, c.dat0,
+                          singlePort ? 255 : c.dat1, singlePort ? 255 : c.sel);
     snes[i]->begin();
     snes_mouse[i].reset(true, true);
     snes_mouse_active[i] = false;
@@ -702,6 +725,25 @@ void RZInputSnes::setup() {
   }
   resetFamicomNetworkPorts();
   clearRumbleTechDetection();
+
+  if (singlePort) {
+    // A mixed child owns one ordinary pad, at its physical slot. Extra
+    // controller and accessory probes belong to the full-family driver.
+    fourScoreDetected = false;
+    fourScorePortsSwapped = false;
+    if (physical_port_enabled(0)) {
+      snes_debug_fourscore0 = false;
+      snes_debug_tap0 = 0;
+      snes_debug_mtap_enabled0 = false;
+    }
+    if (physical_port_enabled(1)) {
+      snes_debug_fourscore1 = false;
+      snes_debug_tap1 = 0;
+      snes_debug_mtap_enabled1 = false;
+    }
+    configured_nes_device_mode = NES_DEVICE_PAD;
+    return;
+  }
 
   bool found_mtap = false;
   bool found_fourscore = false;
@@ -769,8 +811,11 @@ void RZInputSnes::setup() {
 }
 
 void RZInputSnes::setup2() {
-  for (uint8_t i = 0; i < input_ports; ++i)
-    setPortLed(i, HIGH);
+  for (uint8_t i = 0; i < input_ports; ++i) {
+    if (physical_port_enabled(i)) setPortLed(i, HIGH);
+  }
 
-  output_apply_automatic_switch_profile_for_input_mode(deviceMode);
+  if (!usesSinglePhysicalPort()) {
+    output_apply_automatic_switch_profile_for_input_mode(deviceMode);
+  }
 }

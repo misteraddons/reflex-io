@@ -26,6 +26,14 @@ struct Surface {
       last[page] = fullRefresh ? 127 : 0;
     }
   }
+  void blend(uint8_t x, uint8_t page, uint8_t value, uint8_t mask) {
+    uint8_t& dest = pixels[page * 128 + x];
+    const uint8_t changed = (dest & ~mask) | (value & mask);
+    if (dest == changed) return;
+    dest = changed;
+    if (x < first[page]) first[page] = x;
+    if (x > last[page]) last[page] = x;
+  }
   bool write(uint8_t x, uint8_t page, uint8_t value) {
     if (x >= 128 || page >= 8) return false;
     if (!active) { pixels[page * 128 + x] = value; return false; }
@@ -37,13 +45,7 @@ struct Surface {
       }
       const uint8_t targetPage = uint8_t(y) / 8;
       const uint8_t mask = 1u << (y & 7);
-      uint8_t& dest = pixels[targetPage * 128 + x];
-      const uint8_t changed = (value & (1u << bit)) ? (dest | mask) : (dest & ~mask);
-      if (dest != changed) {
-        dest = changed;
-        if (x < first[targetPage]) first[targetPage] = x;
-        if (x > last[targetPage]) last[targetPage] = x;
-      }
+      blend(x, targetPage, value & (1u << bit) ? mask : 0, mask);
     }
     return true;
   }
@@ -94,7 +96,8 @@ public:
 };
 #endif
 
-inline int8_t centerOffset(uint8_t first, uint8_t last, uint8_t bottom = 63) {
-  return int16_t(25) + (int16_t(bottom) - 25 + 1 - (last - first + 1)) / 2 - first;
+inline int8_t centerOffset(uint8_t first, uint8_t last, uint8_t bottom = 63,
+                           uint8_t top = 25) {
+  return int16_t(top) + (int16_t(bottom) - top + 1 - (last - first + 1)) / 2 - first;
 }
 } // namespace oled_pixel

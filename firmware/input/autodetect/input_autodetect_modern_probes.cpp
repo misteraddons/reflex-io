@@ -166,7 +166,8 @@ AutoDetectResult AutoDetector::probeDreamcast(const autodetect_pins_t& pins, boo
 
   MaplePort probe;
   if (!probe.begin(pins.dc_a)) {
-    #if defined(ENABLE_INPUT_N64) || defined(ENABLE_INPUT_GAMECUBE) || defined(ENABLE_INPUT_GBA)
+    #if !ADAPT_POLICY_MAPLE_COMPACT_TX && \
+        (defined(ENABLE_INPUT_N64) || defined(ENABLE_INPUT_GAMECUBE) || defined(ENABLE_INPUT_GBA))
     joybus_pio_unload(pio0);
     joybus_pio_unload(pio1);
     autoDetectDelay(2);
@@ -178,10 +179,12 @@ AutoDetectResult AutoDetector::probeDreamcast(const autodetect_pins_t& pins, boo
     #endif
   }
 
-  const uint32_t accessoryMask = (MAPLE_FUNC_MEMORY | MAPLE_FUNC_LCD | MAPLE_FUNC_CLOCK |
-                                  MAPLE_FUNC_PURUPURU | MAPLE_FUNC_MOUSE | MAPLE_FUNC_KEYBOARD |
-                                  MAPLE_FUNC_MICROPHONE | MAPLE_FUNC_AR_GUN | MAPLE_FUNC_LIGHT_GUN);
-  const uint32_t knownMask = MAPLE_FUNC_CONTROLLER | accessoryMask;
+  // Only a device the Dreamcast reader can use selects Dreamcast. Any other
+  // Maple device (a VMU alone, a microphone, a gun) answers the probe too, but
+  // the reader would find nothing to read and Auto would scan again, switching
+  // input modes every few seconds (and repainting Home) for as long as it is
+  // plugged in.
+  const uint32_t usableMask = MAPLE_FUNC_CONTROLLER | MAPLE_FUNC_MOUSE | MAPLE_FUNC_KEYBOARD;
 
   const uint8_t directAddrs[] = { 0x20, 0x40, 0x80 };
   for (uint8_t i = 0; i < sizeof(directAddrs); ++i) {
@@ -192,9 +195,9 @@ AutoDetectResult AutoDetector::probeDreamcast(const autodetect_pins_t& pins, boo
     if (!probe.probeDeviceInfo(directAddrs[i], &nativeFunc, &swappedFunc, &sender, &responseLen)) {
       continue;
     }
-    bool hasKnownFunc = ((nativeFunc & knownMask) != 0) || ((swappedFunc & knownMask) != 0);
+    bool hasUsableFunc = ((nativeFunc & usableMask) != 0) || ((swappedFunc & usableMask) != 0);
     bool senderValid = (sender != 0);
-    if (responseLen >= 7 && hasKnownFunc && senderValid) {
+    if (responseLen >= 7 && hasUsableFunc && senderValid) {
       probe.end();
       return AUTODETECT_DREAMCAST;
     }
@@ -202,7 +205,6 @@ AutoDetectResult AutoDetector::probeDreamcast(const autodetect_pins_t& pins, boo
 
   uint16_t readOkStart = maple_read_ok;
   uint32_t lastSeenFuncStart = probe.getLastSeenFunction();
-  uint32_t accessoryFuncStart = probe.getAccessoryFunctionMask();
   uint8_t devinfoSenderStart = maple_last_devinfo_sender;
   uint8_t devinfoLenStart = maple_last_devinfo_len;
   uint32_t devinfoNativeStart = maple_last_devinfo_func_native;
@@ -212,20 +214,13 @@ AutoDetectResult AutoDetector::probeDreamcast(const autodetect_pins_t& pins, boo
   uint32_t start = millis();
   while (millis() - start < timeoutMs) {
     probe.update();
-    if (probe.isConnected() && (probe.hasFunction(MAPLE_FUNC_CONTROLLER) ||
-                                probe.hasFunction(MAPLE_FUNC_MOUSE))) {
+    if (probe.isConnected() && probe.hasFunction(usableMask)) {
       probe.end();
       return AUTODETECT_DREAMCAST;
     }
 
     uint32_t seenFunc = probe.getLastSeenFunction();
-    if (seenFunc != lastSeenFuncStart && (seenFunc & knownMask) != 0) {
-      probe.end();
-      return AUTODETECT_DREAMCAST;
-    }
-
-    uint32_t accessoryFunc = probe.getAccessoryFunctionMask();
-    if (accessoryFunc != accessoryFuncStart && (accessoryFunc & accessoryMask) != 0) {
+    if (seenFunc != lastSeenFuncStart && (seenFunc & usableMask) != 0) {
       probe.end();
       return AUTODETECT_DREAMCAST;
     }
@@ -238,9 +233,9 @@ AutoDetectResult AutoDetector::probeDreamcast(const autodetect_pins_t& pins, boo
     if (maple_read_ok != readOkStart && devinfoChanged && maple_last_devinfo_len >= 7) {
       uint32_t nativeFunc = maple_last_devinfo_func_native;
       uint32_t swappedFunc = maple_last_devinfo_func_swapped;
-      bool hasKnownFunc = ((nativeFunc & knownMask) != 0) || ((swappedFunc & knownMask) != 0);
+      bool hasUsableFunc = ((nativeFunc & usableMask) != 0) || ((swappedFunc & usableMask) != 0);
       bool senderValid = (maple_last_devinfo_sender != 0);
-      if (!hasKnownFunc || !senderValid) {
+      if (!hasUsableFunc || !senderValid) {
         autoDetectDelay(4);
         continue;
       }

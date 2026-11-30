@@ -1,4 +1,5 @@
 #include "menu_item_handlers_internal.h"
+#include "menu_start_shortcuts.h"
 
 namespace menu_item_handlers_internal {
 
@@ -83,8 +84,12 @@ void handle_item_hotkeys(menu_item_action action) {
       break;
     case item_action_change:
     case item_action_change_prev:
+#if ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS && defined(USE_I2C_DISPLAY)
+      openStartShortcutsPage();
+#else
       hotkeys_submenu_active = true;
       hotkeys_submenu_cursor = 0;
+#endif
       break;
     case item_action_reset:
     case item_action_apply:

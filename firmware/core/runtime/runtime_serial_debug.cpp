@@ -71,6 +71,7 @@ extern "C" uint32_t adapt_tinyusb_hub_debug_word(uint8_t slot, uint8_t field);
 #include "../../menu/menu_runtime_state.h"
 #include "../../menu/menu_working_state.h"
 #include "../../output/output_runtime_state.h"
+#include "../../output/output_persona_availability.h"
 #include "../../output/runtime/output_loop_runtime.h"
 #include "../../platform/latency_service_mask.h"
 #include "../../platform/latency_trace_gpio.h"
@@ -469,7 +470,7 @@ bool parseRuntimeOutputModeToken(const char* token, outputMode_t* mode) {
   if (serialTokenEquals(token, "KEYBOARD") ||
       serialTokenEquals(token, "KBD") ||
       serialTokenEquals(token, "MAME")) {
-    *mode = OUTPUT_KEYBOARD;
+    *mode = foldUnbuiltOutputPersona(OUTPUT_KEYBOARD);
     return true;
   }
   return false;
@@ -482,6 +483,9 @@ bool parseWindowsOutputToken(const char* token, uint8_t* winOutput) {
     case OUTPUT_HID:
     case OUTPUT_MISTER: *winOutput = HOST_OUTPUT_PREFERENCE_DINPUT; break;
     case OUTPUT_XINPUT2P: *winOutput = HOST_OUTPUT_PREFERENCE_XINPUT; break;
+#if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
+    case OUTPUT_ROTARY_MOUSE:
+#endif
     case OUTPUT_KEYBOARD: *winOutput = HOST_OUTPUT_PREFERENCE_KEYBOARD; break;
     case OUTPUT_XBOXONE: *winOutput = HOST_OUTPUT_PREFERENCE_XBOXONE; break;
     case OUTPUT_PS3: *winOutput = HOST_OUTPUT_PREFERENCE_PS3; break;
@@ -2042,133 +2046,76 @@ void printHidMappingProfileStatus() {
 void printAuthSidecarSerialStatus(Print& out) {
   const PsAuthDongleStatus auth = ps_auth_dongle_status();
 
-  out.print(F("PSAUTH SUP="));
-  out.print(auth.supported ? 1 : 0);
-  out.print(F(" CONN="));
-  out.print(auth.connected ? 1 : 0);
-  out.print(F(" READY="));
-  out.print(auth.signature_ready ? 1 : 0);
-  out.print(F(" BUSY="));
-  out.print(auth.busy ? 1 : 0);
-  out.print(F(" S5UNLOCK="));
-  out.print(auth.s5_unlocked ? 1 : 0);
-  out.print(F(" ROOT="));
-  out.print((int)auth.root_port);
-  out.print(F(" DEV="));
-  out.print((int)auth.dev_addr);
-  out.print(F(" IF="));
-  out.print((int)auth.instance);
-  out.print(F(" VID=0x"));
-  out.print(auth.vid, HEX);
-  out.print(F(" PID=0x"));
-  out.print(auth.pid, HEX);
-  out.print(F(" LASTVID=0x"));
-  out.print(auth.last_vid, HEX);
-  out.print(F(" LASTPID=0x"));
-  out.print(auth.last_pid, HEX);
-  out.print(F(" DESC="));
-  out.print(auth.last_desc_len);
-  out.print(F(" RC="));
-  out.print((int)auth.last_report_count);
-  out.print(F(" CAND="));
-  out.print(auth.last_descriptor_candidate ? 1 : 0);
-  out.print(F(" PROTO="));
-  out.print((int)auth.protocol);
-  out.print(F(" ERR="));
-  out.print((int)auth.last_error);
-  out.print(F(" ST="));
-  out.print((int)auth.state);
-  out.print(F(" NP="));
-  out.print((int)auth.nonce_part);
-  out.print(F(" SP="));
-  out.print((int)auth.signature_part);
-  out.print(F(" GET="));
-  out.print(auth.get_report_count);
-  out.print(F(" SET="));
-  out.print(auth.set_report_count);
-  out.print(F(" SENT="));
-  out.print(auth.sent_report_count);
-  out.print(F(" IN="));
-  out.print(auth.input_report_count);
-  out.print(F(" P5RB="));
-  out.print((int)auth.ps5_raw_buttons0, HEX);
-  out.print(F("/"));
-  out.print((int)auth.ps5_raw_buttons1, HEX);
-  out.print(F("/"));
-  out.print((int)auth.ps5_raw_buttons2, HEX);
-  out.print(F(" P5SB="));
-  out.print((int)auth.ps5_signed_buttons0, HEX);
-  out.print(F("/"));
-  out.print((int)auth.ps5_signed_buttons1, HEX);
-  out.print(F("/"));
-  out.print((int)auth.ps5_signed_buttons2, HEX);
-  out.print(F(" P5Q=0x"));
-  out.print((int)auth.ps5_hash_flags, HEX);
-  out.print(F(" P5M="));
-  out.print(auth.ps5_hash_mismatch_count);
-  out.print(F(" P5PREP="));
-  out.print(auth.ps5_prepare_count);
-  out.print(F(" P5HOST="));
-  out.print(auth.ps5_host_submit_count);
-  out.print(F(" P5BUSY="));
-  out.print(auth.ps5_queue_busy_count);
-  out.print(F(" P5TO="));
-  out.print(auth.ps5_hash_timeout_count);
-  out.print(F(" P5HDT="));
-  out.print(auth.ps5_last_host_delta_us);
-  out.print(F(" P5DDT="));
-  out.print(auth.ps5_last_dongle_delta_us);
-  out.print(F(" P5HAGE="));
-  out.print(auth.ps5_host_age_us);
-  out.print(F(" P5DAGE="));
-  out.print(auth.ps5_dongle_age_us);
-  out.print(F(" P5IAGE="));
-  out.print(auth.ps5_inflight_age_us);
-  out.print(F(" P5ILEN="));
-  out.println(auth.last_dongle_input_len);
+  // One formatted line, not ~100 prints: the same text in less flash.
+  static char line[720];
+  snprintf(line, sizeof(line),
+           "PSAUTH SUP=%u CONN=%u READY=%u BUSY=%u S5UNLOCK=%u ROOT=%u DEV=%u "
+           "IF=%u VID=0x%X PID=0x%X LASTVID=0x%X LASTPID=0x%X DESC=%u RC=%u "
+           "CAND=%u PROTO=%u ERR=%u ST=%u NP=%u SP=%u GET=%lu SET=%lu "
+           "SENT=%lu IN=%lu P5RB=%X/%X/%X P5SB=%X/%X/%X P5Q=0x%X P5M=%lu "
+           "P5PREP=%lu P5HOST=%lu P5BUSY=%lu P5TO=%lu P5HDT=%lu P5DDT=%lu "
+           "P5HAGE=%lu P5DAGE=%lu P5IAGE=%lu P5ILEN=%u",
+           auth.supported ? 1u : 0u, auth.connected ? 1u : 0u,
+           auth.signature_ready ? 1u : 0u, auth.busy ? 1u : 0u,
+           auth.s5_unlocked ? 1u : 0u, (unsigned)auth.root_port,
+           (unsigned)auth.dev_addr, (unsigned)auth.instance,
+           (unsigned)auth.vid, (unsigned)auth.pid, (unsigned)auth.last_vid,
+           (unsigned)auth.last_pid, (unsigned)auth.last_desc_len,
+           (unsigned)auth.last_report_count,
+           auth.last_descriptor_candidate ? 1u : 0u, (unsigned)auth.protocol,
+           (unsigned)auth.last_error, (unsigned)auth.state,
+           (unsigned)auth.nonce_part, (unsigned)auth.signature_part,
+           (unsigned long)auth.get_report_count,
+           (unsigned long)auth.set_report_count,
+           (unsigned long)auth.sent_report_count,
+           (unsigned long)auth.input_report_count,
+           (unsigned)auth.ps5_raw_buttons0, (unsigned)auth.ps5_raw_buttons1,
+           (unsigned)auth.ps5_raw_buttons2, (unsigned)auth.ps5_signed_buttons0,
+           (unsigned)auth.ps5_signed_buttons1,
+           (unsigned)auth.ps5_signed_buttons2, (unsigned)auth.ps5_hash_flags,
+           (unsigned long)auth.ps5_hash_mismatch_count,
+           (unsigned long)auth.ps5_prepare_count,
+           (unsigned long)auth.ps5_host_submit_count,
+           (unsigned long)auth.ps5_queue_busy_count,
+           (unsigned long)auth.ps5_hash_timeout_count,
+           (unsigned long)auth.ps5_last_host_delta_us,
+           (unsigned long)auth.ps5_last_dongle_delta_us,
+           (unsigned long)auth.ps5_host_age_us,
+           (unsigned long)auth.ps5_dongle_age_us,
+           (unsigned long)auth.ps5_inflight_age_us,
+           (unsigned)auth.last_dongle_input_len);
+  out.println(line);
+
+  ps_auth_dongle_s5_format_status(line, sizeof(line));
+  out.println(line);
 
 #ifdef ENABLE_EXPERIMENTAL_XBOXONE_OUTPUT
   const XboxOneAuthSidecarStatus xbone = xbone_auth_passthrough_status();
-  out.print(F("XBAUTH SUP="));
-  out.print(xbone.supported ? 1 : 0);
-  out.print(F(" MNT="));
-  out.print(xbone.mounted ? 1 : 0);
-  out.print(F(" RDY="));
-  out.print(xbone.dongle_ready ? 1 : 0);
-  out.print(F(" AUTH="));
-  out.print(xbone.auth_completed ? 1 : 0);
-  out.print(F(" REM="));
-  out.print(xbone.donor_removable ? 1 : 0);
-  out.print(F(" CAND="));
-  out.print((int)xbone.candidate_count);
-  out.print(F(" DEV="));
-  out.print((int)xbone.dev_addr);
-  out.print('/');
-  out.print((int)xbone.instance);
-  out.print(F(" VID=0x"));
-  out.print(xbone.vid, HEX);
-  out.print(F(" PID=0x"));
-  out.print(xbone.pid, HEX);
-  out.print(F(" ST="));
-  out.print((int)xbone.state);
-  out.print(F(" CMD=0x"));
-  out.print((int)xbone.last_command, HEX);
-  out.print(F(" SEQ="));
-  out.print((int)xbone.last_sequence);
-  out.print(F(" LEN="));
-  out.print(xbone.last_length);
-  out.print(F(" CNT="));
-  out.print(xbone.mount_count);
-  out.print('/');
-  out.print(xbone.input_count);
-  out.print('/');
-  out.print(xbone.sent_count);
-  out.print(F(" Q="));
-  out.print(xbone.queue_count);
-  out.print('/');
-  out.print(xbone.queue_drop_count);
-  out.print(F(" BAD="));
-  out.print(xbone.invalid_count);
+  snprintf(line, sizeof(line),
+           "XBAUTH SUP=%lu MNT=%lu RDY=%lu AUTH=%lu REM=%lu CAND=%lu DEV=%lu/%lu V"
+           "ID=0x%lX PID=0x%lX ST=%lu CMD=0x%lX SEQ=%lu LEN=%lu CNT=%lu/%lu/%lu Q="
+           "%lu/%lu BAD=%lu",
+           xbone.supported ? 1ul : 0ul,
+           xbone.mounted ? 1ul : 0ul,
+           xbone.dongle_ready ? 1ul : 0ul,
+           xbone.auth_completed ? 1ul : 0ul,
+           xbone.donor_removable ? 1ul : 0ul,
+           (unsigned long)xbone.candidate_count,
+           (unsigned long)xbone.dev_addr,
+           (unsigned long)xbone.instance,
+           (unsigned long)xbone.vid,
+           (unsigned long)xbone.pid,
+           (unsigned long)xbone.state,
+           (unsigned long)xbone.last_command,
+           (unsigned long)xbone.last_sequence,
+           (unsigned long)xbone.last_length,
+           (unsigned long)xbone.mount_count,
+           (unsigned long)xbone.input_count,
+           (unsigned long)xbone.sent_count,
+           (unsigned long)xbone.queue_count,
+           (unsigned long)xbone.queue_drop_count,
+           (unsigned long)xbone.invalid_count);
+  out.print(line);
   out.print(F(" INV="));
   out.print(xbone.last_invalid_length);
   out.print('/');
@@ -2201,72 +2148,45 @@ void printAuthSidecarSerialStatus(Print& out) {
   out.println(xbone.wake_fail_count);
 
   const XboxOneOutputStatus xboneOut = xboxone_output_status();
-  out.print(F("XBOUT SUP="));
-  out.print(xboneOut.supported ? 1 : 0);
-  out.print(F(" MNT="));
-  out.print(xboneOut.mounted ? 1 : 0);
-  out.print(F(" RDY="));
-  out.print(xboneOut.ready ? 1 : 0);
-  out.print(F(" AUTH="));
-  out.print(xboneOut.auth_ready ? 1 : 0);
-  out.print(F(" USB="));
-  out.print(xboneOut.usb_inited ? 1 : 0);
-  out.print('/');
-  out.print(xboneOut.usb_connected ? 1 : 0);
-  out.print('/');
-  out.print(xboneOut.usb_mounted ? 1 : 0);
-  out.print('/');
-  out.print(xboneOut.usb_suspended ? 1 : 0);
-  out.print(F(" BEGIN="));
-  out.print(xboneOut.begin_attempted ? 1 : 0);
-  out.print('/');
-  out.print(xboneOut.begin_ok ? 1 : 0);
-  out.print(F(" DESC="));
-  out.print(xboneOut.descriptor_query_count);
-  out.print('/');
-  out.print(xboneOut.descriptor_build_count);
-  out.print('/');
-  out.print(xboneOut.descriptor_failure_count);
-  out.print(F(" ST="));
-  out.print((int)xboneOut.state);
-  out.print(F(" EP="));
-  out.print(xboneOut.ep_in, HEX);
-  out.print('/');
-  out.print(xboneOut.ep_out, HEX);
-  out.print(F(" CMD=0x"));
-  out.print((int)xboneOut.last_command, HEX);
-  out.print(F(" SEQ="));
-  out.print((int)xboneOut.last_sequence);
-  out.print(F(" LEN="));
-  out.print(xboneOut.last_len);
-  out.print(F(" IO="));
-  out.print(xboneOut.out_count);
-  out.print('/');
-  out.print(xboneOut.in_count);
-  out.print(F(" Q="));
-  out.print(xboneOut.queue_count);
-  out.print('/');
-  out.print(xboneOut.queue_drop_count);
-  out.print(F(" AUTHIO="));
-  out.print(xboneOut.auth_console_count);
-  out.print('/');
-  out.print(xboneOut.auth_dongle_count);
-  out.print(F(" REC="));
-  out.print(xboneOut.auth_donor_restart_count);
-  out.print(F(" VCTRL="));
-  out.print(xboneOut.control_count);
-  out.print(F(" SETUP="));
-  out.print(xboneOut.setup_request_count);
-  out.print(':');
-  out.print(xboneOut.last_control_type, HEX);
-  out.print('/');
-  out.print(xboneOut.last_control_request, HEX);
-  out.print('/');
-  out.print(xboneOut.last_control_value, HEX);
-  out.print('/');
-  out.print(xboneOut.last_control_index, HEX);
-  out.print('/');
-  out.println(xboneOut.last_control_length);
+  snprintf(line, sizeof(line),
+           "XBOUT SUP=%lu MNT=%lu RDY=%lu AUTH=%lu USB=%lu/%lu/%lu/%lu BEGIN=%lu/%"
+           "lu DESC=%lu/%lu/%lu ST=%lu EP=%lX/%lX CMD=0x%lX SEQ=%lu LEN=%lu IO=%lu"
+           "/%lu Q=%lu/%lu AUTHIO=%lu/%lu REC=%lu VCTRL=%lu SETUP=%lu:%lX/%lX/%lX/"
+           "%lX/%lu",
+           xboneOut.supported ? 1ul : 0ul,
+           xboneOut.mounted ? 1ul : 0ul,
+           xboneOut.ready ? 1ul : 0ul,
+           xboneOut.auth_ready ? 1ul : 0ul,
+           xboneOut.usb_inited ? 1ul : 0ul,
+           xboneOut.usb_connected ? 1ul : 0ul,
+           xboneOut.usb_mounted ? 1ul : 0ul,
+           xboneOut.usb_suspended ? 1ul : 0ul,
+           xboneOut.begin_attempted ? 1ul : 0ul,
+           xboneOut.begin_ok ? 1ul : 0ul,
+           (unsigned long)xboneOut.descriptor_query_count,
+           (unsigned long)xboneOut.descriptor_build_count,
+           (unsigned long)xboneOut.descriptor_failure_count,
+           (unsigned long)xboneOut.state,
+           (unsigned long)xboneOut.ep_in,
+           (unsigned long)xboneOut.ep_out,
+           (unsigned long)xboneOut.last_command,
+           (unsigned long)xboneOut.last_sequence,
+           (unsigned long)xboneOut.last_len,
+           (unsigned long)xboneOut.out_count,
+           (unsigned long)xboneOut.in_count,
+           (unsigned long)xboneOut.queue_count,
+           (unsigned long)xboneOut.queue_drop_count,
+           (unsigned long)xboneOut.auth_console_count,
+           (unsigned long)xboneOut.auth_dongle_count,
+           (unsigned long)xboneOut.auth_donor_restart_count,
+           (unsigned long)xboneOut.control_count,
+           (unsigned long)xboneOut.setup_request_count,
+           (unsigned long)xboneOut.last_control_type,
+           (unsigned long)xboneOut.last_control_request,
+           (unsigned long)xboneOut.last_control_value,
+           (unsigned long)xboneOut.last_control_index,
+           (unsigned long)xboneOut.last_control_length);
+  out.println(line);
   if (xboxone_windows_multi_enabled()) {
     const uint8_t slotCount = xboxone_windows_multi_slot_count();
     out.print(F("GIPLAB SLOTS="));
@@ -2901,7 +2821,7 @@ void handleRuntimeSerialCommand() {
       runtimeDebugCdc.println(F("OK:REBOOT"));
       runtimeDebugCdc.flush();
       delay(20);
-      reboot();
+      reboot(/*rediscoverMixedInput=*/true);
     } else if (serialCommandEquals("B") ||
                serialCommandEquals("BOOT") ||
                serialCommandEquals("BOOTLOADER")) {

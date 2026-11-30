@@ -18,6 +18,10 @@
 #include "trigger_button_policy.h"
 #include "../platform/latency_service_mask.h"
 #include "../output/output_runtime_state.h"
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+#include "../input/mixed/input_mixed_runtime_state.h"
+#include "../input/mixed/mixed_controller_settings.h"
+#endif
 
 namespace {
 
@@ -38,8 +42,15 @@ enum ControllerRuntimeFeature : uint16_t {
 uint16_t runtimeFeatureMask = 0;
 bool runtimeFeatureMaskInitialized = false;
 DeviceEnum runtimeFeatureMaskMode = RZORD_AUTODETECT;
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+bool runtimeFeatureMaskMixed = false;
+#endif
 
 uint16_t __not_in_flash_func(refreshRuntimeFeatureMask)(bool updated) {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  const bool mixed = inputMixedModeActive();
+  if (runtimeFeatureMaskMixed != mixed) runtimeFeatureMaskInitialized = false;
+#endif
   if (runtimeFeatureMaskInitialized && !updated &&
       runtimeFeatureMaskMode == deviceMode) {
     return runtimeFeatureMask;
@@ -88,6 +99,22 @@ uint16_t __not_in_flash_func(refreshRuntimeFeatureMask)(bool updated) {
     mask |= RUNTIME_FEATURE_JAGUAR_ROTARY;
   }
 #endif
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  if (mixed) {
+    // The shared flags were derived from the primary family's settings.
+    // Run per-port features and keep legacy global merge/chords disabled.
+    mask &= ~(RUNTIME_FEATURE_CHORD_REMAP | RUNTIME_FEATURE_CLASSIC_MERGE |
+              RUNTIME_FEATURE_ANALOG_CALIBRATION);
+    mask |= RUNTIME_FEATURE_BUTTON_REMAP | RUNTIME_FEATURE_TURBO |
+            RUNTIME_FEATURE_FINAL_DEADZONE;
+#ifdef ENABLE_INPUT_N64
+    if (inputMixedPortMode(0) == RZORD_N64 || inputMixedPortMode(1) == RZORD_N64) {
+      mask |= RUNTIME_FEATURE_OUTPUT_BUTTON_MAP;
+    }
+#endif
+  }
+  runtimeFeatureMaskMixed = mixed;
+#endif
   runtimeFeatureMask = mask;
   runtimeFeatureMaskInitialized = true;
   runtimeFeatureMaskMode = deviceMode;
@@ -132,6 +159,9 @@ void __not_in_flash_func(processPolledInputFrame)(bool updated) {
   for (uint8_t i = 0; i < max_devices && i < MAX_USB_OUT; ++i) {
     controller_state_t& frame = controllerFrame(i);
     if (frame.connected) {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+      const uint8_t trigger_mode = mixedControllerTriggerMode(i);
+#endif
       applyAnalogOnlyTriggerButtons(frame, trigger_mode, triggerOutput);
     }
   }

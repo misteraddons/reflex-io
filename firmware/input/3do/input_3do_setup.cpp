@@ -7,6 +7,17 @@ const input_3do_config_t input_3do_config[] = {
 
 RZInput3do::RZInput3do() : RZInputModule() {}
 
+RZInput3do::~RZInput3do() {
+  if (usesSinglePhysicalPort()) {
+    for (uint8_t i = 0; i < input_ports; ++i) {
+      if (tdo[i] == nullptr) continue;
+      pinMode(input_3do_config[i].clk, INPUT_PULLUP);
+      pinMode(input_3do_config[i].out, INPUT_PULLUP);
+    }
+  }
+  releaseInputPortObjects(tdo);
+}
+
 const char* RZInput3do::getUsbId() {
   return "RZR3do";
 }
@@ -24,8 +35,10 @@ void RZInput3do::setup() {
   setInputPortCount(input_ports);
 
   pollInterval = 500;
+  const bool singlePort = usesSinglePhysicalPort();
 
   for (uint8_t i = 0; i < MAX_USB_OUT; ++i) {
+    if (singlePort && (i >= input_ports || !physical_port_enabled(i))) continue;
     dtype[i] = THREEDO_DEVICE_NONE;
     controller_state_t& frame = inputFrame(i);
     frame.HAS_BTN_SELECT = 1;
@@ -33,6 +46,7 @@ void RZInput3do::setup() {
   }
 
   for (uint8_t i = 0; i < input_ports; ++i) {
+    if (!physical_port_enabled(i)) continue;
     input_3do_config_t c = input_3do_config[i];
     tdo[i] = new ThreedoPort(c.clk, c.out, c.in);
     tdo[i]->begin();
@@ -45,6 +59,10 @@ void RZInput3do::setup() {
 void RZInput3do::setup2() {
   uint8_t total_controller_ports = 0;
   for (uint8_t i = 0; i < input_ports; ++i) {
+    if (!physical_port_enabled(i)) {
+      ++total_controller_ports;
+      continue;
+    }
     setPortLed(i, HIGH);
     if (tdo[i]->getControllerCount() > 1) {
       total_controller_ports += THREEDO_MAX_CTRL;

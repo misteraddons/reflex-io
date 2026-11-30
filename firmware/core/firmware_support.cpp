@@ -12,6 +12,9 @@
 #include "../features/n64_capture/n64_capture.h"
 #include "../features/host_capture/host_capture.h"
 #include "../features/output_trial/output_trial.h"
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+#include "../input/autodetect/input_autodetect_runtime.h"
+#endif
 
 #ifdef ADAPT_FEATURE_RESET_BUTTON
 ButtonHandler resetButton(PIN_RESET_BTN, true, BTN_RESET_LONG_PRESS_MS);
@@ -40,11 +43,14 @@ bool prepareForFirmwareReset(void) {
   return true;
 }
 
-void reboot(void) {
+void reboot([[maybe_unused]] bool rediscoverMixedInput) {
   if (productDeferIntentionalReset()) return;
   if (!prepareForFirmwareReset()) {
     return;
   }
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  if (rediscoverMixedInput) requestMixedBootDiscoveryForReboot();
+#endif
   productMarkIntentionalReset();
 #if defined(ADAPT_FEATURE_N64_CAPTURE)
   n64CaptureBeforeReboot();

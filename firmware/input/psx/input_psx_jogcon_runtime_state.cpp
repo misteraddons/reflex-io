@@ -1,3 +1,4 @@
+#include "../../product_config.h"
 #include "input_psx_jogcon_runtime_state.h"
 
 byte ff = 0;
@@ -9,6 +10,9 @@ uint8_t sp_div = 0;
 int16_t sp_max = 0;
 int16_t sp_half = 0;
 uint16_t jogcon_counter = 0;
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+JogconHomeControls jogconHomeControls[2]{};
+#endif
 uint16_t jogcon_newcnt = 0;
 uint16_t jogcon_cleancnt = 0;
 uint16_t jogcon_newbtn = 0;

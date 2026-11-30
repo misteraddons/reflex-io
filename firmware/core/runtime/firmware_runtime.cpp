@@ -176,6 +176,9 @@ void runFirmwareSetup() {
   loadPersistedBootConfiguration();
   restoreInputModeFromScratchRegisters();
   auto_output_boot_state_t autoOutputBootState = restoreAutoOutputBootState();
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  if (!resolveSavedMixedInputAtBoot(autoOutputBootState.autoOutputResolvedBoot))
+#endif
   resolveAutomaticSwitchProfileInputAtBoot(
       autoOutputBootState.autoOutputResolvedBoot);
   initializeRuntimeSettingsFromStorage();

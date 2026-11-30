@@ -2,8 +2,18 @@
 
 #include "../../core/device_mode.h"
 #include "input_runtime_output_bridge.h"
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+#include "../../input/mixed/input_mixed_runtime_state.h"
+#endif
 
 inline bool inputModeBcdPlatform(DeviceEnum mode, uint8_t& platform, uint8_t& platformSub) {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  if (inputMixedModeActive()) {
+    platform = BCD_PLAT_NES;
+    platformSub = BCD_MIXED_NES_DREAMCAST_PLATFORM_SUB;
+    return true;
+  }
+#endif
   platformSub = 0;
   switch (mode) {
     #ifdef ENABLE_INPUT_N64

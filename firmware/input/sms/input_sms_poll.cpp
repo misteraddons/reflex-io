@@ -100,6 +100,7 @@ bool __not_in_flash_func(RZInputSms::poll)() {
   }
 
   for (uint8_t port = 0; port < input_ports && port < MAX_USB_OUT; ++port) {
+    if (!physical_port_enabled(port)) continue;
     const input_sms_config_t& pins = input_sms_config[port];
 
     if (!isJPC) {
@@ -252,6 +253,7 @@ bool __not_in_flash_func(RZInputSms::poll)() {
 void __attribute__((noinline)) RZInputSms::queueDrivingMotion(outputMode_t output,
                                                               uint8_t gain, bool reverse) {
   for (uint8_t port = 0; port < input_ports && port < MAX_USB_OUT; ++port) {
+    if (!physical_port_enabled(port)) continue;
     drivingMotion[port].sample(port, drivingStep[port], drivingActive[port], output,
                                gain, reverse);
   }
@@ -264,14 +266,13 @@ void __attribute__((noinline)) RZInputSms::queueDrivingMotion(outputMode_t outpu
 // as a native mouse until a run of pad-like packets returns it to pad reading.
 void __attribute__((noinline)) RZInputSms::serviceSportsPad(uint8_t port, uint32_t nowUs) {
   using namespace sms_sports_pad;
-  if (port >= input_ports || port >= MAX_USB_OUT) return;
+  if (port >= input_ports || port >= MAX_USB_OUT || !physical_port_enabled(port)) return;
   SmsSportsPadPort& sports = sportsPad[port];
   const input_sms_config_t& pins = input_sms_config[port];
   controller_state_t& frame = inputFrame(port);
   if (!sports.active) {
     const uint8_t lines = readSmsLines(pins);
-    if (drivingActive[port] || !physical_port_enabled(port) ||
-        (lines != 0x0F && lines != 0 && lines != sports.tail)) {
+    if (drivingActive[port] || (lines != 0x0F && lines != 0 && lines != sports.tail)) {
       sports.confirm = 0;
       sports.dueUs = nowUs + kProbeIntervalUs;
       return;

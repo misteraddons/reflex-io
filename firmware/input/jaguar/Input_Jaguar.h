@@ -40,7 +40,7 @@ class RZInputJaguar : public RZInputModule {
 
   public:
     RZInputJaguar();
-    ~RZInputJaguar() override { releaseInputPortObjects(jag); }
+    ~RZInputJaguar() override;
 
     const char* getUsbId() override;
     void configureBcdDeviceVersion() override;

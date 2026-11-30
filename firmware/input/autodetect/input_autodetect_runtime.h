@@ -79,6 +79,15 @@ constexpr uint32_t inputAutoDetectBootSettleMs() {
 }
 
 constexpr uint8_t kAutoInputResolveSourceAutoHomeReenum = 6;
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+constexpr uint8_t kAutoInputResolveSourceMixedBootContinuation = 8;
+constexpr uint32_t kMixedBootDreamcastRetryAtMs = 4000;
+void beginMixedBootDiscovery(bool requested);
+bool mixedBootDiscoveryAllowed();
+void finishMixedBootDiscovery();
+void requestMixedBootDiscoveryForReboot();
+bool preserveMixedBootDiscoveryForOutputReenum();
+#endif
 
 constexpr uint32_t inputAutoDetectInterPortNoHitDelayMs() {
   return 30;

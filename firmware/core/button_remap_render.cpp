@@ -8,10 +8,24 @@ void ButtonRemapMenu::render(DeviceEnum mode) {
 
   display.clear();
   display.setFont(System5x7);
+  display.set1X();
+  const char* title = "Button remap";
+  if (state == REMAP_EDIT_SOURCE) {
+    title = "Press a button";
+#ifdef ENABLE_INPUT_DREAMCAST
+    if (dreamcastTwinStickRemapSelected(mode, get_effective_output_mode())) title = "Choose output";
+#endif
+  }
+  printCenteredMenuTitle(display, title);
 
   renderButtonList(mode);
   renderPadDisplay(mode);
   renderBottomRow();
+}
+
+namespace {
+// Blank columns between the end of the selection bar and the right-hand column.
+constexpr uint8_t kListBarGap = 2;
 }
 
 void ButtonRemapMenu::renderButtonList(DeviceEnum mode) {
@@ -21,18 +35,17 @@ void ButtonRemapMenu::renderButtonList(DeviceEnum mode) {
     uint8_t btn_index = scroll_offset + row;
     if (btn_index >= button_count) break;
 
-    display.setCursor(0, row);
+    display.setCursor(0, row + 1);
 
     bool is_selected = (btn_index == selected_index) && (state == REMAP_NAVIGATE);
     bool is_editing = (btn_index == edit_source_index) && (state == REMAP_EDIT_SOURCE);
 
-    if (is_editing) {
-      display.print(F("*"));
-    } else if (is_selected) {
-      display.print(F(">"));
-    } else {
-      display.print(F(" "));
-    }
+    // The selected row is the inverted bar every menu page uses. The page has
+    // two columns, so the bar ends short of the right-hand one. A row waiting
+    // for its new button keeps the bar and shows '*'.
+    const bool highlighted = is_selected || is_editing;
+    display.setInvertMode(highlighted);
+    display.print(is_editing ? '*' : ' ');
 
     const uint8_t source_slot = getRemapButtonSlot(mode, btn_index);
     const char* src_name = getRemapButtonName(mode, btn_index);
@@ -48,19 +61,16 @@ void ButtonRemapMenu::renderButtonList(DeviceEnum mode) {
     if (source_slot != 0xFF && target_slot != source_slot) {
       display.print(F("!"));
     }
+    if (highlighted) {
+      while (display.col() < PAD_START_COL - kListBarGap) display.ssd1306WriteRamBuf(0);
+      display.setInvertMode(false);
+    }
   }
 
-  if (state == REMAP_EDIT_SOURCE) {
-    display.setCursor(0, 6);
-    display.print(F("Press btn.."));
-  }
 }
 
 void ButtonRemapMenu::renderPadDisplay(DeviceEnum mode) {
   display.setFont(System5x7);
-
-  display.setCursor(PAD_START_COL, 0);
-  display.print("In > Out");
 
   uint8_t remap_count = 0;
   for (uint8_t i = 0; i < button_count; i++) {
@@ -77,6 +87,15 @@ void ButtonRemapMenu::renderPadDisplay(DeviceEnum mode) {
     display.print("From:");
     display.setCursor(PAD_START_COL, 4);
     display.print(getRemapButtonName(mode, edit_source_index));
+#ifdef ENABLE_INPUT_DREAMCAST
+    if (dreamcastTwinStickRemapSelected(mode, get_effective_output_mode())) {
+      display.setCursor(PAD_START_COL, 5);
+      display.print("Cycle");
+      display.setCursor(PAD_START_COL, 6);
+      display.print("then OK");
+      return;
+    }
+#endif
     display.setCursor(PAD_START_COL, 5);
     display.print("Press");
     display.setCursor(PAD_START_COL, 6);

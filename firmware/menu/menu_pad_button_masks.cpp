@@ -5,12 +5,39 @@
 #include "../core/controller_frame_state.h"
 #include "../core/controller_output_cache_state.h"
 #include "../core/device_runtime_state.h"
+#if defined(ENABLE_INPUT_N64) || defined(ENABLE_INPUT_GAMECUBE)
+#include "../core/n64_output_helpers.h"
+#endif
+#ifdef ENABLE_INPUT_DREAMCAST
+#include "../core/dreamcast_twin_stick.h"
+#endif
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+#include "../input/mixed/mixed_controller_settings.h"
+#endif
 #include "../input/shared/input_button_bits.h"
 #include "../output/output_runtime_state.h"
 
 #include <cstring>
 
 namespace {
+
+#if defined(ENABLE_INPUT_N64) || defined(ENABLE_INPUT_GAMECUBE)
+DeviceEnum joybusOledMode(uint8_t port, const controller_state_t& frame) {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  const auto mode = mixedControllerMode(port);
+#else
+  (void)port;
+  const auto mode = deviceMode;
+#endif
+  if (mode == RZORD_N64 || mode == RZORD_GAMECUBE || mode == RZORD_GBA) {
+    // The native Joybus driver can detect a different pad on each port.
+    if (controllerFrameTypeNameIsN64(frame)) return RZORD_N64;
+    if (controllerFrameTypeNameIsGameCube(frame)) return RZORD_GAMECUBE;
+    if (std::strcmp(frame.controller_type_name, "GBA") == 0) return RZORD_GBA;
+  }
+  return mode;
+}
+#endif
 
 void addVirtualBoyOledMask(const controller_state_t& r, uint32_t& mask) {
 #ifdef ENABLE_INPUT_VBOY
@@ -61,10 +88,21 @@ uint32_t buildButtonMaskFromDigitalButtons(uint32_t buttons) {
 uint32_t buildButtonMaskFromReport(uint8_t index) {
   if (index >= MAX_USB_OUT) return 0;
   const controller_state_t& r = controllerFrameConst(index);
-  uint32_t mask = buildButtonMaskFromDigitalButtons(r.digital_buttons);
+  uint32_t buttons = r.digital_buttons;
+#ifdef ENABLE_INPUT_DREAMCAST
+  if (deviceMode == RZORD_DREAMCAST && controllerFrameIsDreamcastTwinStick(r)) {
+    // Show physical directions and Pause even when the output routes them
+    // through a stick axis or reuses their button slots for other controls.
+    buttons = raw_input_buttons[index];
+  }
+#endif
+  uint32_t mask = buildButtonMaskFromDigitalButtons(buttons);
 
+  #if defined(ENABLE_INPUT_N64) || defined(ENABLE_INPUT_GAMECUBE)
+  const auto joybusMode = joybusOledMode(index, r);
+  #endif
   #ifdef ENABLE_INPUT_N64
-  if (deviceMode == RZORD_N64) {
+  if (joybusMode == RZORD_N64) {
     if (is_nso_special_active()) {
       if (r.X)  mask |= 0x0040;
       if (r.L3) mask |= 0x0800;
@@ -85,18 +123,18 @@ uint32_t buildButtonMaskFromReport(uint8_t index) {
   #endif
 
   #ifdef ENABLE_INPUT_GAMECUBE
-  if (deviceMode == RZORD_GAMECUBE && r.R1) {
+  if (joybusMode == RZORD_GAMECUBE && r.R1) {
     // GameCube Z is carried as R1 in the input frame. The compact GameCube
     // layout reserves the Select display slot for its dedicated Z glyph.
     mask |= 0x2000;
   }
   #endif
 
-  if (r.EXTRA & 0x01) mask |= 0x20000;
-  if (r.EXTRA & 0x02) mask |= 0x40000;
-  if (r.EXTRA & 0x04) mask |= 0x80000;
-  if (r.EXTRA & 0x08) mask |= 0x100000;
-  if (r.EXTRA & 0x10) mask |= 0x200000;
+  if (buttons & INPUT_EXTRA0) mask |= 0x20000;
+  if (buttons & INPUT_EXTRA1) mask |= 0x40000;
+  if (buttons & INPUT_EXTRA2) mask |= 0x80000;
+  if (buttons & INPUT_EXTRA3) mask |= 0x100000;
+  if (buttons & INPUT_EXTRA4) mask |= 0x200000;
   addVirtualBoyOledMask(r, mask);
 
   return mask;

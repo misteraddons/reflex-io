@@ -63,3 +63,7 @@ bool mappingExportStoreRead(MappingExportList& list);
 uint8_t mappingExportStoreCount();
 
 bool mappingExportStoreClear();
+// Before reclaiming the legacy overlapping sector, copy any valid cache to
+// the dedicated journaled sector and verify it. Unknown data fails closed.
+bool mappingExportStoreMigrateLegacy();
+bool mappingExportStoreLegacyPresent();

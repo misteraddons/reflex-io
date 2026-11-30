@@ -261,6 +261,7 @@ void RZInputPce::flushPendingWebhidRawData() {
 bool __not_in_flash_func(RZInputPce::poll)() {
   beginPollCycle();
 
+  const bool singlePort = usesSinglePhysicalPort();
   uint8_t port_controller_count[input_ports] = {0};
   bool port_raw_present[input_ports] = {false};
   uint8_t total_reserved_slots = 0;
@@ -272,7 +273,7 @@ bool __not_in_flash_func(RZInputPce::poll)() {
 #endif
 
   for (uint8_t port = 0; port < input_ports; ++port) {
-    if (port < MAX_USB_OUT) {
+    if (port < MAX_USB_OUT && physical_port_enabled(port)) {
 #ifdef ENABLE_EXPERIMENTAL_CONSOLE_MOUSE
       // A tap cannot prove that an individual mouse slot was unplugged:
       // an empty slot is indistinguishable from repeated -1/-1 reports.
@@ -288,7 +289,8 @@ bool __not_in_flash_func(RZInputPce::poll)() {
       bool hasMouse = false;
       for (uint8_t c = 0; c < PCE_MAX_CTRL; ++c) hasMouse |= mouseType[port][c];
       const uint32_t nowUs = micros();
-      if (!tapActive && !mouseIdlePending[port] && (hasMouse || int32_t(millis() - nextMouseProbeMs[port]) >= 0)) {
+      if (!singlePort && !tapActive && !mouseIdlePending[port] &&
+          (hasMouse || int32_t(millis() - nextMouseProbeMs[port]) >= 0)) {
         mouseIdlePending[port] = true;
         mouseIdleStartUs[port] = nowUs;
       }
@@ -338,14 +340,14 @@ bool __not_in_flash_func(RZInputPce::poll)() {
           }
         }
       } else {
-        pce[port]->update();
+        pce[port]->update(!singlePort);
       }
       if (!portSkipped[port]) {
         port_controller_count[port] = pce[port]->getControllerCount();
         port_raw_present[port] = sweepFresh[port] ? sweepPresent[port] : rawControllerPresent(port);
       }
 #else
-      pce[port]->update();
+      pce[port]->update(!singlePort);
       port_controller_count[port] = pce[port]->getControllerCount();
       port_raw_present[port] = rawControllerPresent(port);
 #endif
@@ -369,6 +371,10 @@ bool __not_in_flash_func(RZInputPce::poll)() {
       break;
 
     uint8_t slotCapacity = portSlotCapacity[port];
+    if (!physical_port_enabled(port)) {
+      slotBase += slotCapacity;
+      continue;
+    }
 #ifdef ENABLE_EXPERIMENTAL_CONSOLE_MOUSE
     if (portSkipped[port]) {
       slotBase += min(slotCapacity, (uint8_t)(MAX_USB_OUT - slotBase));

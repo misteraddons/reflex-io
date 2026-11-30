@@ -63,9 +63,7 @@ bool handleGamesSubmenu(
 
     if (idx < GAME_COUNT) {
       bool selected = (idx == games_submenu_cursor);
-      display.print(selected ? ">" : " ");
-      display.print(game_names[idx]);
-      display.clearToEOL();
+      printMenuCursorLine(display, row + 1, selected, game_names[idx]);
     } else if (idx == GAME_COUNT) {
       printMenuButton(display, "Back", games_submenu_cursor == GAME_COUNT);
       display.clearToEOL();

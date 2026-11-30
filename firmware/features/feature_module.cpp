@@ -42,10 +42,16 @@
 #if defined(ADAPT_FEATURE_OUTPUT_TRIAL)
 #include "output_trial/output_trial.h"
 #endif
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+#include "mixed_ports/mixed_ports_feature.h"
+#endif
 
 namespace {
 
 const FeatureModule* const kFeatureModules[] = {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  &kMixedPortsFeatureModule,
+#endif
 #if defined(ADAPT_FEATURE_OUTPUT_TRIAL)
   &kOutputTrialFeatureModule,
 #endif

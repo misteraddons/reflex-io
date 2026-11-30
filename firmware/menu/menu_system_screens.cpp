@@ -40,6 +40,14 @@ uint8_t centeredTextX(const char* text, uint8_t characterWidth) {
   return width < 128 ? static_cast<uint8_t>((128 - width) / 2) : 0;
 }
 
+void drawSettingsPromptHeader(uint8_t x, uint8_t baseline, const char* title,
+                              uint8_t ruleY = 18) {
+  u8g2.setDrawColor(1);
+  u8g2.setFont(u8g2_font_7x14B_tr);
+  u8g2.drawStr(x, baseline, title);
+  u8g2.drawHLine(0, ruleY, 128);
+}
+
 void drawResetChoices(const char* const* options, uint8_t selection, uint8_t y) {
   const uint8_t optX[2] = { 8, 78 };
   const uint8_t optW[2] = {
@@ -92,10 +100,7 @@ void drawFactoryResetPrompt(uint8_t selection) {
 #else
   u8g2.clearBuffer();
 
-  u8g2.setFont(u8g2_font_7x14B_tr);
-  u8g2.drawStr(18, 14, "FACTORY RESET");
-
-  u8g2.drawHLine(0, 18, 128);
+  drawSettingsPromptHeader(18, 14, "FACTORY RESET");
 
   u8g2.setFont(u8g2_font_6x10_tr);
   u8g2.drawStr(7, 32, "Reset all settings?");
@@ -116,10 +121,7 @@ void drawFactoryResetRemapPrompt(uint8_t selection) {
   static const char* const kOptions[2] = { "KEEP", "ERASE" };
   u8g2.clearBuffer();
 
-  u8g2.setFont(u8g2_font_7x14B_tr);
-  u8g2.drawStr(18, 14, "FACTORY RESET");
-
-  u8g2.drawHLine(0, 18, 128);
+  drawSettingsPromptHeader(18, 14, "FACTORY RESET");
 
   u8g2.setFont(u8g2_font_6x10_tr);
   u8g2.drawStr(4, 32, "Erase button remaps?");
@@ -140,10 +142,7 @@ void drawFactoryResetLearnedMapPrompt(uint8_t selection) {
   static const char* const kOptions[2] = { "KEEP", "ERASE" };
   u8g2.clearBuffer();
 
-  u8g2.setFont(u8g2_font_7x14B_tr);
-  u8g2.drawStr(18, 14, "FACTORY RESET");
-
-  u8g2.drawHLine(0, 18, 128);
+  drawSettingsPromptHeader(18, 14, "FACTORY RESET");
 
   u8g2.setFont(u8g2_font_6x10_tr);
   u8g2.drawStr(7, 32, "Erase learned maps?");
@@ -163,9 +162,7 @@ void drawModeDefaultsPrompt(uint8_t selection) {
 #else
   u8g2.clearBuffer();
 
-  u8g2.setFont(u8g2_font_7x14B_tr);
-  u8g2.drawStr(18, 14, "MODE DEFAULTS");
-  u8g2.drawHLine(0, 18, 128);
+  drawSettingsPromptHeader(18, 14, "MODE DEFAULTS");
 
   u8g2.setFont(u8g2_font_6x10_tr);
   u8g2.drawStr(7, 31, "Reset mode settings");
@@ -186,9 +183,8 @@ void drawFactoryResetResult(bool complete, bool remapsErased,
 #else
   u8g2.clearBuffer();
 
-  u8g2.setFont(u8g2_font_7x14B_tr);
-  u8g2.drawStr(complete ? 12 : 18, 20,
-               complete ? "RESET COMPLETE!" : "PARTIAL RESET");
+  drawSettingsPromptHeader(complete ? 12 : 18, 20,
+                           complete ? "RESET COMPLETE!" : "PARTIAL RESET", 24);
 
   // Two left-aligned lines, centred as a block. After a complete reset the
   // second line names whatever the user chose to KEEP.
@@ -223,8 +219,7 @@ void drawBootloaderPrompt() {
 #else
   u8g2.clearBuffer();
 
-  u8g2.setFont(u8g2_font_7x14B_tr);
-  u8g2.drawStr(29, 14, "BOOTLOADER");
+  drawSettingsPromptHeader(29, 14, "BOOTLOADER");
 
   u8g2.setFont(u8g2_font_6x10_tr);
   u8g2.drawStr(4, 28, "Enter firmware update");
@@ -276,10 +271,8 @@ bool renderFirmwareRollbackNoticeIfActive() {
 #ifdef USE_I2C_DISPLAY
   u8g2.clearBuffer();
   u8g2.setDrawColor(1);
-  u8g2.setFont(u8g2_font_7x14B_tr);
-  u8g2.drawStr(centeredTextX("FIRMWARE ROLLBACK", 7), 14,
-               "FIRMWARE ROLLBACK");
-  u8g2.drawHLine(0, 18, 128);
+  drawSettingsPromptHeader(centeredTextX("FIRMWARE ROLLBACK", 7), 14,
+                           "FIRMWARE ROLLBACK");
 
   u8g2.setFont(u8g2_font_6x10_tr);
   u8g2.drawStr(22, 31, "Update failed");

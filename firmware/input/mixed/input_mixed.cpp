@@ -7,6 +7,11 @@
 #include "../../core/device_runtime_state.h"
 #include "../../output/runtime/input_runtime_output_bridge.h"
 #include "../runtime/input_frame_runtime.h"
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  #include "mixed_controller_settings.h"
+  #include "../../core/controller_settings_state.h"
+  #include "../../core/settings_registry.h"
+#endif
 
 #if defined(ENABLE_INPUT_N64) || defined(ENABLE_INPUT_GAMECUBE) || defined(ENABLE_INPUT_GBA)
   #include "../gc64/Input_GC64.h"
@@ -44,6 +49,15 @@
 #ifdef ENABLE_INPUT_DRIVING
   #include "../atari/Input_AtariDriving.h"
 #endif
+#ifdef ENABLE_INPUT_INTV
+  #include "../intellivision/Input_Intellivision.h"
+#endif
+#ifdef ENABLE_INPUT_COLECOVISION
+  #include "../colecovision/Input_ColecoVision.h"
+#endif
+#ifdef ENABLE_INPUT_CDI
+  #include "../cdi/Input_Cdi.h"
+#endif
 
 namespace {
 
@@ -67,18 +81,25 @@ void clearAllInputFrames() {
   }
 }
 
-class ScopedDeviceMode {
+class ScopedChildRuntime {
 public:
-  explicit ScopedDeviceMode(DeviceEnum mode) : previous(deviceMode) {
+  ScopedChildRuntime(DeviceEnum mode, uint32_t& childInterval)
+      : previousMode(deviceMode), previousInterval(RZInputModule::pollInterval),
+        interval(childInterval) {
     deviceMode = mode;
+    RZInputModule::pollInterval = interval;
   }
 
-  ~ScopedDeviceMode() {
-    deviceMode = previous;
+  ~ScopedChildRuntime() {
+    interval = RZInputModule::pollInterval;
+    RZInputModule::pollInterval = previousInterval;
+    deviceMode = previousMode;
   }
 
 private:
-  DeviceEnum previous;
+  const DeviceEnum previousMode;
+  const uint32_t previousInterval;
+  uint32_t& interval;
 };
 
 }  // namespace
@@ -86,6 +107,13 @@ private:
 RZInputMixed::RZInputMixed() : RZInputModule() {
   portModes[0] = inputMixedPortMode(0);
   portModes[1] = inputMixedPortMode(1);
+}
+
+RZInputMixed::~RZInputMixed() {
+  for (uint8_t port = 0; port < INPUT_MIXED_PORT_COUNT; ++port) {
+    ScopedChildRuntime scope(portModes[port], childPollIntervalUs[port]);
+    delete modules[port];
+  }
 }
 
 const char* RZInputMixed::getUsbId() {
@@ -161,8 +189,12 @@ RZInputModule* RZInputMixed::createModuleForMode(DeviceEnum mode) {
 
     #ifdef ENABLE_INPUT_PSX
     case RZORD_PSX:
+    #ifdef ENABLE_INPUT_PSX_JOG
     case RZORD_PSX_JOG:
+    #endif
+    #ifdef ENABLE_INPUT_PSX_DANCE
     case RZORD_PSX_DANCE:
+    #endif
       return new RZInputPSX();
     #endif
 
@@ -196,6 +228,21 @@ RZInputModule* RZInputMixed::createModuleForMode(DeviceEnum mode) {
       return new RZInputDriving();
     #endif
 
+    #ifdef ENABLE_INPUT_INTV
+    case RZORD_INTV:
+      return new RZInputIntv();
+    #endif
+
+    #ifdef ENABLE_INPUT_COLECOVISION
+    case RZORD_COLECOVISION:
+      return new RZInputColecoVision();
+    #endif
+
+    #ifdef ENABLE_INPUT_CDI
+    case RZORD_CDI:
+      return new RZInputCdi();
+    #endif
+
     default:
       return nullptr;
   }
@@ -219,6 +266,10 @@ void RZInputMixed::ensureModules() {
 }
 
 void RZInputMixed::configurePrimaryBcd() {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  bcd_device_version.platform = BCD_PLAT_NES;
+  bcd_device_version.platform_sub = BCD_MIXED_NES_DREAMCAST_PLATFORM_SUB;
+#else
   switch (portModes[0]) {
     case RZORD_GAMECUBE: bcd_device_version.platform = BCD_PLAT_GC; break;
     case RZORD_GBA: bcd_device_version.platform = BCD_PLAT_GBA; break;
@@ -246,6 +297,7 @@ void RZInputMixed::configurePrimaryBcd() {
   // adapter. Mixed mode therefore advertises P1's normal platform GUID instead
   // of a separate mixed sub-variant; P2 is interpreted through that same map.
   bcd_device_version.platform_sub = 0;
+#endif
 }
 
 void RZInputMixed::configureBcdDeviceVersion() {
@@ -254,18 +306,24 @@ void RZInputMixed::configureBcdDeviceVersion() {
 
 void RZInputMixed::setup() {
   ensureModules();
+  clearAllInputFrames();
+  memset(lastChildPollUs, 0, sizeof(lastChildPollUs));
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  refreshMixedControllerSettings(true);
+#endif
 
   for (uint8_t port = 0; port < INPUT_MIXED_PORT_COUNT; ++port) {
     if (modules[port] == nullptr) {
       continue;
     }
-    ScopedDeviceMode scopedMode(portModes[port]);
+    // A driver that leaves the native cadence alone gets the base default.
+    childPollIntervalUs[port] = 16000;
+    ScopedChildRuntime scope(portModes[port], childPollIntervalUs[port]);
     modules[port]->setup();
   }
 
   setInputPortCount(INPUT_MIXED_PORT_COUNT);
-  clearAllInputFrames();
-  pollInterval = 1000;
+  updatePollInterval();
 }
 
 void RZInputMixed::setup2() {
@@ -273,36 +331,105 @@ void RZInputMixed::setup2() {
     if (modules[port] == nullptr) {
       continue;
     }
-    ScopedDeviceMode scopedMode(portModes[port]);
+    ScopedChildRuntime scope(portModes[port], childPollIntervalUs[port]);
     modules[port]->setup2();
   }
   setInputPortCount(INPUT_MIXED_PORT_COUNT);
+  updatePollInterval();
+}
+
+void RZInputMixed::updatePollInterval() {
   pollInterval = 1000;
+  for (uint8_t port = 0; port < INPUT_MIXED_PORT_COUNT; ++port) {
+    if (modules[port] && childPollIntervalUs[port] < pollInterval) {
+      pollInterval = childPollIntervalUs[port];
+    }
+  }
 }
 
 bool RZInputMixed::poll() {
+  beginPollCycle();
   controller_state_t aggregate[MAX_USB_OUT];
   copyInputFrames(aggregate);
 
   bool anyUpdated = false;
   for (uint8_t port = 0; port < INPUT_MIXED_PORT_COUNT; ++port) {
-    if (modules[port] == nullptr || port >= MAX_USB_OUT) {
+    auto* child = modules[port];
+    if (child == nullptr || port >= MAX_USB_OUT) {
       continue;
     }
 
+    // Keep each protocol's own transaction spacing, even if the other port
+    // needs service more often.
+    const uint32_t now = micros();
+    if (lastChildPollUs[port] != 0 &&
+        now - lastChildPollUs[port] < childPollIntervalUs[port]) {
+      continue;
+    }
+    lastChildPollUs[port] = now;
     restoreInputFrames(aggregate);
     {
-      ScopedDeviceMode scopedMode(portModes[port]);
-      anyUpdated |= modules[port]->poll();
+      ScopedChildRuntime scope(portModes[port], childPollIntervalUs[port]);
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+      const uint8_t previousRange = wii_analog_range;
+      const uint8_t previousRumble = rumble_level;
+      const uint8_t previousCStickMode = n64_cstick_mode;
+#ifdef ENABLE_INPUT_PSX
+      const uint8_t previousPsxTiming = psx_poll_timing;
+#endif
+      if (const PerModeQuickSettings* settings = mixedControllerSettings(port)) {
+        wii_analog_range = readRecordSettingValue(*settings, SettingId::WiiAnalogRange);
+        rumble_level = settings->rumble_level;
+        n64_cstick_mode = settings->n64_cstick_mode;
+#ifdef ENABLE_INPUT_PSX
+        if (portModes[port] == RZORD_PSX || portModes[port] == RZORD_PSX_JOG) {
+          psx_poll_timing = settings->psx_poll_timing;
+        }
+#endif
+      }
+#endif
+      anyUpdated |= child->poll();
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+      wii_analog_range = previousRange;
+      rumble_level = previousRumble;
+      n64_cstick_mode = previousCStickMode;
+#ifdef ENABLE_INPUT_PSX
+      psx_poll_timing = previousPsxTiming;
+#endif
+#endif
     }
     aggregate[port] = inputFrame(port);
   }
 
   restoreInputFrames(aggregate);
   setInputPortCount(INPUT_MIXED_PORT_COUNT);
-  pollInterval = 1000;
+  updatePollInterval();
   if (anyUpdated) {
     markPollUpdated();
   }
   return anyUpdated;
+}
+
+void RZInputMixed::afterOutputFrameSent(bool polled, bool updated) {
+  for (uint8_t port = 0; port < INPUT_MIXED_PORT_COUNT; ++port) {
+    if (!modules[port]) continue;
+    ScopedChildRuntime scope(portModes[port], childPollIntervalUs[port]);
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+    const uint8_t previousRumble = rumble_level;
+    if (const auto* settings = mixedControllerSettings(port)) {
+      rumble_level = settings->rumble_level;
+    }
+#endif
+    modules[port]->afterOutputFrameSent(polled, updated);
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+    rumble_level = previousRumble;
+#endif
+  }
+}
+
+bool RZInputMixed::hasPhysicalConnectionForHotSwap() const {
+  for (const RZInputModule* module : modules) {
+    if (module && module->hasPhysicalConnectionForHotSwap()) return true;
+  }
+  return false;
 }

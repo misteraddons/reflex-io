@@ -7,6 +7,9 @@
 #include "../../core/controller_frame_state.h"
 #include "../../core/controller_output_cache_state.h"
 #include "../../core/controller_settings_state.h"
+#ifdef ENABLE_INPUT_DREAMCAST
+#include "../../core/button_remap.h"
+#endif
 #include "../../core/device_runtime_state.h"
 #include "../../core/rumble_test_runtime.h"
 #include "../../input/autodetect/input_autodetect_runtime_state.h"
@@ -18,6 +21,11 @@
 #include "../../core/runtime/runtime_debug_cdc_state.h"
 #include "../../input/dreamcast/input_dreamcast_debug_runtime_state.h"
 #include "../../input/jaguar/input_jaguar_runtime_state.h"
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+#include "../../core/settings_store.h"
+#include "../../input/mixed/input_mixed_runtime_state.h"
+#include "../../input/mixed/mixed_controller_settings.h"
+#endif
 #include "../runtime/input_runtime_output_bridge.h"
 #include "../runtime/output_boot_bridge.h"
 #include "../output_capabilities.h"

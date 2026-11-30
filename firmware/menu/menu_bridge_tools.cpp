@@ -8,6 +8,9 @@
 #include "../core/settings_store.h"
 #include "../platform/buzzer.h"
 #include "../platform/display_runtime_state.h"
+#ifdef ENABLE_INPUT_DREAMCAST
+#include "../output/output_runtime_state.h"
+#endif
 
 #include "mapping_display.h"
 #include "menu_analog_test.h"
@@ -29,13 +32,17 @@ void redrawMenuAfterOverlayExit(uint8_t selected_visible, uint8_t scroll_offset,
 
 void renderButtonRemap(bool btnChangeJustPressed, bool btnNavigateJustPressed,
                        bool navigatePrevious = false) {
+  bool useOutputButtons = false;
+#ifdef ENABLE_INPUT_DREAMCAST
+  useOutputButtons = dreamcastTwinStickRemapSelected(deviceMode, get_effective_output_mode());
+#endif
   if (btnNavigateJustPressed) {
     remapMenu.navigate(navigatePrevious);
     buzzer.playMenuNav();
   }
 
   if (btnChangeJustPressed) {
-    if (remapMenu.isEditMode()) {
+    if (remapMenu.isEditMode() && !useOutputButtons) {
       uint8_t pressed = remapMenu.getFirstPressedButton();
       if (pressed != 0xFF) {
         remapMenu.setDestination(pressed);
@@ -65,7 +72,7 @@ void renderButtonRemap(bool btnChangeJustPressed, bool btnNavigateJustPressed,
     }
   }
 
-  if (remapMenu.isEditMode()) {
+  if (remapMenu.isEditMode() && !useOutputButtons) {
     uint8_t pressed = remapMenu.getFirstPressedButton();
     if (pressed != 0xFF) {
       remapMenu.setDestination(pressed);

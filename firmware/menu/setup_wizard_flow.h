@@ -47,6 +47,8 @@ struct Config {
   uint8_t animationCount = 1;
   uint8_t inputCount = 0;
   uint8_t outputCount = 0;
+  bool hasOkBack = true;
+  bool hasHotkeys = true;
 };
 
 struct State {
@@ -60,7 +62,9 @@ constexpr uint8_t brightnessIndexForContrast(uint8_t contrast) {
 }
 
 constexpr bool stepShown(Step step, const Choices& choices, const Config& config) {
-  return step == StepManualInputs ? config.inputCount != 0 :
+  return step == StepOkBack ? config.hasOkBack :
+         step == StepHotkeys ? config.hasHotkeys :
+         step == StepManualInputs ? config.inputCount != 0 :
          step == StepManualOutputs ? config.outputCount != 0 :
          step == StepSound ? config.hasBuzzer :
          step == StepIdleAction ? choices.idleTimer != 0 :
@@ -137,8 +141,7 @@ inline Result accept(State& state, const Config& config) {
   if (state.step == StepWelcome && state.cursor == 1) return ResultSkip;
   if (state.step == StepFinish) {
     if (state.cursor == 0) return ResultSave;
-    enterStep(state, StepOkBack, config);
-    return ResultStep;
+    state.step = StepWelcome;  // Re-enter at the first supported preference.
   }
   uint8_t next = uint8_t(state.step + 1);
   while (next < StepFinish && !stepShown(Step(next), state.choices, config)) ++next;

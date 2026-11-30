@@ -25,6 +25,11 @@
 #include "input_runtime_bridge.h"
 #include "../autodetect/input_autodetect_runtime.h"
 #include "../autodetect/input_autodetect_support.h"
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+#include "../../core/firmware_build_stamp.h"
+#include "../../core/mixed_port_settings.h"
+#include "../mixed/input_mixed_runtime_state.h"
+#endif
 
 namespace {
 
@@ -174,6 +179,14 @@ void restoreChainedAutoInputModeFromScratchRegisters() {
           : 0xFF;
   setInputReenumReservedPortCount(scratchPortCount);
   setInputReenumReservedConnectedCount(scratchConnectedCount);
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  if (chainedMode == RZORD_AUTODETECT &&
+      scratchSource == kAutoInputResolveSourceMixedBootContinuation) {
+    beginMixedBootDiscovery(true);
+    clearAutoInputScratchRegisters();
+    return;
+  }
+#endif
   if (chainedMode == RZORD_AUTODETECT &&
       scratchSource == kAutoInputResolveSourceAutoHomeReenum) {
     deviceMode = RZORD_AUTODETECT;
@@ -209,15 +222,72 @@ void restoreChainedAutoInputModeFromScratchRegisters() {
 }  // namespace
 
 void restoreInputModeFromScratchRegisters() {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  // The bootloader can start a newly flashed image without a power-on reset.
+  beginMixedBootDiscovery(firmwareBuildChangedThisBoot());
+#endif
   restorePassiveInputModeFromScratchRegisters();
   #ifdef ENABLE_INPUT_AUTODETECT
   restoreChainedAutoInputModeFromScratchRegisters();
   #endif
 }
 
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+bool resolveSavedMixedInputAtBoot(bool autoOutputResolvedBoot) {
+  if (!mixedBootDiscoveryAllowed() || deviceMode != RZORD_AUTODETECT ||
+      (is_auto_output_mode_selected() && !autoOutputResolvedBoot) ||
+      !output_supports_mixed_retro_input(get_effective_output_mode())) {
+    return false;
+  }
+
+  MixedPortSettings settings = readMixedPortSettings();
+  auto& modes = settings.port;
+  if (!inputMixedPortChoicesCompatible(modes[0], modes[1]) ||
+      (modes[0] == RZORD_AUTODETECT && modes[1] == RZORD_AUTODETECT)) {
+    return false;
+  }
+
+  const uint8_t fixedPort = modes[0] == RZORD_AUTODETECT ? 1 : 0;
+  const uint8_t peerPort = 1 - fixedPort;
+  if (modes[peerPort] == RZORD_AUTODETECT) {
+    delayWithButtonPolling(inputAutoDetectBootSettleMs());
+    auto detected = detectMixedBootPeer(peerPort, modes[fixedPort], true);
+    const uint32_t now = millis();
+    if (detected == AUTODETECT_NONE && now < kMixedBootDreamcastRetryAtMs &&
+        inputMixedPortChoicesCompatible(modes[fixedPort], RZORD_DREAMCAST)) {
+      // A VMU can keep the Dreamcast from answering the first request.
+      delayWithButtonPolling(kMixedBootDreamcastRetryAtMs - now);
+      resetAutoDetectPins();
+      detected = detectAutoInputPortDreamcastOnly(peerPort, true);
+      resetAutoDetectPins();
+    }
+    modes[peerPort] = autoDetectResultToDeviceMode(detected);
+  }
+
+  const bool sameProtocol = modes[0] == modes[1];
+  if (sameProtocol) {
+    // Same-protocol pads already share a native driver and its settings.
+    finishMixedBootDiscovery();
+  } else if (!configureSavedInputMixedModes(modes[0], modes[1])) {
+    return false;
+  }
+  deviceMode = modes[fixedPort];
+  setInputAutoDetectModeActive(!sameProtocol);
+  constexpr uint8_t kAutoInputResolveSourceSavedMixedPorts = 9;
+  recordInputAutoResolve((uint8_t)deviceMode, kAutoInputResolveSourceSavedMixedPorts, fixedPort);
+  return true;
+}
+#endif
+
 void resolveAutomaticSwitchProfileInputAtBoot(bool autoOutputResolvedBoot) {
 #if defined(ENABLE_INPUT_AUTODETECT) && \
     (defined(ENABLE_INPUT_N64) || defined(ENABLE_INPUT_GAMECUBE) || defined(ENABLE_INPUT_GBA))
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  // The pre-USB Joybus-only scan would commit a single mode before a
+  // non-Joybus peer can be discovered.
+  if (mixedBootDiscoveryAllowed() &&
+      output_supports_mixed_retro_input(get_effective_output_mode())) return;
+#endif
   if (!platformShouldResolveAutomaticInputBeforeUsb(autoOutputResolvedBoot) ||
       savedDeviceMode != RZORD_AUTODETECT ||
       deviceMode != RZORD_AUTODETECT) {

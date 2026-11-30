@@ -186,6 +186,7 @@ bool RZInputSnes::pollVaus(uint32_t nowMs) {
 bool __not_in_flash_func(RZInputSnes::poll)() {
   beginPollCycle();
   const uint32_t now_ms = millis();
+  const bool singlePort = usesSinglePhysicalPort();
   if (snes_debug_reset_pending) {
     for (uint8_t slot = 0; slot < MAX_USB_OUT; ++slot) {
       glitch_frames[slot] = 0;
@@ -193,7 +194,7 @@ bool __not_in_flash_func(RZInputSnes::poll)() {
     snes_debug_reset_pending = false;
   }
 
-  if (getInternalMode() == 1 &&
+  if (!singlePort && getInternalMode() == 1 &&
       configured_nes_device_mode != sanitizeNesDeviceMode(menu_powerpad_mode)) {
     // Quick Menu may change Pad/Power Pad/Vaus without recreating this module.
     // setup() releases SnesLib ports before Vaus takes its data pins, and
@@ -203,7 +204,7 @@ bool __not_in_flash_func(RZInputSnes::poll)() {
     return endPollCycle();
   }
 
-  if (vausModeActive()) {
+  if (!singlePort && vausModeActive()) {
     if (pollVaus(now_ms)) {
       markPollUpdated();
     }
@@ -226,7 +227,8 @@ bool __not_in_flash_func(RZInputSnes::poll)() {
   uint8_t port_controller_count[input_ports] = {0};
   bool port_mouse_sample[input_ports] = {};
   bool port_fcnet_sample[input_ports] = {};
-  const bool snes_rumbletech_mode = snesRumbleTechEnabled();
+  bool singlePortPolled = false;
+  const bool snes_rumbletech_mode = !singlePort && snesRumbleTechEnabled();
   const bool snes_rumble_writes_allowed =
     snes_rumbletech_mode && rumble_level != 0;
   bool safe_poll_active = snesSafePollActive(now_ms);
@@ -238,8 +240,9 @@ bool __not_in_flash_func(RZInputSnes::poll)() {
       if (!should_poll_port(input_ports, port)) {
         continue;
       }
+      if (singlePort) singlePortPolled = true;
       if (port < MAX_USB_OUT) {
-        if (famicomNetworkEligible(port) && tryPollFamicomNetwork(port)) {
+        if (!singlePort && famicomNetworkEligible(port) && tryPollFamicomNetwork(port)) {
           port_fcnet_sample[port] = true;
           port_controller_count[port] = 1;
           continue;
@@ -247,7 +250,8 @@ bool __not_in_flash_func(RZInputSnes::poll)() {
 #ifdef ENABLE_EXPERIMENTAL_CONSOLE_MOUSE
         // A mouse contains a processor; the pad's 2 us bit period is too fast
         // for Hyperkin. Probe empty ports or a mouse ID after a pad swap,
-        // then keep its own read path while connected.
+        // then keep its own read path while connected. A mixed SNES port reads
+        // it too (owner, 2026-11-28), for KB+Mouse beside another family.
         if (getInternalMode() == 2 && !snes[port]->getMultitapPorts() &&
             (snes_mouse_active[port] || !is_port_connected(port) ||
              snes[port]->getSnesController(0).currentState.id == 0x8 ||
@@ -339,10 +343,14 @@ bool __not_in_flash_func(RZInputSnes::poll)() {
   }
 
   // Update global controller count per physical port for display
-  snes_port0_controller_count = (input_ports > 0) ? port_controller_count[0] : 0;
-  snes_port1_controller_count = (input_ports > 1) ? port_controller_count[1] : 0;
-  snes_debug_safe_poll0 = safe_poll_active;
-  snes_debug_safe_poll1 = safe_poll_active;
+  if (!singlePort || physical_port_enabled(0)) {
+    snes_port0_controller_count = (input_ports > 0) ? port_controller_count[0] : 0;
+    snes_debug_safe_poll0 = safe_poll_active;
+  }
+  if (!singlePort || physical_port_enabled(1)) {
+    snes_port1_controller_count = (input_ports > 1) ? port_controller_count[1] : 0;
+    snes_debug_safe_poll1 = safe_poll_active;
+  }
   if (getInternalMode() == 2) {
     pollInterval = rumble_poll_active
       ? SNES_RUMBLETECH_ACTIVE_POLL_INTERVAL_US
@@ -371,8 +379,13 @@ bool __not_in_flash_func(RZInputSnes::poll)() {
     LatencyPhaseTraceScope snesMapTrace(LATENCY_TRACE_PHASE_SNES_MAP);
     //each port
     for (uint8_t port = 0; port < input_ports; ++port) {
+      if (!physical_port_enabled(port)) continue;
+      if (singlePort) i = port;
       //nothing connected. skip but increment
       if (port_controller_count[port] == 0) {
+        if (singlePortPolled && !inputFrameConst(i).connected) {
+          clearInputFrameTypeName(i);
+        }
         if (dtype[i] != SNES_DEVICE_NONE) { // device just disconnected
           if (slotLastSeenMs[i] != 0 && (now_ms - slotLastSeenMs[i]) < SLOT_DISCONNECT_DEBOUNCE_MS) {
             clearDisconnectConfirm(i);
@@ -398,6 +411,24 @@ bool __not_in_flash_func(RZInputSnes::poll)() {
                                : snes[port]->getSnesController(c);
       slot_physical_port[i] = port;
       setSnesPadDebugRaw(i, sc.currentState.id, sc.currentState.digital, sc.currentState.extended);
+
+      // A mixed slot keeps its assigned pad type through a reconnect; an SNES
+      // slot also keeps a mouse its own reader identified.
+      const uint8_t internalMode = getInternalMode();
+      if (singlePort &&
+          ((internalMode == 1 && sc.deviceType() != SNES_DEVICE_NES) ||
+           (internalMode == 2 && sc.deviceType() != SNES_DEVICE_PAD &&
+            !port_mouse_sample[port]) ||
+           (internalMode == 3 && sc.deviceType() != SNES_DEVICE_VB))) {
+        if (frame.connected && confirmDisconnect(i)) {
+          setDisconnected(i);
+        }
+        if (!frame.connected && sc.deviceType() != SNES_DEVICE_NONE) {
+          setInputFrameTypeName(frame, "Unsupported");
+        }
+        ++i;
+        continue;
+      }
 
       if (rejectUnstableNesFrame(i, sc, now_ms)) {
         // Use the full identity decoder during recovery instead of the NES
@@ -755,7 +786,7 @@ bool __not_in_flash_func(RZInputSnes::poll)() {
     } //end for ports
 
     //final check for disconnected controllers
-    while (i < MAX_USB_OUT) {
+    while (!singlePort && i < MAX_USB_OUT) {
       if (dtype[i] != SNES_DEVICE_NONE) { // device just disconnected
         if (slotLastSeenMs[i] != 0 && (now_ms - slotLastSeenMs[i]) < SLOT_DISCONNECT_DEBOUNCE_MS) {
           clearDisconnectConfirm(i);

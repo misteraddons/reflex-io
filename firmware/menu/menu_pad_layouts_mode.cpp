@@ -252,6 +252,13 @@ void getPadLayoutForMode(DeviceEnum mode, const PadButton** layout, uint8_t* cou
       break;
     #endif
 #ifdef ENABLE_INPUT_PSX
+#ifdef ENABLE_INPUT_PSX_JOG
+    case RZORD_PSX_JOG:
+      *layout = padLayoutPSXJogcon;
+      *count = PAD_LAYOUT_PSX_JOGCON_COUNT;
+      *name = "JogCon";
+      break;
+#endif
     case RZORD_PSX:
       *layout = padLayoutPSX;
       *count = PAD_LAYOUT_PSX_COUNT;

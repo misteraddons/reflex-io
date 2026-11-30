@@ -37,6 +37,12 @@ bool QuickConfigMenu::hasAnalogSticks(DeviceEnum mode) {
 }
 
 bool QuickConfigMenu::hasAnalogTriggers(DeviceEnum mode) {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  if (mixed_menu_session && mixed_menu_port != kNoMixedPort &&
+      mode == temp_input_mode) {
+    return controllerFrameConst(mixed_menu_port).HAS_ANALOG_TRIGGERS;
+  }
+#endif
   return menuModeCurrentControllerHasAnalogTriggers(mode);
 }
 
@@ -324,7 +330,32 @@ void QuickConfigMenu::cycleTempDpadMode(bool forward) {
   temp_dpad_mode = DPAD_MODE_DPAD;
 }
 
+#ifdef ENABLE_INPUT_DREAMCAST
+uint8_t QuickConfigMenu::tempDpad2Mode() const {
+  return dreamcastTwinStickModeFromRemaps(transaction.remaps());
+}
+
+uint8_t QuickConfigMenu::swapTempDpad2Mode(uint8_t mode) {
+  const uint8_t previous = tempDpad2Mode();
+  transaction.remaps()[DREAMCAST_TWIN_STICK_MODE_SLOT] =
+      dreamcastTwinStickModeEncoding(mode);
+  return previous;
+}
+
+void QuickConfigMenu::cycleTempDpad2Mode(bool forward) {
+  const uint8_t mode = tempDpad2Mode();
+  swapTempDpad2Mode(forward ? (mode + 1) % 4 : (mode + 3) % 4);
+}
+#endif
+
 uint8_t QuickConfigMenu::getStickInvertMax(DeviceEnum mode) {
+#ifdef ENABLE_INPUT_DREAMCAST
+  if (mode == RZORD_DREAMCAST && isLiveInputSelection() &&
+      controllerFrameIsDreamcastTwinStick(selectedControllerFrame()) &&
+      dreamcastTwinStickOutputSupportsRouting(resolvedCapabilityOutputMode(temp_output_mode))) {
+    return 3;
+  }
+#endif
   return hasRightStick(mode) ? 3 : 1;
 }
 

@@ -7,6 +7,22 @@
 #include "ps_auth_dongle_sidecar.inc"
 #else
 
+bool ps_auth_dongle_ps5_dualsense_identity() { return false; }
+void ps_auth_dongle_ps5_identity_presented(bool dualsense) { (void)dualsense; }
+bool ps_auth_dongle_s5_proxy_start(uint8_t report_id, uint16_t len) {
+  (void)report_id; (void)len;
+  return false;
+}
+uint8_t ps_auth_dongle_s5_proxy_poll(uint8_t* buffer, uint16_t* len) {
+  (void)buffer; (void)len;
+  return PS_AUTH_S5_PROXY_STALLED;
+}
+void ps_auth_dongle_s5_proxy_cancel() {}
+uint8_t ps_auth_dongle_s5_phase() { return 0; }
+size_t ps_auth_dongle_s5_format_status(char* buffer, size_t size) {
+  if (buffer != nullptr && size != 0) buffer[0] = '\0';
+  return 0;
+}
 void ps_auth_dongle_set_output_mode(outputMode_t mode) { (void)mode; }
 void ps_auth_dongle_device_connected(uint8_t dev_addr,
                                      uint8_t instance,
@@ -36,6 +52,8 @@ bool ps_auth_dongle_is_auth_instance(uint8_t dev_addr, uint8_t instance) {
 }
 bool ps_auth_dongle_ps5_provider_observed() { return false; }
 bool ps_auth_dongle_ps5_signer_connected() { return false; }
+bool ps_auth_dongle_take_ps5_usb_reconnect() { return false; }
+void ps_auth_dongle_ps5_usb_host_mounted() {}
 bool ps_auth_dongle_has_provider_for_mode(outputMode_t mode) {
   (void)mode;
   return false;

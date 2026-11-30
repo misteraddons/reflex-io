@@ -5,6 +5,7 @@
 #include "menu_main_display_internal.h"
 #include "menu_home_analog_gauge.h"
 #include "menu_home_pad_geometry.h"
+#include "menu_home_pixel_runtime.h"
 #include "menu_classic_wheel_art.h"
 #include "menu_pad_layouts_internal.h"
 #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
@@ -16,6 +17,8 @@
 #endif
 #ifdef ENABLE_INPUT_SNES
 #include "menu_ntt_data_home.h"
+#include "menu_keyboard_home.h"
+#include "../core/classic_mouse_source.h"
 #endif
 #ifdef ENABLE_INPUT_PSX
 #include "menu_jogcon_dial.h"
@@ -25,6 +28,7 @@
 #include "pad_display.h"
 
 #include "../core/controller_settings_state.h"
+#include "../core/home_visible_players.h"
 #include "../core/hid_mapping_profiles.h"
 #include "../core/controller_output_cache_state.h"
 #include "../core/turbo.h"
@@ -171,6 +175,78 @@ bool renderFamicomNetworkHome(bool forceRedraw, bool* exited) {
   active = true;
   lastPlayer = player;
   return true;
+}
+#endif
+
+#ifdef ENABLE_INPUT_DREAMCAST
+bool isClassicKeyboardFrame(const controller_state_t& frame) {
+  return frame.connected && std::strcmp(frame.controller_type_name, "DC Keyboard") == 0;
+}
+
+// A console mouse, by its driver's mask or its name (the Home art goes by
+// the name too).
+bool isClassicMouseFrame(uint8_t player, const controller_state_t& frame) {
+  return frame.connected && ((classicMouseInputMask() & (1u << player)) != 0 ||
+                             std::strstr(frame.controller_type_name, "Mouse") != nullptr);
+}
+
+// A keyboard alone on Home, or beside mice only (owner, 2026-11-28: a mouse
+// needs no picture): the QWERTY panel, its held keys filled in.
+bool renderClassicKeyboardHome(bool forceRedraw, bool* exited) {
+  static bool active = false;
+  static uint8_t lastPlayer = 0xFF;
+  static ClassicKeyboardKeys previous = {};
+  uint8_t keyboards = 0;
+  uint8_t others = 0;
+  uint8_t player = 0xFF;
+  *exited = false;
+  const uint8_t players = homeVisiblePlayerCount();
+  for (uint8_t i = 0; i < players && i < MAX_USB_OUT; ++i) {
+    const controller_state_t& frame = controllerFrameConst(i);
+    if (!frame.connected) continue;
+    if (i < kClassicKeyboardPorts && isClassicKeyboardFrame(frame)) {
+      ++keyboards;
+      player = i;
+    } else if (!isClassicMouseFrame(i, frame)) {
+      ++others;
+    }
+  }
+  const bool show = keyboards == 1 && others == 0;
+  if (!show) {
+    *exited = active;
+    active = false;
+    lastPlayer = 0xFF;
+    return false;
+  }
+  const ClassicKeyboardKeys& held = classicKeyboardKeys(player);
+  keyboard_home::panel(display, held, previous, forceRedraw || !active || lastPlayer != player);
+  previous = held;
+  active = true;
+  lastPlayer = player;
+  return true;
+}
+
+// A keyboard beside a pad: its half shows modifier markers and the typed
+// text, redrawn when either changes or the Home layout redraws.
+void renderClassicKeyboardTextHalves(bool force, uint8_t primaryPlayer, uint8_t primaryCol,
+                                     bool showSecondary, uint8_t secondaryPlayer) {
+  static uint8_t lastSequence[2] = {0xFF, 0xFF};
+  static uint8_t lastModifiers[2] = {0xFF, 0xFF};
+  for (uint8_t slot = 0; slot < 2; ++slot) {
+    if (slot == 1 && !showSecondary) break;
+    const uint8_t player = slot == 0 ? primaryPlayer : secondaryPlayer;
+    if (player >= kClassicKeyboardPorts || !isClassicKeyboardFrame(controllerFrameConst(player))) {
+      lastSequence[slot] = 0xFF;
+      continue;
+    }
+    const ClassicKeyboardKeys& held = classicKeyboardKeys(player);
+    const ClassicKeyboardText& text = classicKeyboardText(player);
+    if (!force && text.sequence == lastSequence[slot] && held.modifiers == lastModifiers[slot]) continue;
+    lastSequence[slot] = text.sequence;
+    lastModifiers[slot] = held.modifiers;
+    display.setFont(System5x7);
+    keyboard_home::textHalf(display, slot == 0 ? primaryCol : kSecondPadColOffset, 60, held, text);
+  }
 }
 #endif
 
@@ -748,6 +824,37 @@ void drawJogconDial(uint8_t position, uint8_t colOffset, uint8_t rowOffset) {
     }
   }
 }
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+// The wheel shares the cross's pad row and horizontal center under L1.
+void drawMixedJogconControl(uint8_t colOffset, uint32_t buttons, int16_t position) {
+  using namespace menu_pad_layouts_internal;
+  constexpr int size = pad_dpad_graphics::kSize;
+  auto& surface = *oled_pixel::homeSurface();
+  const auto placement = home_pad_geometry::placement(
+      padLayoutPSXJogcon, PAD_LAYOUT_PSX_JOGCON_COUNT, ReflexPad5x7);
+  const int left = home_pad_geometry::mixedJogconControlLeft(colOffset);
+  int top = (kHomePadRowOffset + 1) * 8 + placement.offset + placement.dpadOffset + 1;
+  if (top < placement.top) top = placement.top;
+  if (top + size - 1 > placement.bottom) top = placement.bottom - size + 1;
+  for (uint8_t x = 0; x < size; ++x) {
+    uint32_t ink = 0;
+    if (position >= 0) {
+      for (uint8_t y = 0; y < size; ++y) {
+        if (jogcon_dial::pixel(x + 1, y + 1, static_cast<uint8_t>(position))) ink |= 1u << y;
+      }
+    }
+    ink <<= top % 8;
+    uint32_t mask = ((1u << size) - 1u) << (top % 8);
+    for (uint8_t page = top / 8; mask; ++page, ink >>= 8, mask >>= 8) {
+      surface.blend(left + x, page, uint8_t(ink), uint8_t(mask));
+    }
+  }
+  if (position < 0) {
+    drawDpadCentersForLayoutState(padLayoutPSXJogcon, PAD_LAYOUT_PSX_JOGCON_COUNT,
+                                  buttons, colOffset, kHomePadRowOffset);
+  }
+}
+#endif
 #endif
 
 // A relative phase display: Driving's speed-scaled quadrature count wraps at
@@ -1185,6 +1292,12 @@ void drawPadSlotGlyph(const PadButton& button,
                       bool useButtonLabels,
                       outputMode_t labelOutputMode,
                       const controller_state_t* analogFrame) {
+#ifdef ENABLE_INPUT_DREAMCAST
+  if (layout == menu_pad_layouts_internal::padLayoutDreamcastTwinStick &&
+      home_pad_geometry::dpad(button)) {
+    useButtonLabels = false;
+  }
+#endif
   home_pad_geometry::Origin origin(layout, layoutCount, ReflexPad5x7,
                                    home_pad_geometry::dpad(button));
   if (suppressUnavailableGenericPadGlyph(button, analogFrame)) {
@@ -1194,11 +1307,16 @@ void drawPadSlotGlyph(const PadButton& button,
     return;
   }
 
+#if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
+  if (home_pad_geometry::dpad(button) && homeDpadOwnsGlyph(layout, layoutCount, button)) return;
+#endif
+
 #if !defined(ARDUINO) || defined(PRODUCT_CLASSIC2USB)
+  const bool leftScreenEdge = colOffset == 0;
   colOffset=classic_pad_art::column(layout,colOffset);
   oled_button_art::Button art;
   if (oled_pixel::homeSurface() && oled_pixel::homeSurface()->active &&
-      classic_pad_art::get(layout,button,art)) {
+      classic_pad_art::get(layout,button,art,leftScreenEdge)) {
     bool pressed=(state&button.mask)!=0;
     uint8_t fill=0;
 #ifdef ENABLE_INPUT_PSX
@@ -1220,8 +1338,9 @@ void drawPadSlotGlyph(const PadButton& button,
       label=&ReflexPad5x7[6+(glyph-ReflexPad5x7[4])*5];
       pressed=false; // Exact shared pressed/released artwork, not an inversion.
     }
-    oled_button_art::draw(display,art,pressed,colOffset,
-        home_pad_geometry::placement(layout,layoutCount,ReflexPad5x7).offset,rowOffset,fill,label);
+    const auto box = home_pad_geometry::placement(layout, layoutCount, ReflexPad5x7);
+    oled_button_art::draw(display, art, pressed, colOffset, box.offset, rowOffset, fill, label,
+                          box.top, box.bottom);
     return;
   }
 #endif
@@ -2161,7 +2280,7 @@ bool didControllerNamesChange() {
   bool changed = false;
   for (uint8_t player = 0; player < MAX_USB_OUT; ++player) {
     const char* currentType = "";
-    if (player < max_devices && controllerFrameConst(player).connected) {
+    if (player < homeVisiblePlayerCount() && controllerFrameConst(player).connected) {
       currentType = controllerFrameConst(player).controller_type_name;
     }
     if (std::strncmp(lastDisplayedControllerType[player], currentType,
@@ -2212,6 +2331,8 @@ void drawFishingIndicators(const controller_state_t& frame, const PadButton* lay
 #endif
 
 void updateRealtimeButtons() {
+  // KB+Mouse 1P still shows a connected port 2 (home_visible_players.h).
+  const uint8_t max_devices = homeVisiblePlayerCount();
   static uint32_t lastButtonState[2] = { 0, 0 };
   static const PadButton* currentLayout[2] = { nullptr, nullptr };
   static uint8_t currentLayoutCount[2] = { 0, 0 };
@@ -2236,12 +2357,27 @@ void updateRealtimeButtons() {
   static uint8_t lastSecondaryPhysicalPlayer = 1;
 
   outputMode_t effectiveOutputMode = get_effective_output_mode();
-  const bool mergedSinglePadView = classic_dual_merge_enabled != 0;
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  const bool mixedHome = inputMixedModeActive();
+  const bool centerPort2 = max_devices > 1 && !controllerFrameConst(0).connected &&
+      controllerFrameConst(1).connected && connectedInputFrameCount(max_devices) == 1;
+  static bool lastMixedHome = false;
+  static bool lastMixedPort1Connected = false;
+  const bool mixedLayoutChanged = lastMixedHome != mixedHome ||
+      (mixedHome && lastMixedPort1Connected != controllerFrameConst(0).connected);
+  lastMixedHome = mixedHome;
+  lastMixedPort1Connected = controllerFrameConst(0).connected;
+#else
+  constexpr bool mixedHome = false;
+  constexpr bool mixedLayoutChanged = false;
+  constexpr bool centerPort2 = false;
+#endif
+  const bool mergedSinglePadView = !mixedHome && classic_dual_merge_enabled != 0;
   uint8_t primaryPhysicalPlayer = 0;
   uint8_t secondaryPhysicalPlayer = 1;
   const bool passivePadMode = is_passive_controller_mode(deviceMode);
-  if (passivePadMode && max_devices > 1 &&
-      !controllerFrameConst(0).connected && controllerFrameConst(1).connected) {
+  if (centerPort2 || (passivePadMode && max_devices > 1 &&
+      !controllerFrameConst(0).connected && controllerFrameConst(1).connected)) {
     primaryPhysicalPlayer = 1;
   }
 #if defined(ADAPT_CAP_MULTI_SOURCE_CONTROLLER_INPUT)
@@ -2271,13 +2407,14 @@ void updateRealtimeButtons() {
   }
 #endif
   bool showPhysicalSecondPad =
-    !mergedSinglePadView &&
-    (output_shown_player_count(effectiveOutputMode) > 1) &&
+    !centerPort2 && !mergedSinglePadView &&
+    (output_shown_player_count(effectiveOutputMode) > 1 ||
+     (effectiveOutputMode == OUTPUT_ROTARY_MOUSE && max_devices > 1)) &&
     controllerFrameConst(1).connected &&
     (!passivePadMode || controllerFrameConst(0).connected) &&
     !shouldHideEmptySecondPadInAutoInputMode();
   bool showOutputVirtualPad =
-    !mergedSinglePadView &&
+    !mixedHome && !centerPort2 && !mergedSinglePadView &&
     controllerFrameConst(0).connected &&
     shouldShowVirtualOutputPad(deviceMode, effectiveOutputMode) &&
     ((max_devices == 1) || !showPhysicalSecondPad);
@@ -2288,14 +2425,12 @@ void updateRealtimeButtons() {
   showOutputVirtualPad = false;
   showPhysicalSecondPad = modern2usbPrimaryConnected && modern2usbSecondaryConnected;
 #endif
-  bool centerOutputVirtualPad =
-    showOutputVirtualPad &&
-    !showPhysicalSecondPad;
+  bool centerOutputVirtualPad = centerPort2 || (showOutputVirtualPad && !showPhysicalSecondPad);
 #if defined(ADAPT_CAP_MULTI_SOURCE_CONTROLLER_INPUT)
   centerOutputVirtualPad =
       modern2usbPrimaryConnected && !showPhysicalSecondPad;
 #endif
-  const bool showHomeAnalogGauge = homeAnalogGaugeShouldShow(
+  const bool showHomeAnalogGauge = !mixedHome && !centerPort2 && homeAnalogGaugeShouldShow(
     deviceMode, primaryPhysicalPlayer, centerOutputVirtualPad)
 #ifdef ENABLE_INPUT_PSX
     && std::strcmp(controllerFrameConst(primaryPhysicalPlayer).controller_type_name, "Fishing") != 0
@@ -2393,6 +2528,17 @@ void updateRealtimeButtons() {
     return;
   }
   if (famicomNetworkPanelExited) {
+    forceRedraw = true;
+  }
+#endif
+
+#ifdef ENABLE_INPUT_DREAMCAST
+  bool keyboardPanelExited = false;
+  if (renderClassicKeyboardHome(forceRedraw, &keyboardPanelExited)) {
+    lastDeviceMode = deviceMode;
+    return;
+  }
+  if (keyboardPanelExited) {
     forceRedraw = true;
   }
 #endif
@@ -2508,6 +2654,7 @@ void updateRealtimeButtons() {
 
   const bool homeLayoutNeedsRedraw =
     lastDeviceMode != deviceMode ||
+    mixedLayoutChanged ||
     forceRedraw ||
     controllerTypeChanged ||
     popnModeChanged ||
@@ -2527,7 +2674,7 @@ void updateRealtimeButtons() {
     lastSecondaryPhysicalPlayer = secondaryPhysicalPlayer;
 
     #ifdef ENABLE_INPUT_PSX
-    if (!centerOutputVirtualPad &&
+    if (!mixedHome && !centerOutputVirtualPad &&
         deviceMode == RZORD_PSX &&
         getSharedControllerTypePadLayout(controllerFrameConst(primaryPhysicalPlayer).controller_type_name,
             &currentLayout[0], &currentLayoutCount[0])) {
@@ -2661,9 +2808,18 @@ void updateRealtimeButtons() {
     lastTriggerRawDebugR2 = 0xFF;
   }
 
-  if (currentLayout[0] == nullptr) {
+  if (currentLayout[0] == nullptr && (!mixedHome || currentLayout[1] == nullptr)) {
     return;
   }
+
+#if ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS && defined(USE_I2C_DISPLAY)
+  if (currentLayout[0] && controllerFrameConst(primaryPhysicalPlayer).connected) {
+    noteHomeShortcutPad(primaryPhysicalPlayer, primaryPadColOffset);
+  }
+  if (currentLayout[1] && showPhysicalSecondPad) {
+    noteHomeShortcutPad(secondaryPhysicalPlayer, kSecondPadColOffset);
+  }
+#endif
 
   #ifdef ENABLE_INPUT_DRIVING
   if (deviceMode == RZORD_DRIVING || (deviceMode == RZORD_SMS && isDrivingFallbackActive())) {
@@ -2764,6 +2920,12 @@ void updateRealtimeButtons() {
   }
   #endif
 
+#ifdef ENABLE_INPUT_DREAMCAST
+  // Before the unchanged-buttons early return below: typing changes no button.
+  renderClassicKeyboardTextHalves(homeLayoutNeedsRedraw, primaryPhysicalPlayer, primaryPadColOffset,
+                                  showPhysicalSecondPad, secondaryPhysicalPlayer);
+#endif
+
   uint32_t state0 = buildButtonMaskFromReport(primaryPhysicalPlayer);
   state0 = applyTurboVisualState(primaryPhysicalPlayer, state0);
   uint32_t state1 = 0;
@@ -2783,6 +2945,96 @@ void updateRealtimeButtons() {
   } else if (showPhysicalSecondPad && max_devices > secondaryPhysicalPlayer) {
     secondaryAnalogFrame = &controllerFrameConst(secondaryPhysicalPlayer);
   }
+  bool directionOverlay[2]{};
+#if defined(ENABLE_INPUT_PSX) && ADAPT_POLICY_MIXED_RETRO_INPUT
+  struct JogconDrawState {
+    uint32_t lastMotionMs = 0;
+    uint8_t phase = 0;
+    uint8_t port = 0xFF;
+    bool wheel = false;
+  };
+  static JogconDrawState jogconDraw[2];
+  if (mixedHome) {
+    const uint8_t players[] = {primaryPhysicalPlayer, secondaryPhysicalPlayer};
+    const uint32_t buttons[] = {state0, state1};
+    const uint32_t now = millis();
+    for (uint8_t slot = 0; slot < 2; ++slot) {
+      auto& last = jogconDraw[slot];
+      const uint8_t port = players[slot];
+      if ((slot == 1 && !showPhysicalSecondPad) || port >= INPUT_MIXED_PORT_COUNT ||
+          currentLayout[slot] != menu_pad_layouts_internal::padLayoutPSXJogcon ||
+          !controllerFrameConst(port).connected) {
+        last = {};
+        continue;
+      }
+      if (last.port != port) last = {};
+      const auto& controls = jogconHomeControls[port];
+      const bool moved = last.port == port && last.phase != controls.phase;
+      if (moved) last.lastMotionMs = now;
+      const bool wheel = !controls.dpadPressed &&
+          (moved || (last.wheel && now - last.lastMotionMs < 750u));
+      const uint8_t col = slot == 0 ? primaryPadColOffset : kSecondPadColOffset;
+      if (wheel && (homeLayoutNeedsRedraw || !last.wheel || (last.phase >> 3) != (controls.phase >> 3))) {
+        drawMixedJogconControl(col, buttons[slot], controls.phase);
+      } else if (!wheel && last.wheel && !homeLayoutNeedsRedraw) {
+        drawMixedJogconControl(col, buttons[slot], -1);
+      }
+      directionOverlay[slot] = wheel;
+      last.phase = controls.phase;
+      last.port = port;
+      last.wheel = wheel;
+    }
+  } else {
+    jogconDraw[0] = {};
+    jogconDraw[1] = {};
+  }
+#endif
+#if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
+  struct StickDrawState {
+    pad_dpad_graphics::Stick stick;
+    uint32_t lastDeflectedMs = 0;
+  };
+  static StickDrawState stickDraw[2];
+  const bool twoPhysicalPads = showPhysicalSecondPad && !showOutputVirtualPad &&
+      primaryAnalogFrame && primaryAnalogFrame->connected;
+  const controller_state_t* const stickFrames[] = {primaryAnalogFrame, secondaryAnalogFrame};
+  const uint32_t stickButtons[] = {state0, state1};
+  const uint32_t stickNow = twoPhysicalPads ? millis() : 0;
+  for (uint8_t slot = 0; slot < 2; ++slot) {
+    auto& last = stickDraw[slot];
+    const auto* frame = stickFrames[slot];
+    if (homeLayoutNeedsRedraw) last = {};
+    const bool canShowStick = twoPhysicalPads && frame && frame->connected &&
+        frame->HAS_ANALOG_STICK_MAIN && currentLayout[slot] && !isDreamcastWheelFrame(frame)
+#ifdef ENABLE_INPUT_PSX
+        && currentLayout[slot] != menu_pad_layouts_internal::padLayoutPSXJogcon
+        && currentLayout[slot] != fishing_pad_art::layout && !isNeGconFrame(frame)
+#endif
+        ;
+    pad_dpad_graphics::Stick stick;
+    if (canShowStick) {
+      // One step is about a fifth of full stick deflection at each precision.
+      int step = 24;
+      if (frame->sticks_precision_bits == ANALOG_STICK_PRECISION_12) step *= 16;
+      if (frame->sticks_precision_bits == ANALOG_STICK_PRECISION_16) step *= 256;
+      stick.x = constrain(frame->LX / step, -3, 3);
+      stick.y = constrain(frame->LY / step, -3, 3);
+      const bool dpadPressed = (stickButtons[slot] & kJoystickDirectionMask) != 0;
+      const bool deflected = stick.x != 0 || stick.y != 0;
+      if (deflected && !dpadPressed) last.lastDeflectedMs = stickNow;
+      stick.visible = !dpadPressed &&
+          (deflected || (last.stick.visible && stickNow - last.lastDeflectedMs < 750u));
+    }
+    if (stick.visible != last.stick.visible ||
+        (stick.visible && (stick.x != last.stick.x || stick.y != last.stick.y))) {
+      drawDpadCentersForLayoutState(currentLayout[slot], currentLayoutCount[slot], stickButtons[slot],
+                                    slot == 0 ? primaryPadColOffset : kSecondPadColOffset,
+                                    kHomePadRowOffset, &stick);
+    }
+    directionOverlay[slot] |= stick.visible;
+    last.stick = stick;
+  }
+#endif
   if (showHomeAnalogGauge && primaryAnalogFrame != nullptr) {
     homeAnalogGaugeRender(deviceMode, *primaryAnalogFrame, homeLayoutNeedsRedraw);
   } else {
@@ -2808,7 +3060,8 @@ void updateRealtimeButtons() {
   // Raw dial movement must refresh even when the USB joystick axis saturates,
   // or Fake Spinner produces no new button transition.
   static uint16_t lastJogconPosition = 0x100;
-  const bool showJogconDial = currentLayout[0] == menu_pad_layouts_internal::padLayoutPSXJogcon &&
+  const bool showJogconDial = !mixedHome &&
+                             currentLayout[0] == menu_pad_layouts_internal::padLayoutPSXJogcon &&
                              primaryAnalogFrame != nullptr && primaryAnalogFrame->connected;
   const uint8_t jogconPosition = static_cast<uint8_t>(jogcon_counter);
   if (showJogconDial && (homeLayoutNeedsRedraw || lastJogconPosition != jogconPosition)) {
@@ -2967,7 +3220,7 @@ void updateRealtimeButtons() {
       currentLayout[0]) {
     for (uint8_t i = 0; i < currentLayoutCount[0]; ++i) {
       uint32_t mask = currentLayout[0][i].mask;
-      if (usePrimaryJoystick && isJoystickDirectionMask(mask)) {
+      if ((usePrimaryJoystick || directionOverlay[0]) && isJoystickDirectionMask(mask)) {
         continue;
       }
       const bool triggerGaugeChanged =
@@ -2994,9 +3247,8 @@ void updateRealtimeButtons() {
                                 state0,
                                 primaryColOffset,
                                 kHomePadRowOffset);
-    } else if (!usePrimaryJoystick) {
-      // A glyph write clears its sixth spacing column. Repair the cross after
-      // incremental updates as well as initial/full pad rendering.
+    } else if (!usePrimaryJoystick && !directionOverlay[0]) {
+      // Refresh the D-pad after individual glyphs have been updated.
       drawDpadCentersForLayoutState(currentLayout[0], currentLayoutCount[0],
                                    state0, primaryColOffset, kHomePadRowOffset);
     }
@@ -3025,7 +3277,7 @@ void updateRealtimeButtons() {
       currentLayout[1]) {
     for (uint8_t i = 0; i < currentLayoutCount[1]; ++i) {
       uint32_t mask = currentLayout[1][i].mask;
-      if (useSecondaryJoystick && isJoystickDirectionMask(mask)) {
+      if ((useSecondaryJoystick || directionOverlay[1]) && isJoystickDirectionMask(mask)) {
         continue;
       }
       const bool triggerGaugeChanged =
@@ -3052,7 +3304,7 @@ void updateRealtimeButtons() {
                                 state1,
                                 kSecondPadColOffset,
                                 kHomePadRowOffset);
-    } else if (!useSecondaryJoystick) {
+    } else if (!useSecondaryJoystick && !directionOverlay[1]) {
       drawDpadCentersForLayoutState(currentLayout[1], currentLayoutCount[1],
                                    state1, kSecondPadColOffset, kHomePadRowOffset);
     }

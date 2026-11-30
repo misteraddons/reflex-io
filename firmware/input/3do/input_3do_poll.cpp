@@ -5,15 +5,21 @@
 bool __not_in_flash_func(RZInput3do::poll)() {
   beginPollCycle();
 
+  const bool singlePort = usesSinglePhysicalPort();
   uint8_t i = 0;
   const uint32_t now_us = micros();
 
   bool port_sample_valid[input_ports] = {true, true};
   bool port_sample_fresh[input_ports] = {};
   for (uint8_t port = 0; port < input_ports; ++port) {
-    if (port < MAX_USB_OUT) {
+    if (port < MAX_USB_OUT && physical_port_enabled(port)) {
+      // Discovery waits only while its time is at most one interval ahead. A
+      // new session starts the stamp at zero and micros() wraps every 71.6
+      // minutes: a signed comparison took that zero for a time still to come
+      // through half of every period, and an empty port was then never read.
+      const uint32_t until_discovery = next_discovery_at_us[port] - now_us;
       const bool discovery_due =
-          static_cast<int32_t>(now_us - next_discovery_at_us[port]) >= 0;
+          until_discovery == 0 || until_discovery > discovery_interval_us;
       const bool recently_active =
           port_controller_count[port] > 0 ||
           (last_active_at_us[port] != 0 &&
@@ -22,14 +28,15 @@ bool __not_in_flash_func(RZInput3do::poll)() {
         const uint8_t max_controllers =
             (discovery_due || port_controller_count[port] == 0)
                 ? THREEDO_MAX_CTRL : port_controller_count[port];
-        tdo[port]->update(max_controllers);
+        tdo[port]->update(singlePort ? 1 : max_controllers);
         port_sample_fresh[port] = true;
         if (discovery_due) {
           next_discovery_at_us[port] = now_us + discovery_interval_us;
         }
       }
       const uint8_t observed_controller_count = tdo[port]->getControllerCount();
-      if (observed_controller_count > 0) {
+      if (observed_controller_count > 0 &&
+          (!singlePort || tdo[port]->get3doController(0).deviceType() == THREEDO_DEVICE_PAD)) {
         port_controller_count[port] = observed_controller_count;
         last_active_at_us[port] = now_us;
       } else if (last_active_at_us[port] != 0 &&
@@ -43,6 +50,10 @@ bool __not_in_flash_func(RZInput3do::poll)() {
   }
 
   for (uint8_t port = 0; port < input_ports; ++port) {
+    if (!physical_port_enabled(port)) {
+      ++i;
+      continue;
+    }
     if (!port_sample_valid[port]) {
       const uint8_t next_index = i + port_controller_count[port];
       if (!held_inputs_released[port] &&
@@ -66,6 +77,7 @@ bool __not_in_flash_func(RZInput3do::poll)() {
         dtype[i] = THREEDO_DEVICE_NONE;
         resetClassicMouseMotion(i);
         setInputFrameConnected(i, false);
+        if (singlePort) clearInputFrameTypeName(i);
         setUpdated(i);
       }
       ++i;

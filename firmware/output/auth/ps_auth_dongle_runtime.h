@@ -1,8 +1,14 @@
 #pragma once
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "../output_mode.h"
+
+// Builds leave this signer out unless it is set to 1.
+#ifndef PS_AUTH_S5_PS5_PROVIDER
+#define PS_AUTH_S5_PS5_PROVIDER 0
+#endif
 
 #ifdef ENABLE_USB_AUTH_SERIAL_TRACE
 #include <Arduino.h>
@@ -69,9 +75,31 @@ struct PsAuthDongleStatus {
   uint32_t ps5_inflight_age_us;
 };
 
+// This signer answers as a DualSense, so the console must see that identity
+// and its feature reads go to the dongle live.
+enum PsAuthS5ProxyResult : uint8_t {
+  PS_AUTH_S5_PROXY_PENDING = 0,
+  PS_AUTH_S5_PROXY_READY = 1,
+  PS_AUTH_S5_PROXY_STALLED = 2,
+};
+
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+// The PS5 output should present the DualSense identity: an S5 has unlocked
+// and is ready, or is re-enumerating after its unlock reset.
+bool ps_auth_dongle_ps5_dualsense_identity();
+// Called by the device side with the identity it now presents.
+void ps_auth_dongle_ps5_identity_presented(bool dualsense);
+// A console feature read for the S5 to answer: false means stall it.
+bool ps_auth_dongle_s5_proxy_start(uint8_t report_id, uint16_t len);
+uint8_t ps_auth_dongle_s5_proxy_poll(uint8_t* buffer, uint16_t* len);
+void ps_auth_dongle_s5_proxy_cancel();
+// 0 idle, 1-7 starting up, 8 ready, 9 failed.
+uint8_t ps_auth_dongle_s5_phase();
+// One "PSAUTH S5 ..." status line, without the line ending.
+size_t ps_auth_dongle_s5_format_status(char* buffer, size_t size);
 
 void ps_auth_dongle_set_output_mode(outputMode_t mode);
 void ps_auth_dongle_device_connected(uint8_t dev_addr,
@@ -90,6 +118,9 @@ bool ps_auth_dongle_is_auth_instance(uint8_t dev_addr, uint8_t instance);
 bool ps_auth_dongle_ps5_provider_observed();
 // A PS5 signing dongle is mounted: only it signs PS5 input reports.
 bool ps_auth_dongle_ps5_signer_connected();
+// A signer that has lost an active PS5 session needs one USB reconnect.
+bool ps_auth_dongle_take_ps5_usb_reconnect();
+void ps_auth_dongle_ps5_usb_host_mounted();
 bool ps_auth_dongle_has_provider_for_mode(outputMode_t mode);
 void ps_auth_dongle_task();
 

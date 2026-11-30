@@ -4,6 +4,9 @@
 #include "runtime/output_boot_bridge.h"
 #include "runtime/input_runtime_output_bridge.h"
 #include "output_capabilities.h"
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+#include "../input/mixed/input_mixed_runtime_state.h"
+#endif
 
 extern const uint16_t RZORD1_VID = ADAPT_PRODUCT_USB_VID;
 extern const uint16_t RZORD1_PID = ADAPT_PRODUCT_USB_PID;
@@ -22,6 +25,10 @@ constexpr uint16_t kReflexSharedMisterPid = 0x1460;
 }  // namespace
 
 const char* get_reflex_input_product_name() {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  // KB+Mouse keeps its own name: its mice and keys are not the mixed pad.
+  if (inputMixedModeActive() && !output_effective_mode_is(OUTPUT_ROTARY_MOUSE)) return "ReflexMixed";
+#endif
   if (output_effective_mode_is(OUTPUT_MISTER_GUNCON)) return "ReflexPSGun";
   if (output_effective_mode_is(OUTPUT_MISTER_NEGCON)) return "ReflexPSWheel";
   if (output_effective_mode_is(OUTPUT_MISTER_PADDLE)) return "MiSTer-A1 Paddle";
@@ -127,6 +134,9 @@ const char* get_reflex_input_product_name() {
 }
 
 const char* get_reflex_input_usb_serial_descriptor() {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  if (inputMixedModeActive() && !output_effective_mode_is(OUTPUT_ROTARY_MOUSE)) return get_reflex_input_product_name();
+#endif
   // MiSTer includes the USB serial string in custom .map filenames. Classic2USB
   // therefore keeps its exact input-mode identity, while fixed-input products
   // use a stable product-family serial so their maps cannot replace the
@@ -160,6 +170,12 @@ uint16_t get_reflex_mister_hid_pid() {
 }
 
 uint16_t get_reflex_mister_hid_device_version() {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  if (inputMixedModeActive()) {
+    return encode_bcd_device_version(bcd_device_version.revision, BCD_PLAT_NES,
+                                     BCD_MIXED_NES_DREAMCAST_PLATFORM_SUB);
+  }
+#endif
 #if ADAPT_POLICY_ALWAYS_REFLEX_PSX_MISTER_IDENTITY
   // Every product with one fixed MiSTer identity shares the DualShock 2 rows,
   // which read L2/R2 from axes 4/5 (owner, 2026-11-12).

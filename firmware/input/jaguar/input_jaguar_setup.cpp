@@ -7,6 +7,18 @@ const input_jag_config_t input_jag_config[2] = {
 
 RZInputJaguar::RZInputJaguar() : RZInputModule() {}
 
+RZInputJaguar::~RZInputJaguar() {
+  for (uint8_t i = 0; i < input_ports; ++i) {
+    if (!jag[i]) continue;
+    const input_jag_config_t& pins = input_jag_config[i];
+    pinMode(pins.j3_j4, INPUT_PULLUP);
+    pinMode(pins.j2_j5, INPUT_PULLUP);
+    pinMode(pins.j1_j6, INPUT_PULLUP);
+    pinMode(pins.j0_j7, INPUT_PULLUP);
+  }
+  releaseInputPortObjects(jag);
+}
+
 const char* RZInputJaguar::getUsbId() {
   return "RZRJag";
 }
@@ -29,6 +41,7 @@ void RZInputJaguar::setup() {
     dtype[i] = JAG_DEVICE_NONE;
 
   for (uint8_t i = 0; i < input_ports; ++i) {
+    if (!physical_port_enabled(i)) continue;
     input_jag_config_t c = input_jag_config[i];
     jag[i] = new JagPort(c.j3_j4, c.j2_j5, c.j1_j6, c.j0_j7, c.b0_b2, c.b1_b3, c.j11_j15, c.j10_j14, c.j9_j13, c.j8_j12);
     jag[i]->begin();
@@ -47,5 +60,5 @@ void RZInputJaguar::setup() {
 
 void RZInputJaguar::setup2() {
   for (uint8_t i = 0; i < input_ports; ++i)
-    setPortLed(i, HIGH);
+    if (physical_port_enabled(i)) setPortLed(i, HIGH);
 }

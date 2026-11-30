@@ -4,8 +4,15 @@
 #include "../platform/runtime/platform_menu_runtime.h"
 #include "menu_product_pages.h"
 #include "menu_mode_lists.h"
+#include "menu_setup_wizard.h"
 
 void handleMenuItemAction(menu_item_enum item, menu_item_action action) {
+#if defined(ADAPT_FEATURE_FIRST_BOOT_SETUP)
+  if (item == menu_item_setup_guide) {
+    if (action == item_action_change) beginSetupWizard();
+    return;
+  }
+#endif
   if (handleMenuModeListsItem(item, action)) return;
   if (item == menu_item_kiosk_mode &&
       (action == item_action_display ||
@@ -77,6 +84,9 @@ void handleMenuItemAction(menu_item_enum item, menu_item_action action) {
       menu_item_handlers_internal::handle_item_buzzer(action);
       break;
     case menu_item_hotkeys:
+#if ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS
+    case menu_item_start_shortcuts:
+#endif
       menu_item_handlers_internal::handle_item_hotkeys(action);
       break;
     case menu_item_factory_reset:

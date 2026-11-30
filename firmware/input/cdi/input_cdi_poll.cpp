@@ -40,6 +40,7 @@ bool RZInputCdi::poll() {
   beginPollCycle();
 
   for (uint8_t port = 0; port < input_ports; ++port) {
+    if (!physical_port_enabled(port)) continue;
     const input_cdi_config_t& pins = input_cdi_config[port];
     cdi_protocol::Port& state = cdi_ports[port];
     const uint32_t now = micros();

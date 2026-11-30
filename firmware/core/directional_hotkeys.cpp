@@ -4,10 +4,15 @@
 #include "controller_delivery_state.h"
 #include "controller_output_cache_state.h"
 #include "device_runtime_state.h"
+#include "start_shortcuts.h"
 #include "n64_assignment_runtime.h"
 #include "../menu/menu_runtime_state.h"
 #include "../menu/menu_ui_state.h"
 #include "../input/shared/input_button_bits.h"
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+#include "../input/mixed/mixed_controller_settings.h"
+#endif
+#include "../output/output_capabilities.h"
 #include "../output/switch/output_switch_hotkey_policy.h"
 #include <cstring>
 #include <cstdio>
@@ -18,6 +23,15 @@
 using namespace direction_hotkey;
 
 namespace {
+DeviceEnum directionalInputMode(uint8_t port) {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  return mixedControllerMode(port);
+#else
+  (void)port;
+  return deviceMode;
+#endif
+}
+
 uint32_t outputs[MAX_USB_OUT] = {}, suppressed[MAX_USB_OUT] = {};
 uint32_t readyOutputs[MAX_USB_OUT] = {};
 #if ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS
@@ -176,6 +190,53 @@ static const char* actionName(Action action, outputMode_t output) {
   }
   return remapOutputButtonName(output, action == Select ? 11 : uint8_t(action-A));
 }
+
+static bool canUseDirectionalAction(Action action, outputMode_t output) {
+#if ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS
+  if (output == OUTPUT_MISTER_GUNCON) return false; // Three-bit gun report cannot carry these actions.
+#endif
+  if (action == Off || !directionalHotkeyAvailable(action, output)) return false;
+  // Preferred console personas on generic hosts do not consume system chords.
+  return (action != Capture && action != NsoMenu) || !is_auto_output_mode_selected() ||
+         autoDetectState == AUTO_STATE_SWITCH || autoDetectState == AUTO_STATE_PS4 ||
+         autoDetectState == AUTO_STATE_PLAYSTATION;
+}
+
+#if ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS
+static_assert(static_cast<uint8_t>(start_shortcuts::Gesture::Left) == Left &&
+              static_cast<uint8_t>(start_shortcuts::Gesture::Right) == Right &&
+              static_cast<uint8_t>(start_shortcuts::Gesture::Up) == Up);
+
+const char* start_shortcuts::actionLabel(Gesture gesture, Action action, outputMode_t output) {
+  if (gesture == Gesture::Hold || gesture == Gesture::Down) return homeLabel(output);
+  if (action == Select && (output == OUTPUT_SWITCH || output == OUTPUT_SWITCHPRO ||
+                           output == OUTPUT_SWITCH2PRO)) return "Minus";
+  if (action == Capture && (output == OUTPUT_PS4 || output == OUTPUT_PS5)) return "Touchpad";
+  if (output_is_generic_mister_hid_mode(output)) {
+    constexpr const char* labels[] = {
+      "A", "B", "X", "Y", "L Bumper", "R Bumper", "L Trigger", "R Trigger", "L3", "R3", "Select",
+    };
+    static_assert(sizeof(labels) / sizeof(labels[0]) == Select - A + 1);
+    if (action >= A && action <= Select) return labels[action - A];
+    if (action == LbRb) return "LB+RB";
+    if (action == LtRt) return "LT+RT";
+  }
+  return actionName(action, output);
+}
+
+const char* start_shortcuts::assignedLabel(uint8_t port, Gesture gesture) {
+  if (!menu_home_hotkey || port >= MAX_USB_OUT || port >= max_devices ||
+      !controllerFrameConst(port).connected) return nullptr;
+  const auto output = get_effective_output_mode();
+  if (!routedPort(port, output)) return nullptr;
+  if (gesture == Gesture::Hold && !holdMs()) return nullptr;
+  if (gesture == Gesture::Hold || gesture == Gesture::Down) return homeLabel(output);
+  const auto direction = static_cast<uint8_t>(gesture);
+  const auto action = controllerAction(port, directionalHotkeyKind(
+      directionalInputMode(port), controllerFrameConst(port).controller_type_name), direction);
+  return canUseDirectionalAction(action, output) ? actionLabel(gesture, action, output) : nullptr;
+}
+#endif
 const char* directionalHotkeyName(uint8_t a, DeviceEnum mode, const char* type,
                                 uint8_t d, outputMode_t output) {
 #if ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS
@@ -207,7 +268,7 @@ void cycleDirectionalHotkey(uint8_t* a, uint8_t d, DeviceEnum mode, const char* 
 }
 uint32_t directionalMenuCombo(Action action) {
   if (!max_devices || !controllerFrameConst(0).connected) return 0;
-  const Kind kind = directionalHotkeyKind(deviceMode,controllerFrameConst(0).controller_type_name);
+  const Kind kind = directionalHotkeyKind(directionalInputMode(0),controllerFrameConst(0).controller_type_name);
   for (uint8_t d=0;d<3;++d)
     if (controllerAction(0,kind,d)==action) return directions[d]|INPUT_START;
   return 0;
@@ -221,7 +282,7 @@ void updateDirectionalHotkeys() {
     engagedDirection[i] = 0;
     if (i<max_devices && controllerFrameConst(i).connected && !menuOwnsControllerInput()) {
       const auto& frame = controllerFrameConst(i);
-      const Kind kind = directionalHotkeyKind(deviceMode,frame.controller_type_name);
+      const Kind kind = directionalHotkeyKind(directionalInputMode(i),frame.controller_type_name);
       const uint32_t physical = pre_transform_hotkey_buttons[i];
       uint32_t chord = physical;
 #if ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS
@@ -244,15 +305,13 @@ void updateDirectionalHotkeys() {
         // Adapter menus have one navigation owner. P2+ never consumes a
         // shortcut that can only open a menu for P1.
         if (i != 0 && (action == QuickMenu || action == SystemMenu)) continue;
-        if (action==Off ||
-            !directionalHotkeyAvailable(action,output)) continue;
-        // Preferred console personas on a PC must not consume Capture chords.
-        if ((action==Capture || action==NsoMenu) && is_auto_output_mode_selected() &&
-            autoDetectState!=AUTO_STATE_SWITCH && autoDetectState!=AUTO_STATE_PS4 &&
-            autoDetectState!=AUTO_STATE_PLAYSTATION) continue;
+        if (!canUseDirectionalAction(action, output)) continue;
         suppressed[i]=INPUT_START | (sustained ? (physical & kAllDirections) : directions[d]);
         outputs[i]=action == NsoMenu ? switch_hotkey::menuButtons(switchHotkeyProfile(output)) : button(action);
         engagedDirection[i] = d + 1;
+#if ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS
+        if (engaged != d + 1) start_shortcuts::activate(i, static_cast<start_shortcuts::Gesture>(d), action);
+#endif
         break; // A diagonal never generates two destinations.
       }
     }

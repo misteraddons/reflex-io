@@ -21,7 +21,7 @@ ReflexN64 ReflexGC ReflexNES ReflexSNES ReflexVboy ReflexMD ReflexSat ReflexSat3
 ReflexWii ReflexPCE ReflexPSDS1 ReflexPSDS2 ReflexPSNeGcon ReflexNeoGeo Reflex3DO ReflexJag
 ReflexDreamcast ReflexDriving ReflexSMS ReflexJPC ReflexIntv ReflexColeco ReflexCDi
 ReflexPSGun ReflexPSWheel ReflexPSJogCon MiSTer-A1_Paddle MiSTer-A1_Spinner
-ReflexMouse
+ReflexMouse ReflexMixed
 ReflexRemote"
 
 if [ ! -d "$DIR" ]; then

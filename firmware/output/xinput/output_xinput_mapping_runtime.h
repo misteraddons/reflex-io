@@ -59,6 +59,27 @@ inline void apply_xinput_dpad_and_stick_modes(uint8_t port, const controller_sta
     }
   }
 
+#ifdef ENABLE_INPUT_DREAMCAST
+  if (deviceMode == RZORD_DREAMCAST && controllerFrameIsDreamcastTwinStick(frame)) {
+    const uint8_t dpad2Mode = dreamcastTwinStickModeFromRemaps(active_remaps);
+    if (dpad2Mode != DPAD_MODE_BUTTONS) {
+      const auto dpad2 = dreamcastTwinStickDpad2(
+          controller_runtime_internal::dreamcastTwinStickPhysicalOutputButtons(port));
+      if (dpad2Mode == DPAD_MODE_DPAD) {
+        const uint8_t hat = dreamcastTwinStickHat(
+            dpad2, frame, effective_dpad_mode == DPAD_MODE_DPAD);
+        report.dpad_up = hat == 0 || hat == 1 || hat == 7;
+        report.dpad_down = hat == 3 || hat == 4 || hat == 5;
+        report.dpad_left = hat == 5 || hat == 6 || hat == 7;
+        report.dpad_right = hat == 1 || hat == 2 || hat == 3;
+      } else if (dpad2Mode == DPAD_MODE_LEFT_STICK) {
+        dreamcastTwinStickOverlayAxes(dpad2, int16_t(32767), lx, ly);
+      } else {
+        dreamcastTwinStickOverlayAxes(dpad2, int16_t(32767), rx, ry);
+      }
+    }
+  }
+#endif
   if (stick_invert & 0x01) ly = -ly;
   if (stick_invert & 0x02) ry = -ry;
 }

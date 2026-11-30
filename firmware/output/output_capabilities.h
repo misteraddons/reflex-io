@@ -57,6 +57,14 @@ inline bool output_is_generic_mister_hid_mode(outputMode_t mode) {
   return canonicalMode == OUTPUT_HID || canonicalMode == OUTPUT_MISTER;
 }
 
+// Outputs mixed ports (one input family per port) can run on: the generic
+// DInput/MiSTer pad, whose shared ReflexMixed report carries both ports, and
+// KB+Mouse (owner, 2026-11-28), whose mice and keys are per physical port.
+inline bool output_supports_mixed_retro_input(outputMode_t mode) {
+  return output_is_generic_mister_hid_mode(mode) ||
+         canonicalizeOutputMode(mode) == OUTPUT_ROTARY_MOUSE;
+}
+
 inline bool output_is_console_clean_usb_mode(outputMode_t mode) {
   switch (canonicalizeOutputMode(mode)) {
     case OUTPUT_XINPUT:

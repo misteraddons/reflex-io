@@ -10,6 +10,7 @@
 #include "button_chord_remap.h"
 #include "classic_dual_merge_config.h"
 #include "controller_frame_state.h"
+#include "home_visible_players.h"
 #include "controller_output_cache_state.h"
 #include "controller_settings_state.h"
 #include "device_runtime_state.h"
@@ -179,6 +180,7 @@ const char* settingIdName(SettingId id) {
     case SettingId::Ps2RemoteOutput: return "PS2_REMOTE_OUTPUT";
     case SettingId::MisterDisplay: return "MISTER_DISPLAY";
     case SettingId::HoldStartHotkey: return "HOLD_START_HOTKEY";
+    case SettingId::StartHoldTime: return "START_HOLD_TIME";
     case SettingId::Count: break;
   }
   return "UNKNOWN";
@@ -647,6 +649,9 @@ bool applyStoredSettingToRuntime(SettingId id, DeviceEnum mode) {
     case SettingId::HoldStartHotkey:
       menu_hold_start_hotkey = static_cast<uint8_t>(value);
       return true;
+    case SettingId::StartHoldTime:
+      menu_start_hold_time = static_cast<uint8_t>(value);
+      return true;
     case SettingId::CaptureHotkey:
       menu_capture_hotkey = static_cast<uint8_t>(value);
       return true;
@@ -753,6 +758,7 @@ bool readRuntimeSettingValue(SettingId id, DeviceEnum mode, int32_t* value) {
     case SettingId::SystemMenuHotkey: *value = menu_system_menu_hotkey; break;
     case SettingId::HomeHotkey: *value = menu_home_hotkey; break;
     case SettingId::HoldStartHotkey: *value = menu_hold_start_hotkey; break;
+    case SettingId::StartHoldTime: *value = menu_start_hold_time; break;
     case SettingId::CaptureHotkey: *value = menu_capture_hotkey; break;
     case SettingId::KioskMode: *value = menu_kiosk_mode; break;
     case SettingId::Usb2Db15MultiBind: *value = menu_usb2db15_multi_bind; break;
@@ -1540,7 +1546,8 @@ void printState(Print& out) {
   out.print(F(" WAKE="));
   out.println(idleWakeSourceName(lastIdleWakeSource()));
 
-  for (uint8_t index = 0; index < max_devices && index < MAX_USB_OUT; ++index) {
+  // Every port Home shows, so KB+Mouse 1P reports a mouse or keyboard on port 2.
+  for (uint8_t index = 0; index < homeVisiblePlayerCount() && index < MAX_USB_OUT; ++index) {
     printFrameLine(out, index);
   }
 
@@ -2241,11 +2248,39 @@ bool handleSerialChordCommand(char* text, Print& out) {
 }
 
 bool handleSerialUiCommand(char* text, Print& out) {
+#ifdef ENABLE_SERIAL_UI_BUTTONS
+  char* buttonArgs = nullptr;
+  if (serialCommandStartsWith(text, "BUTTON", &buttonArgs)) {
+    SerialUiButton button;
+    if (serialCommandStartsWith(buttonArgs, "LEFT", &buttonArgs)) {
+      button = SerialUiButton::Left;
+    } else if (serialCommandStartsWith(buttonArgs, "RIGHT", &buttonArgs)) {
+      button = SerialUiButton::Right;
+    } else if (serialCommandStartsWith(buttonArgs, "BOTH", &buttonArgs)) {
+      button = SerialUiButton::Both;
+    } else {
+      out.println(F("ERR:BAD_UI_BUTTON"));
+      return true;
+    }
+    long durationMs;
+    if (!serialParseLongToken(buttonArgs, &durationMs) || *buttonArgs != '\0') {
+      out.println(F("ERR:BAD_UI_BUTTON"));
+      return true;
+    }
+    switch (startSerialUiButtonPress(button, durationMs)) {
+      case SerialUiButtonResult::Accepted: out.println(F("OK:UI BUTTON")); break;
+      case SerialUiButtonResult::InvalidDuration: out.println(F("ERR:BAD_UI_BUTTON")); break;
+      case SerialUiButtonResult::Unavailable: out.println(F("ERR:UI_BUTTON_UNAVAILABLE")); break;
+      case SerialUiButtonResult::Busy: out.println(F("ERR:UI_BUTTON_BUSY")); break;
+    }
+    return true;
+  }
+#endif
   if (serialTextEqualsExact(text, "RESET") ||
       serialTextEqualsExact(text, "REBOOT")) {
     out.println(F("OK:UI RESET"));
     delay(100);
-    reboot();
+    reboot(/*rediscoverMixedInput=*/true);
     return true;
   }
   if (queuePlatformMenuControlAction(text)) {
@@ -2262,7 +2297,7 @@ bool handleSerialBootCommand(const char* command, Print& out) {
       serialTextEqualsExact(command, "REBOOT")) {
     out.println(F("OK:REBOOT"));
     delay(100);
-    reboot();
+    reboot(/*rediscoverMixedInput=*/true);
     return true;
   }
   if (serialTextEqualsExact(command, "B") ||

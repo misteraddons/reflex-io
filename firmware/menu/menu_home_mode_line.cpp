@@ -175,6 +175,9 @@ void formatAutoFallbackStatus(char* buffer, size_t bufferSize, bool compact) {
     case OUTPUT_KEYBOARD:
       snprintf(buffer, bufferSize, "MiSTer Kbd");
       break;
+    case OUTPUT_ROTARY_MOUSE:
+      snprintf(buffer, bufferSize, "MiSTer KB+M");
+      break;
     default:
       snprintf(buffer, bufferSize, "MiSTer DIn");
       break;
@@ -410,12 +413,22 @@ void renderHomeModeLine(bool showScanning, bool force) {
 #if defined(PRODUCT_CLASSIC2USB)
   static char lastModeLine[24] = {0};
   char modeLine[24];
-  const auto controllers = home_summary::connected(
-      max_devices < MAX_USB_OUT ? max_devices : MAX_USB_OUT,
-      [](uint8_t p) -> const controller_state_t& { return controllerFrameConst(p); });
-  home_summary::format(modeLine, sizeof(modeLine), controllers, showScanning,
-      inputMixedModeActive(), getInputShortName(deviceMode), getInputCompactName(deviceMode),
-      getOutputDisplayName(), getOutputDisplayCompactName());
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  const bool mixedHome = !showScanning && inputMixedModeActive();
+  if (mixedHome) {
+    // Mixed runs on DInput/MiSTer (one name) and on KB+Mouse (owner,
+    // 2026-11-28), which shows its own name.
+    strcpy(modeLine, get_effective_output_mode() == OUTPUT_ROTARY_MOUSE ? "KB+MOUSE" : "DINPUT");
+  } else
+#endif
+  {
+    const auto controllers = home_summary::connected(
+        max_devices < MAX_USB_OUT ? max_devices : MAX_USB_OUT,
+        [](uint8_t p) -> const controller_state_t& { return controllerFrameConst(p); });
+    home_summary::format(modeLine, sizeof(modeLine), controllers, showScanning,
+        false, getInputShortName(deviceMode), getInputCompactName(deviceMode),
+        getOutputDisplayName(), getOutputDisplayCompactName());
+  }
   bool splitModeLine = false;
 #else
   const bool showMixedInput = !showScanning && inputMixedModeActive();
@@ -456,6 +469,17 @@ void renderHomeModeLine(bool showScanning, bool force) {
   lastBluetoothConnected = radioStatus.bluetoothConnected;
   lastWifiConnected = radioStatus.wifiConnected;
 
+#if ADAPT_POLICY_MIXED_RETRO_INPUT && defined(PRODUCT_CLASSIC2USB)
+  if (mixedHome) {
+    // Keep one blank row between the seven text pixels and the pad art.
+    const oled_pixel::Origin outputLine(0, 16, 22);
+    display.clear(0, 127, kHomeModeLineRow, kHomeModeLineRow);
+    display.setFont(System5x7);
+    display.setCursor((kFullModeLinePixels - display.strWidth(modeLine)) / 2, kHomeModeLineRow);
+    display.print(modeLine);
+    return;
+  }
+#endif
   display.clear(0, 127, kHomeModeLineRow, kHomeModeLineRow);
   display.setRow(kHomeModeLineRow);
   if (splitModeLine) {

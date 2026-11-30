@@ -32,6 +32,10 @@ void QuickConfigMenu::confirmModePicker() {
       const outputMode_t mode = menuOutputChoiceAt(mode_picker_index);
       if (mode != temp_output_mode) {
         temp_output_mode = mode;
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+        if (mixed_menu_session) restageMixedRemapsForOutput();
+        else
+#endif
         restageRemapsForOutput();
       }
     }
@@ -51,11 +55,8 @@ void QuickConfigMenu::renderModePicker(SSD1306AsciiWire& target) {
     const bool current = input ? menuInputChoiceAt(i) == temp_input_mode :
                                 menuOutputChoiceAt(i) == temp_output_mode;
     target.setCursor(0, row + 1);
-    target.print(i == mode_picker_index ? '>' : ' ');
-    target.print(current ? '*' : ' ');
     const char* name = input ? getInputModeName(menuInputChoiceAt(i)) : get_mode_name(menuOutputChoiceAt(i));
-    // Reserve the cursor/current marks on the 21-column OLED.
-    for (uint8_t c = 0; name[c] && c < 19; ++c) target.print(name[c]);
+    printMenuChoiceRow(target, row + 1, i == mode_picker_index, current, name);
   }
   target.setCursor(0, 7);
   printMenuButton(target, "Back", mode_picker_index == count);

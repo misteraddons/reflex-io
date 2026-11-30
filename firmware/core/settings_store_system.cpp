@@ -313,7 +313,7 @@ bool resetEepromRecordsToDefaults(bool eraseRemaps) {
     stageEepromRangeFill(txn, settingsAppendedModeRecordBase(),
                          SETTINGS_APPENDED_MODE_REGION_SIZE, 0xFF);
   }
-#if defined(ADAPT_FEATURE_FIRST_BOOT_SETUP)
+#if defined(ADAPT_FEATURE_MANUAL_MODE_LISTS)
   stageEepromRangeFill(txn, menuModeVisibilityRecordBase(),
                        MENU_MODE_VISIBILITY_REGION_SIZE, 0xFF);
 #endif
@@ -349,7 +349,7 @@ bool resetEepromRecordsToDefaults(bool eraseRemaps) {
   }
   const bool localPersistenceComplete =
       configurationPersistenceFlushBounded(3, 2);
-#if defined(ADAPT_FEATURE_FIRST_BOOT_SETUP)
+#if defined(ADAPT_FEATURE_MANUAL_MODE_LISTS)
   MenuModeVisibilityRecord clearedVisibility{};
   (void)readMenuModeVisibility(clearedVisibility);
 #endif

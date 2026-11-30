@@ -5,7 +5,7 @@
 
 // Products with protected console sessions defer EEPROM publication while a live PS4/PS5
 // console session owns device USB. Other products and output modes use the
-// existing immediate persistence path through no-op stubs in the runtime.
+// immediate persistence path; reset preparation retries any failed EEPROM commit.
 bool settingsPersistenceProtectedSessionActive();
 bool settingsPersistenceShouldStageWrites();
 bool settingsPersistenceReadPendingGlobal(GlobalSettingsRecord& settings);

@@ -36,6 +36,11 @@
 #include "turbo.h"
 #include "../input/runtime/input_frame_runtime.h"
 #include "controller_runtime_product_transforms.h"
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+#include "../input/mixed/input_mixed_runtime_state.h"
+#include "../input/mixed/mixed_controller_settings.h"
+#include "settings_store.h"
+#endif
 
 namespace {
 
@@ -99,6 +104,10 @@ void __not_in_flash_func(apply_stick_deadzone)(controller_state_t& frame) {
     return;
   }
 
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  const auto* mixedSettings = mixedControllerFrameSettings(frame);
+  const uint8_t deadzone_percent = mixedSettings ? mixedSettings->deadzone_percent : ::deadzone_percent;
+#endif
   if (deadzone_percent == 0) {
     return;
   }
@@ -246,6 +255,9 @@ void __not_in_flash_func(applyDeadzoneAndTriggerTransforms)(bool updated) {
   // state is unchanged, so these transforms must run on every completed poll.
   // Digital-only products promote analog triggers even at default settings.
   const bool hasActiveFrameTransforms =
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+      inputMixedModeActive() ||
+#endif
       deadzone_percent != 0 || stick_invert != 0 || trigger_mode != 0 ||
       controllerProductRequiresDigitalTriggerSources();
   if (!hasActiveFrameTransforms) {
@@ -260,7 +272,11 @@ void __not_in_flash_func(applyDeadzoneAndTriggerTransforms)(bool updated) {
 }
 
 void __not_in_flash_func(applyFinalStickDeadzoneToConnectedInputs)() {
-  if (deadzone_percent == 0) {
+  if (deadzone_percent == 0
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+      && !inputMixedModeActive()
+#endif
+      ) {
     return;
   }
 
@@ -299,15 +315,27 @@ void __not_in_flash_func(applyButtonRemapTransforms)() {
   // Turbo belongs to physical inputs. Editing a destination must not reset
   // its phase/latch or alter rates. N64 assignments run once at finalization.
 
-  if (!hasActiveRemap() || menuOwnsControllerInput()) {
+  if ((!hasActiveRemap()
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+       && !inputMixedModeActive()
+#endif
+      ) || menuOwnsControllerInput()) {
     return;
   }
 
   for (uint8_t i = 0; i < max_devices && i < MAX_USB_OUT; ++i) {
     controller_state_t& frame = controllerFrame(i);
     if (frame.connected) {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+      if (n64AssignmentSupported(mixedControllerMode(i), get_effective_output_mode()) &&
+          controllerFrameTypeNameIsN64(frame)) continue;
+      if (const auto* remaps = mixedControllerRemaps(i)) {
+        ButtonRemapMenu::applyRemap(frame, remaps);
+      }
+#else
       if (n64AssignmentActive() && controllerFrameTypeNameIsN64(frame)) continue;
       ButtonRemapMenu::applyRemap(frame, active_remaps);
+#endif
     }
   }
 }
@@ -352,12 +380,21 @@ void __not_in_flash_func(applyTurboTransforms)() {
     return;
   }
 #endif
-  if (!turbo.hasAnyEnabled() || menuOwnsControllerInput()) {
+  if ((!turbo.hasAnyEnabled()
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+       && !inputMixedModeActive()
+#endif
+      ) || menuOwnsControllerInput()) {
     return;
   }
 
   for (uint8_t i = 0; i < max_devices && i < MAX_USB_OUT; ++i) {
     controller_state_t& frame = controllerFrame(i);
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+    TurboController& turbo = mixedControllerTurbo(i);
+    if (inputMixedModeActive() && !turbo.hasAnyEnabled()) continue;
+    if (inputMixedModeActive() && !frame.connected) turbo.resetRuntimeState();
+#endif
     if (!frame.connected) {
       continue;
     }
@@ -396,6 +433,19 @@ void __not_in_flash_func(captureDualInputMergeSourceSlots)() {
 bool __not_in_flash_func(dualMergePrimaryIsFirstSlot)() {
   return dualMergePrimarySource == 0;
 }
+
+#ifdef ENABLE_INPUT_DREAMCAST
+uint32_t __not_in_flash_func(dreamcastTwinStickPhysicalOutputButtons)(uint8_t port) {
+#if defined(ADAPT_CAP_DUAL_INPUT_MERGE)
+  // Dreamcast's 2P merge sources have no D-pad 2 action. The raw stick follows
+  // the primary frame, including when a lone port 2 input is sent as player 1.
+  if (classic_dual_merge_enabled && port == 0 && dualMergePrimarySource < MAX_USB_OUT) {
+    port = dualMergePrimarySource;
+  }
+#endif
+  return pre_remap_buttons[port] & ~held_across_menu_close[port];
+}
+#endif
 
 void __not_in_flash_func(applyClassicDualControllerMergeTransform)() {
 #if defined(ADAPT_CAP_DUAL_INPUT_MERGE)
@@ -611,6 +661,7 @@ void __not_in_flash_func(updateJaguarRotaryStateFromInputs)() {
       }
 
       if (jaguarRotaryActivePorts[i] && delta != 0) {
+        noteRotaryMotionActivity(i);
         // Jaguar's historic absolute path is baseline 4. Apply its policy
         // gain once and leave reversal to the shared absolute finalizer.
         const int32_t scaledDelta = -static_cast<int32_t>(delta) * 4 *
@@ -661,6 +712,7 @@ void __not_in_flash_func(updateJaguarRotaryStateFromInputs)() {
 #endif
 
     if (delta != 0) {
+      noteRotaryMotionActivity(i);
       // Dedicated relative spinner movement is baseline 4 and applies its
       // gain once before the divider. Unlike absolute paths, its reverse is
       // consumed here because the queued report is already relative.

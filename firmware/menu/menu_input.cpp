@@ -16,12 +16,32 @@
 namespace {
 
 uint32_t menu_controller_input_suppress_until_ms = 0;
-bool menu_controller_input_suppress_until_release = false;
-uint32_t menu_controller_input_release_since_ms = 0;
 uint32_t pending_menu_action_buttons = 0;
 uint32_t queued_menu_controller_buttons = 0;
 constexpr uint8_t kAnalogButtonWakeThreshold = 16;
 constexpr uint32_t kMenuInputReleaseStableMs = 100;
+
+struct MenuInputReleaseGate {
+  bool waiting = false;
+  uint32_t neutralSince = 0;
+
+  void requireRelease() {
+    waiting = true;
+    neutralSince = 0;
+  }
+
+  bool blocks(bool pressed, uint32_t now) {
+    if (!waiting) return false;
+    if (pressed) neutralSince = 0;
+    else if (neutralSince == 0) neutralSince = now;
+    else if (now - neutralSince >= kMenuInputReleaseStableMs) waiting = false;
+    return waiting;
+  }
+};
+
+MenuInputReleaseGate menu_controller_release;
+MenuInputReleaseGate quick_menu_stick_release;
+
 constexpr uint32_t kCtrlUp = 0x01;
 constexpr uint32_t kCtrlDown = 0x02;
 constexpr uint32_t kCtrlLeft = 0x04;
@@ -267,11 +287,12 @@ bool menuControllerLeftPressed(const controller_state_t& report) {
 bool menuControllerRightPressed(const controller_state_t& report) {
   return report.PAD_R;
 }
-uint32_t getMenuWakeButtons(const controller_state_t& report, DeviceEnum mode) {
+uint32_t getMenuWakeButtons(const controller_state_t& report, DeviceEnum mode,
+                            bool includeStick) {
   uint32_t ctrlButtons = 0;
 
-  if (menuControllerUpPressed(report)) ctrlButtons |= kCtrlUp;
-  if (menuControllerDownPressed(report)) ctrlButtons |= kCtrlDown;
+  if (includeStick ? menuControllerUpPressed(report) : report.PAD_U) ctrlButtons |= kCtrlUp;
+  if (includeStick ? menuControllerDownPressed(report) : report.PAD_D) ctrlButtons |= kCtrlDown;
   if (menuControllerLeftPressed(report)) ctrlButtons |= kCtrlLeft;
   if (menuControllerRightPressed(report)) ctrlButtons |= kCtrlRight;
   if (menuControllerConfirmPressed(report, mode)) ctrlButtons |= kCtrlConfirm;
@@ -284,14 +305,14 @@ uint32_t getMenuWakeButtons(const controller_state_t& report, DeviceEnum mode) {
 
   return ctrlButtons;
 }
-uint32_t currentMenuActionButtons() {
+uint32_t currentMenuActionButtons(bool includeStick = true) {
   uint32_t buttons = 0;
   const uint8_t playerCount =
       max_devices < MAX_USB_OUT ? max_devices : MAX_USB_OUT;
   for (uint8_t player = 0; player < playerCount; ++player) {
     const controller_state_t& frame = controllerFrameConst(player);
     if (frame.connected) {
-      buttons |= getMenuWakeButtons(frame, deviceMode);
+      buttons |= getMenuWakeButtons(frame, deviceMode, includeStick);
     }
   }
   return buttons & kCtrlMenuActionMask;
@@ -318,34 +339,45 @@ uint32_t getScreensaverWakeButtons(const controller_state_t& report) {
 
 void suppressMenuControllerInputForMs(uint16_t ms) {
   menu_controller_input_suppress_until_ms = millis() + ms;
-  menu_controller_input_suppress_until_release = true;
-  menu_controller_input_release_since_ms = 0;
+  menu_controller_release.requireRelease();
+  quick_menu_stick_release.requireRelease();
   pending_menu_action_buttons = 0;
 }
 
-bool isMenuControllerInputSuppressed() {
-  const uint32_t now = millis();
+static bool menuEntryDelayActive(uint32_t now) {
   if (menu_controller_input_suppress_until_ms != 0 &&
       (int32_t)(now - menu_controller_input_suppress_until_ms) < 0) {
     return true;
   }
   menu_controller_input_suppress_until_ms = 0;
-  if (menu_controller_input_suppress_until_release) {
-    if (currentMenuActionButtons() != 0) {
-      menu_controller_input_release_since_ms = 0;
-      return true;
-    }
-    if (menu_controller_input_release_since_ms == 0) {
-      menu_controller_input_release_since_ms = now;
-      return true;
-    }
-    if ((uint32_t)(now - menu_controller_input_release_since_ms) < kMenuInputReleaseStableMs) {
-      return true;
-    }
-    menu_controller_input_suppress_until_release = false;
-    menu_controller_input_release_since_ms = 0;
-  }
   return false;
+}
+
+static bool menuButtonsAwaitRelease(uint32_t now, bool includeStick) {
+  return menu_controller_release.waiting &&
+         menu_controller_release.blocks(currentMenuActionButtons(includeStick) != 0, now);
+}
+
+bool isMenuControllerInputSuppressed() {
+  const uint32_t now = millis();
+  return menuEntryDelayActive(now) || menuButtonsAwaitRelease(now, true);
+}
+
+bool prepareQuickMenuControllerInput(controller_state_t& report) {
+  const uint32_t now = millis();
+  if (menuEntryDelayActive(now)) return true;
+
+  // A stick held on entry must return to neutral before it can move the menu.
+  // Keep that wait independent of the D-pad, other buttons and adapter taps.
+  if (quick_menu_stick_release.waiting) {
+    const int16_t threshold = menuAnalogNavigationThreshold(report);
+    const bool stickPressed = report.HAS_ANALOG_STICK_MAIN &&
+                              (report.LY <= -threshold || report.LY >= threshold);
+    if (quick_menu_stick_release.blocks(stickPressed, now)) {
+      report.HAS_ANALOG_STICK_MAIN = false;
+    }
+  }
+  return menuButtonsAwaitRelease(now, false);
 }
 
 void queueMenuControllerButtons(uint32_t buttons) {

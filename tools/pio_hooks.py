@@ -111,21 +111,22 @@ if env_has_define("USB2DB15_USER_BUILD"):
             raise Exception("USB2DB15 user build forbids " + bench_flag)
 
 
-if env_has_define("ENABLE_USB2DB15_TEST_LOG"):
-    if not env_has_define("PRODUCT_USB2DB15"):
-        raise Exception("Tester log reservation requires USB2DB15")
+if env_has_define("ENABLE_USB2DB15_TEST_LOG") and not env_has_define("PRODUCT_USB2DB15"):
+    raise Exception("Tester log reservation requires USB2DB15")
+
+if env_has_define("PRODUCT_USB2DB15"):
 
     def reserve_usb2db15_log(target, source, env):
         sys.path.insert(0, os.path.join(PROJECT_DIR, "tools"))
         from usb2db15_test_log_layout import reserve_log_region
         path = os.path.join(env.subst("$BUILD_DIR"), "memmap_default.ld")
         with open(path, encoding="utf-8") as handle:
-            linker = reserve_log_region(handle.read())
+            linker = reserve_log_region(handle.read(), include_logger=env_has_define("ENABLE_USB2DB15_TEST_LOG"))
         with open(path, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(linker)
 
     env.AddPreAction("$BUILD_DIR/${PROGNAME}.elf", env.VerboseAction(
-        reserve_usb2db15_log, "Reserving 72 KiB for USB2DB15 diagnostic log"))
+        reserve_usb2db15_log, "Reserving USB2DB15 settings journal and diagnostic log"))
     env.Depends("$BUILD_DIR/${PROGNAME}.elf", env.File(
         os.path.join(PROJECT_DIR, "tools", "usb2db15_test_log_layout.py")))
 

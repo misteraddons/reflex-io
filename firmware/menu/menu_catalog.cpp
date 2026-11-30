@@ -18,7 +18,7 @@ const menu_line_t menu_items[] = {
   { menu_item_win_output, "Win Mode" },
 #endif
   { menu_item_mister_output, "MiSTer Mode" },
-  { menu_item_switch2_output, "Switch2" },
+  { menu_item_switch2_output, "Switch 2" },
   { menu_item_ps2_remote_output, "PS2 Remote" },
   { menu_item_mister_display, "MiSTer OLED" },
 #if defined(ADAPT_FEATURE_USB_DRIVE)
@@ -40,30 +40,30 @@ const menu_line_t menu_items[] = {
   { menu_item_device_leds, "Device LEDs" },
   { menu_item_diagnostics, "Diagnostics" },
 #if defined(ADAPT_FEATURE_N64_CAPTURE)
-  { menu_item_n64_capture_export, "N64 Export log" },
-  { menu_item_n64_capture_new, "N64 New capture" },
+  { menu_item_n64_capture_export, "N64 Export Log" },
+  { menu_item_n64_capture_new, "N64 New Capture" },
 #endif
 #if defined(ADAPT_FEATURE_HOST_CAPTURE)
-  { menu_item_host_capture_export, "Host Export log" },
-  { menu_item_host_capture_new, "Host New capture" },
+  { menu_item_host_capture_export, "Host Export Log" },
+  { menu_item_host_capture_new, "Host New Capture" },
 #endif
 #if defined(ADAPT_FEATURE_JOGCON_CAPTURE)
-  { menu_item_jogcon_capture_export, "Jog Export log" },
-  { menu_item_jogcon_capture_new, "Jog New capture" },
+  { menu_item_jogcon_capture_export, "Jog Export Log" },
+  { menu_item_jogcon_capture_new, "Jog New Capture" },
 #endif
 #if defined(ADAPT_FEATURE_GENESIS_IDENTIFICATION_CAPTURE)
   { menu_item_genesis_capture_retry, "MD Retry Auto" },
-  { menu_item_genesis_capture_manual, "MD Manual test" },
-  { menu_item_genesis_capture_export, "MD Export log" },
+  { menu_item_genesis_capture_manual, "MD Manual Test" },
+  { menu_item_genesis_capture_export, "MD Export Log" },
 #endif
 #if defined(ADAPT_FEATURE_PSX_IDENTIFICATION_CAPTURE)
 #if defined(ADAPT_FEATURE_PS2_IR_CAPTURE)
-  { menu_item_ps2_ir_p1, "PS2 IR test P1" },
-  { menu_item_ps2_ir_p2, "PS2 IR test P2" },
+  { menu_item_ps2_ir_p1, "PS2 IR Test P1" },
+  { menu_item_ps2_ir_p2, "PS2 IR Test P2" },
 #else
   { menu_item_psx_capture_retry, "PSX Retry Auto" },
-  { menu_item_psx_capture_deep, "PSX Deep probe" },
-  { menu_item_psx_capture_export, "PSX Export log" },
+  { menu_item_psx_capture_deep, "PSX Deep Probe" },
+  { menu_item_psx_capture_export, "PSX Export Log" },
 #endif
 #endif
 #ifdef PRODUCT_JVSIO2USB
@@ -78,9 +78,14 @@ const menu_line_t menu_items[] = {
   { menu_item_socd, "SOCD" },
   { menu_item_display_contrast, "Contrast" },
   { menu_item_ok_back, "OK/Back" },
+#if defined(ADAPT_FEATURE_MANUAL_MODE_LISTS)
+  { menu_item_mode_lists, "Mode Lists" },
+#endif
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  { menu_item_mixed_ports, "Mixed Ports" },
+#endif
 #if defined(ADAPT_FEATURE_FIRST_BOOT_SETUP)
-  { menu_item_mode_lists, "Mode lists" },
-  { menu_item_setup_guide, "Setup guide" },
+  { menu_item_setup_guide, "Setup Guide" },
 #endif
   { menu_item_home_screen, "Home Screen" },
   { menu_item_home_button_labels, "Buttons" },
@@ -88,20 +93,21 @@ const menu_line_t menu_items[] = {
   { menu_item_menu_hotkey, "Quick Menu" },
   { menu_item_system_menu_hotkey, "System Menu" },
   { menu_item_home_hotkey, "Home" },
-#if !ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS
-  { menu_item_hold_start_hotkey, "Hold Start" },
-#endif
   { menu_item_capture_hotkey, "Capture/TPad" },
   { menu_item_kiosk_mode, ADAPT_PRODUCT_KIOSK_MENU_LABEL },
 #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
-  { menu_item_usb2db15_multi_bind, "Multi-bind" },
-  { menu_item_usb2db15_game_selection, "Game selection" },
+  { menu_item_usb2db15_multi_bind, "Multi-Bind" },
+  { menu_item_usb2db15_game_selection, "Game Selection" },
 #endif
 #if ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS
   { menu_item_hotkeys, "Hotkeys" },
 #else
   { menu_item_hotkeys, "Hotkey" },
 #endif
+#if ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS
+  { menu_item_start_shortcuts, "Start Shortcuts" },
+#endif
+  { menu_item_hold_start_hotkey, "Hold Start" },
   { menu_item_stick_invert, "Stick Invert" },
   { menu_item_rumble, "Rumble" },
   { menu_item_trigger_mode, "Triggers" },
@@ -135,7 +141,7 @@ const menu_line_t menu_items[] = {
   { menu_item_factory_reset, "Factory Reset" },
   { menu_item_bootloader, "Bootloader" },
 #if ADAPT_POLICY_WHATS_NEW_QR
-  { menu_item_whats_new, "What's new" },
+  { menu_item_whats_new, "What's New" },
 #endif
   { menu_item_about, "About" },
 };

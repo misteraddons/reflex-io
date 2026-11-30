@@ -153,12 +153,6 @@ uint8_t pickerEntryForCurrent() {
   return 1;
 }
 
-void printRightAligned(const char* text, uint8_t row) {
-  const size_t width = strlen(text) * 6;
-  display.setCursor(width < 128 ? (uint8_t)(128 - width) : 0, row);
-  display.print(text);
-}
-
 void renderOledPage(const OledRow* rows, uint8_t count, uint8_t cursor, bool save) {
   display.setFont(System5x7);
   display.set1X();
@@ -170,26 +164,22 @@ void renderOledPage(const OledRow* rows, uint8_t count, uint8_t cursor, bool sav
       display.clearToEOL();
       continue;
     }
-    display.print(row == cursor ? ">" : " ");
+    const bool selected = row == cursor;
     switch (rows[row]) {
       case OLED_ROW_INACTIVE:
-        display.print(F("Inactive"));
-        display.clearToEOL();
-        printRightAligned(oled_inactive_names[menu_oled_inactive ? 1 : 0], row + 1);
+        printMenuValueRow(display, row + 1, selected, "Inactive",
+                          oled_inactive_names[menu_oled_inactive ? 1 : 0]);
         break;
       case OLED_ROW_TIMER:
-        display.print(F("Inactive timer"));
-        display.clearToEOL();
-        printRightAligned(oled_timer_names[oled_timer], row + 1);
+        printMenuValueRow(display, row + 1, selected, "Inactive Timer", oled_timer_names[oled_timer]);
         break;
       case OLED_ROW_WAKE:
-        display.print(F("Wake"));
-        display.clearToEOL();
-        printRightAligned(oled_wake_names[menu_oled_wake ? 1 : 0], row + 1);
+        printMenuValueRow(display, row + 1, selected, "Wake", oled_wake_names[menu_oled_wake ? 1 : 0]);
         break;
       case OLED_ROW_SCREENSAVER:
-        display.print(F("Screensaver >"));
-        display.clearToEOL();
+        display.setCursor(0, row + 1);
+        beginMenuListRow(display, "Screensaver", selected, true);
+        finishMenuListRow(display, true);
         break;
     }
   }
@@ -210,17 +200,10 @@ void renderScreensaverPicker(uint8_t cursor, bool save) {
       display.clearToEOL();
       continue;
     }
-    display.print(entry == cursor ? ">" : " ");
-    if (entry == kPickerDim) {
-      display.print(F("Dim Display"));
-    } else {
-      display.print(screensaver_anim_names[screensaver_enabled_anim_ids[entry - 1]]);
-    }
-    display.clearToEOL();
-    if (entry == picker_choice) {
-      display.setCursor(115, row + 1);
-      display.print("*");
-    }
+    printMenuValueRow(display, row + 1, entry == cursor,
+                      entry == kPickerDim ? "Dim Display"
+                                          : screensaver_anim_names[screensaver_enabled_anim_ids[entry - 1]],
+                      entry == picker_choice ? "*" : nullptr);
   }
   renderBottomRow(cursor >= count, save);
 }

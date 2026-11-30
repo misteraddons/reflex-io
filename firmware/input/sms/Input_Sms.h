@@ -58,6 +58,7 @@ class RZInputSms : public RZInputModule {
 
   public:
     RZInputSms();
+    ~RZInputSms() override;
 
     uint8_t getInternalMode();
     const char* getUsbId() override;

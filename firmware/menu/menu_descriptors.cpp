@@ -367,6 +367,12 @@ void menu_item_handle_generic(const MenuItemDescriptor& desc, menu_item_action a
       } else {
         *desc.menu_var = (uint8_t)loadSettingValue(desc.setting_id, deviceMode);
       }
+#if !ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS
+      // The Hotkey page edits Hold Start's Off switch and its time together.
+      if (desc.setting_id == SettingId::HoldStartHotkey) {
+        menu_start_hold_time = (uint8_t)loadSettingValue(SettingId::StartHoldTime, deviceMode);
+      }
+#endif
       if (desc.on_change) desc.on_change();
       break;
 
@@ -381,6 +387,11 @@ void menu_item_handle_generic(const MenuItemDescriptor& desc, menu_item_action a
       if (is_system_setting(desc.id)) {
         const int32_t previousValue = loadSettingValue(desc.setting_id, deviceMode);
         saveSystemSettingByte(desc.setting_id, *desc.menu_var);
+#if !ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS
+        if (desc.setting_id == SettingId::HoldStartHotkey) {
+          saveSystemSettingByte(SettingId::StartHoldTime, menu_start_hold_time);
+        }
+#endif
         // The drive is part of the USB configuration: a change reconnects.
         if (desc.setting_id == SettingId::ManagementMsc &&
             previousValue != static_cast<int32_t>(*desc.menu_var)) {

@@ -98,6 +98,8 @@ enum menu_item_enum : uint8_t {
   menu_item_ps2_remote_output,
   menu_item_mister_display,
   menu_item_hold_start_hotkey,
+  menu_item_start_shortcuts,
+  menu_item_mixed_ports,
 };
 
 static_assert(menu_item_management_msc == 69,

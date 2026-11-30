@@ -21,6 +21,7 @@ class DrivingMotion {
       gain_ = gain;
       reverse_ = reverse;
     }
+    if (active && direction != 0) noteRotaryMotionActivity(port);
     if (!enabled_ || direction == 0) return;
     int32_t scaled = static_cast<int32_t>(direction) * 8 * rotaryGainNumerator(gain_);
     if (reverse_) scaled = -scaled;

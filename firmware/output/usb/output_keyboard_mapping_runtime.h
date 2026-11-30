@@ -2,6 +2,10 @@
 
 // USB keyboard output mapping for the arcade/MAME keyboard mode.
 
+#include "../../core/classic_keyboard_state.h"
+
+extern "C++" bool menuOwnsControllerInput();
+
 inline void clear_keyboard_report() {
   _keyboard.modifier = 0;
   _keyboard.reserved = 0;
@@ -37,8 +41,7 @@ inline bool keyboard_output_digital_pressed(bool digital, uint8_t analog_value, 
   return digital || analog_value > threshold;
 }
 
-inline void apply_keyboard_output_dpad(uint8_t port, uint8_t up_key, uint8_t down_key, uint8_t left_key, uint8_t right_key) {
-  const controller_state_t& frame = controllerFrameConst(port);
+inline void apply_keyboard_frame_dpad(const controller_state_t& frame, uint8_t up_key, uint8_t down_key, uint8_t left_key, uint8_t right_key) {
 
   const bool up = keyboard_output_digital_pressed(frame.PAD_U, frame.ANALOG_PAD_U);
   const bool down = keyboard_output_digital_pressed(frame.PAD_D, frame.ANALOG_PAD_D);
@@ -59,10 +62,10 @@ inline void apply_keyboard_output_dpad(uint8_t port, uint8_t up_key, uint8_t dow
   }
 }
 
-inline void apply_keyboard_output_player1(uint8_t port) {
-  const controller_state_t& frame = controllerFrameConst(port);
-
-  apply_keyboard_output_dpad(port, HID_KEY_ARROW_UP, HID_KEY_ARROW_DOWN, HID_KEY_ARROW_LEFT, HID_KEY_ARROW_RIGHT);
+// The player 1 and 2 keys of one frame. Mouse output sends them too, from a
+// copy with its mouse clicks cleared (output_rotary_mouse_runtime.h).
+inline void apply_keyboard_frame_player1(const controller_state_t& frame) {
+  apply_keyboard_frame_dpad(frame, HID_KEY_ARROW_UP, HID_KEY_ARROW_DOWN, HID_KEY_ARROW_LEFT, HID_KEY_ARROW_RIGHT);
 
   // MAME default Player 1 arcade layout:
   // Button 1-8 = Left Ctrl, Left Alt, Space, Left Shift, Z, X, C, V
@@ -107,10 +110,8 @@ inline void apply_keyboard_output_player1(uint8_t port) {
   }
 }
 
-inline void apply_keyboard_output_player2(uint8_t port) {
-  const controller_state_t& frame = controllerFrameConst(port);
-
-  apply_keyboard_output_dpad(port, HID_KEY_R, HID_KEY_F, HID_KEY_D, HID_KEY_G);
+inline void apply_keyboard_frame_player2(const controller_state_t& frame) {
+  apply_keyboard_frame_dpad(frame, HID_KEY_R, HID_KEY_F, HID_KEY_D, HID_KEY_G);
 
   // MAME default Player 2 arcade layout:
   // Button 1-5 = A, S, Q, W, E
@@ -154,6 +155,26 @@ inline void apply_keyboard_output_player2(uint8_t port) {
   }
 }
 
+// A native keyboard on this input slot (the Dreamcast keyboard) types its own
+// keys: they are added as they are, beside the slot's MAME keys. A menu owns
+// the controls, so it releases them too.
+inline void apply_classic_keyboard_keys(uint8_t port) {
+  if (menuOwnsControllerInput()) return;
+  const ClassicKeyboardKeys& held = classicKeyboardKeys(port);
+  add_keyboard_modifier(held.modifiers);
+  for (uint8_t i = 0; i < sizeof(held.keys); ++i) {
+    add_keyboard_keycode(held.keys[i]);
+  }
+}
+
+inline void apply_keyboard_output_player1(uint8_t port) {
+  apply_keyboard_frame_player1(controllerFrameConst(port));
+}
+
+inline void apply_keyboard_output_player2(uint8_t port) {
+  apply_keyboard_frame_player2(controllerFrameConst(port));
+}
+
 inline void map_keyboard_output(uint8_t port) {
   clear_keyboard_report();
 
@@ -166,6 +187,7 @@ inline void map_keyboard_output(uint8_t port) {
   } else {
     apply_keyboard_output_player2(port);
   }
+  apply_classic_keyboard_keys(port);
 }
 
 inline void map_keyboard_output_combined(uint8_t portCount) {
@@ -173,8 +195,10 @@ inline void map_keyboard_output_combined(uint8_t portCount) {
 
   if (portCount > 0) {
     apply_keyboard_output_player1(0);
+    apply_classic_keyboard_keys(0);
   }
   if (portCount > 1) {
     apply_keyboard_output_player2(1);
+    apply_classic_keyboard_keys(1);
   }
 }

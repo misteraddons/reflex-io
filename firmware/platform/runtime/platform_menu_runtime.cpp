@@ -241,7 +241,7 @@ void handleHomeButtonEvents(ButtonEvent modeEvent, ButtonEvent resetEvent) {
       }
       buzzer.playSave();
       waitWithBuzzerUpdates(100);
-      reboot();
+      reboot(/*rediscoverMixedInput=*/true);
       break;
 
     case BTN_EVENT_LONG:
@@ -300,6 +300,7 @@ void handleQuickConfigUi(ButtonEvent modeEvent, ButtonEvent resetEvent, SerialMe
 
     controller_state_t primary = selectedControllerFrame();
     primary.digital_buttons &= ~quickConfig.analogTestMeasuredButtons();
+    const bool suppressControllerInput = prepareQuickMenuControllerInput(primary);
     bool cur_up = menuControllerUpPressed(primary);
     bool cur_down = menuControllerDownPressed(primary);
     bool cur_left = menuControllerLeftPressed(primary);
@@ -308,7 +309,6 @@ void handleQuickConfigUi(ButtonEvent modeEvent, ButtonEvent resetEvent, SerialMe
     bool cur_b = menuControllerBackPressed(primary, deviceMode);
     bool cur_start = (primary.digital_buttons & INPUT_START) != 0;
 
-    const bool suppressControllerInput = isMenuControllerInputSuppressed();
     if (suppressControllerInput) {
 #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
       confirmGate.reset();
@@ -784,9 +784,6 @@ void handleMenuAndButtonUi(ButtonEvent modeEvent, ButtonEvent resetEvent) {
   if (firmwareUpdateScreenActive()) {
     return;
   }
-#if defined(ADAPT_CAP_JVS_INPUT_STATUS)
-  if (deviceMode == RZORD_JVS && handleJvsMenuHolds()) return;
-#endif
   static uint32_t resetMenuDiscardHoldStart = 0;
   static uint32_t modeMenuSaveHoldStart = 0;
   static uint32_t bothMenuDefaultsHoldStart = 0;
@@ -799,12 +796,16 @@ void handleMenuAndButtonUi(ButtonEvent modeEvent, ButtonEvent resetEvent) {
         modeEvent == BTN_EVENT_SINGLE || modeEvent == BTN_EVENT_DOUBLE, millis());
     endDisplayWire();
     if (tutorialOwnsButtons) {
+      (void)takeSerialMenuAction();
       resetMenuDiscardHoldStart = modeMenuSaveHoldStart = bothMenuDefaultsHoldStart = 0;
       bothMenuHoldConsumed = false;
       handleIdleUiActivity(true);
       return;
     }
   }
+#if defined(ADAPT_CAP_JVS_INPUT_STATUS)
+  if (deviceMode == RZORD_JVS && handleJvsMenuHolds()) return;
+#endif
   bool cabinetWizardOwnsButtons = false;
 #if defined(ADAPT_CAP_JVS_INPUT_STATUS)
   cabinetWizardOwnsButtons = deviceMode == RZORD_JVS;
@@ -911,6 +912,26 @@ void handleMenuAndButtonUi(ButtonEvent modeEvent, ButtonEvent resetEvent) {
     modeEvent = BTN_EVENT_SINGLE;
   }
 
+  // Factory defaults offer first-boot setup once the home screen is up. It
+  // runs as a System menu page, so the menu owns the controller meanwhile.
+  if (!isMenuOpen && !isQuickConfigOpen && setupWizardShouldOpen()) {
+    resetSystemMenuOpenState();
+    suppressMenuControllerInputForMs(kMenuEntryInputSuppressMs);
+    system_menu_only = true;
+    isMenuOpen = true;
+    beginSetupWizard();
+    buzzer.playMenuEnter();
+  }
+
+#if defined(ADAPT_FEATURE_FIRST_BOOT_SETUP)
+  // The device buttons work before a pad is mapped. Finish device setup
+  // before handing the same press and display to a player or HID editor.
+  if (setupWizardActive()) {
+    handleSystemMenuUi(modeEvent, resetEvent, serialAction);
+    return;
+  }
+#endif
+
   #if defined(ADAPT_FEATURE_DINPUT_MAPPING_WIZARD)
   if (!isMenuOpen && !isQuickConfigOpen && hidMappingWizardPending()
   #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
@@ -941,17 +962,6 @@ void handleMenuAndButtonUi(ButtonEvent modeEvent, ButtonEvent resetEvent) {
     }
   }
   #endif
-
-  // Factory defaults offer first-boot setup once the home screen is up. It
-  // runs as a System menu page, so the menu owns the controller meanwhile.
-  if (!isMenuOpen && !isQuickConfigOpen && setupWizardShouldOpen()) {
-    resetSystemMenuOpenState();
-    suppressMenuControllerInputForMs(kMenuEntryInputSuppressMs);
-    system_menu_only = true;
-    isMenuOpen = true;
-    beginSetupWizard();
-    buzzer.playMenuEnter();
-  }
 
   if (!isMenuOpen && !isQuickConfigOpen) {
     handleHomeButtonEvents(modeEvent, resetEvent);
@@ -1010,6 +1020,23 @@ void runPlatformMenuHotkeys() {
 }
 
 void saveModeSettings() {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  if (quickConfig.hasMixedSettingsSession()) {
+    if (!quickConfig.saveMixedStagedSettings()) {
+      noteMenuSaveFailed();
+      return;
+    }
+    const outputMode_t newOutputMode = quickConfig.getTempOutputMode();
+    if (newOutputMode != configuredOutputMode) {
+      // The two child records are already saved. Reuse the shared output
+      // persistence/reboot path with the primary record left intact.
+      PerModeQuickSettings primary{};
+      readPerModeQuickSettings(deviceMode, primary);
+      saveModeSettings(deviceMode, newOutputMode, primary.turbo_rates, primary);
+    }
+    return;
+  }
+#endif
   uint8_t tempRates[TURBO_BTN_COUNT];
   PerModeQuickSettings selectedSettings;
   DeviceEnum newInputMode = quickConfig.getTempInputMode();

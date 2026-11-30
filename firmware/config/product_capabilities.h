@@ -15,7 +15,8 @@
   #define ADAPT_BRIDGE_JVS_TO_USB 1
 #endif
 #if defined(ADAPT_BRIDGE_CLASSIC_TO_USB) || defined(ADAPT_BRIDGE_JVS_TO_USB) || \
-    defined(ADAPT_BRIDGE_USB_TO_USB)
+    defined(ADAPT_BRIDGE_USB_TO_USB) || \
+    (defined(ADAPT_PRIMARY_INGRESS_USB_DEVICE) && defined(ADAPT_PRIMARY_EGRESS_DB15))
   // Settings and remap saves survive power loss through a two-sector journal
   // (core/settings_journal.h). Every A/B record pair shares the one EEPROM
   // sector, and a save erases that whole sector, so the pairs alone cannot.

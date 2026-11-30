@@ -2,15 +2,35 @@
 #include "menu_pad_layouts_internal.h"
 #include "oled_pixel_surface.h"
 #include "menu_classic_pad_art.h"
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+#include "../input/mixed/input_mixed_runtime_state.h"
+#endif
 
 namespace home_pad_geometry {
-struct Placement { int8_t offset = 0, dpadOffset = 0; uint8_t bottom = 63; };
+struct Placement { int8_t offset = 0, dpadOffset = 0; uint8_t top = 25, bottom = 63; };
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+constexpr uint8_t kMixedPadTop = 24;
+#if defined(ENABLE_INPUT_PSX) && defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
+inline int mixedJogconControlLeft(int padColumn) {
+  using namespace menu_pad_layouts_internal;
+  // L1's five-pixel shoulder glyph centers two columns in from its start.
+  for (uint8_t i = 0; i < PAD_LAYOUT_PSX_JOGCON_COUNT; ++i) {
+    const auto& button = padLayoutPSXJogcon[i];
+    if (button.mask == GPAD_L1) return padColumn + button.col + 2 - pad_dpad_graphics::kSize / 2;
+  }
+  return padColumn;
+}
+#endif
+#endif
 inline bool dpad(const PadButton& button) {
   return uint8_t(button.on) >= PAD_UP_ON && uint8_t(button.on) <= PAD_RIGHT_OFF;
 }
 inline Placement measure(const PadButton* layout, uint8_t count, const uint8_t* font,
-                         bool labels = false) {
+                         bool labels = false, uint8_t bottom = 63, uint8_t top = 25) {
   Placement result;
+  result.top = top;
+  result.bottom = bottom;
+  if (classic_pad_art::compactN64(layout)) result.dpadOffset = 4;
   using namespace menu_pad_layouts_internal;
   if (mouse_art::selected(layout)) {
     result.offset = oled_pixel::centerOffset(24,
@@ -37,7 +57,7 @@ inline Placement measure(const PadButton* layout, uint8_t count, const uint8_t* 
   }
 #endif
   // Measure the union of released/pressed glyphs, never live input state.
-  // Both 1P and 2P own all 39 pixels beneath the single summary row.
+  // Center the pad art in its allotted space beneath the summary row.
   for (uint8_t pass = 0; pass < 2; ++pass) {
     int16_t first = 64, last = 0;
     for (uint8_t i = 0; i < count; ++i) {
@@ -75,11 +95,11 @@ inline Placement measure(const PadButton* layout, uint8_t count, const uint8_t* 
 #endif
 #endif
     if (first > last) return result;
-    if (pass == 0 && last - first + 1 > result.bottom - 25 + 1) {
+    if (pass == 0 && last - first + 1 > result.bottom - result.top + 1) {
       result.dpadOffset = -1;
       continue;
     }
-    result.offset = oled_pixel::centerOffset(uint8_t(first), uint8_t(last), result.bottom);
+    result.offset = oled_pixel::centerOffset(uint8_t(first), uint8_t(last), result.bottom, result.top);
     break;
   }
   return result;
@@ -91,8 +111,16 @@ inline Placement placement(const PadButton* layout, uint8_t count, const uint8_t
   static uint8_t next = 0;
   if (!layout || !count) return {};
   const bool labels = oled_pixel::homeSurface()->buttonLabels;
-  for (const auto& item : cache) if (item.layout == layout && item.labels == labels) return item.value;
-  const Placement value = measure(layout, count, font, labels);
+  uint8_t top = 25;
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  if (inputMixedModeActive()) top = kMixedPadTop;
+#endif
+  for (const auto& item : cache) {
+    if (item.layout == layout && item.labels == labels && item.value.top == top) {
+      return item.value;
+    }
+  }
+  const Placement value = measure(layout, count, font, labels, 63, top);
   cache[next] = {layout, value, labels}; next = (next + 1) % 4;
   return value;
 }
@@ -102,7 +130,8 @@ public:
   Origin(const PadButton* layout, uint8_t count, const uint8_t* font, bool direction = false)
       : oled_pixel::Origin(placement(layout, count, font).offset +
                            (direction ? placement(layout, count, font).dpadOffset : 0),
-                           25, placement(layout, count, font).bottom) {}
+                           placement(layout, count, font).top,
+                           placement(layout, count, font).bottom) {}
 #else
   Origin(const PadButton*, uint8_t, const uint8_t*, bool = false) : oled_pixel::Origin(0) {}
 #endif

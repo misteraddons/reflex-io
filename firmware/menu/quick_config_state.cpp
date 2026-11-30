@@ -242,6 +242,12 @@ void QuickConfigMenu::resetTempQuickSettingsToDefaults() {
   temp_classic_dual_merge_p2_mask = defaultClassicDualMergeP2Mask(temp_input_mode);
   uint8_t remaps[REMAP_MAX_BUTTONS];
   remapTableFromRecord(remaps, settings.remaps);
+#ifdef ENABLE_INPUT_DREAMCAST
+  if (temp_input_mode == RZORD_DREAMCAST && isLiveInputSelection() &&
+      controllerFrameIsDreamcastTwinStick(selectedControllerFrame())) {
+    setDreamcastTwinStickDefaults(remaps, temp_output_mode);
+  }
+#endif
   transaction.resetToDefaults(remaps);
   transaction_staged_mode = temp_input_mode;
   temp_mouse = RotaryMouseSettings{};
@@ -255,6 +261,12 @@ void QuickConfigMenu::resetTempQuickSettingsToDefaults() {
 void QuickConfigMenu::resetTempRemapsToDefaults() {
   uint8_t remaps[REMAP_MAX_BUTTONS];
   remapTableFromRecord(remaps, buildDefaultQuickSettingsForMode(temp_input_mode).remaps);
+#ifdef ENABLE_INPUT_DREAMCAST
+  if (temp_input_mode == RZORD_DREAMCAST && isLiveInputSelection() &&
+      controllerFrameIsDreamcastTwinStick(selectedControllerFrame())) {
+    setDreamcastTwinStickDefaults(remaps, temp_output_mode);
+  }
+#endif
   transaction.resetRemaps(remaps);
 }
 
@@ -445,6 +457,9 @@ void QuickConfigMenu::open() {
   temp_classic_dual_merge_p2_mask = storedClassicDualMergeP2Mask(temp_input_mode);
   clampLoadedQuickSettings(temp_input_mode, rumble_level);
 
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  openMixedMenu();
+#endif
   buildVisibleItems();
   clampVisibleSelection();
 }
@@ -476,6 +491,15 @@ bool QuickConfigMenu::takeActionError() {
 }
 
 void QuickConfigMenu::applyAndClose() {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  if (mixed_menu_session) {
+    stageMixedPort();
+    should_save = true;
+    transaction.finish();
+    close();
+    return;
+  }
+#endif
 #if defined(ADAPT_CAP_CONTROLLER_HOTKEY_PROFILES)
   // This must be the first commit.  A controller may have been replaced while
   // its Quick page was open; reject that save before remaps or globals change.

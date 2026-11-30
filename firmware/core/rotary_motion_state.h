@@ -39,3 +39,7 @@ int8_t peekRotaryMotion(uint8_t port);
 void consumeRotaryMotion(uint8_t port, int8_t sent);
 void resetRotaryMotion(uint8_t port);
 void resetAllRotaryMotion();
+
+// Keep physical encoder movement observable after output drains or drops it.
+void noteRotaryMotionActivity(uint8_t port);
+uint32_t rotaryMotionActivitySequence(uint8_t port);

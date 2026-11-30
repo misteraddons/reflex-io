@@ -12,6 +12,14 @@ extern uint8_t sp_div;
 extern int16_t sp_max;
 extern int16_t sp_half;
 extern uint16_t jogcon_counter;
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+// Raw controls for each OLED pad view, before rotary-to-button mapping.
+struct JogconHomeControls {
+  uint8_t phase;
+  bool dpadPressed;
+};
+extern JogconHomeControls jogconHomeControls[2];
+#endif
 extern uint16_t jogcon_newcnt;
 extern uint16_t jogcon_cleancnt;
 extern uint16_t jogcon_newbtn;

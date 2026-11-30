@@ -325,6 +325,13 @@ void QuickConfigMenu::buildAnalogItems() {
     #endif
     addAnalogItem(QCI_STICK_INVERT);
   }
+#ifdef ENABLE_INPUT_DREAMCAST
+  else if (!contextualRotary && mode == RZORD_DREAMCAST && liveSelection &&
+           controllerFrameIsDreamcastTwinStick(selectedControllerFrame()) &&
+           dreamcastTwinStickOutputSupportsRouting(quickConfigResolvedOutputMode(temp_output_mode))) {
+    addAnalogItem(QCI_STICK_INVERT);
+  }
+#endif
 
 }
 
@@ -364,6 +371,12 @@ void QuickConfigMenu::buildHotkeyItems() {
 }
 
 void QuickConfigMenu::buildVisibleItems() {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  if (mixed_menu_session) {
+    buildMixedMenuItems();
+    return;
+  }
+#endif
   visible_count = 0;
   DeviceEnum mode = temp_input_mode;
   const bool remoteOutput =
@@ -480,7 +493,14 @@ void QuickConfigMenu::buildVisibleItems() {
   if (!menu_kiosk_mode)
   #endif
   addVisibleItem(QCI_TURBO);
-  if (isLiveInputSelection() && !mouseOutput) {
+#if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
+  // An ordinary pad's buttons are MAME keys, which Button Remap moves.
+  const bool remapRow = !mouseOutput || (selectedControllerFrame().connected &&
+                                         !rotaryMouseClicksByDefault(selectedControllerFrame()));
+#else
+  const bool remapRow = true;
+#endif
+  if (isLiveInputSelection() && remapRow) {
     addVisibleItem(QCI_REMAP);
 #if ADAPT_POLICY_QUICK_SELECTED_CONTROLLER && defined(ENABLE_INPUT_USB_BT)
     if (quickConfigSelectionCanMapDinput()) {
@@ -548,6 +568,8 @@ void QuickConfigMenu::buildVisibleItems() {
                       getRemapButtonCount(mode);
     const bool nativeMouse = isLiveInputSelection() && rotaryMouseNativeFrame(selectedControllerFrame());
     if ((stick || dpad) && !nativeMouse) addVisibleItem(QCI_MOUSE_WHEEL);
+    // Every console mouse has a pointer gain (owner, 2026-11-28).
+    if (nativeMouse && canEditModeSpecificSettings()) addVisibleItem(QCI_MOUSE_GAIN);
   }
 #endif
   if (analog_count > 0) {
@@ -575,6 +597,13 @@ void QuickConfigMenu::buildVisibleItems() {
     #else
     addVisibleItem(QCI_DPAD_BUTTONS);
     #endif
+#ifdef ENABLE_INPUT_DREAMCAST
+    if (mode == RZORD_DREAMCAST && isLiveInputSelection() &&
+        controllerFrameIsDreamcastTwinStick(selectedControllerFrame()) &&
+        dreamcastTwinStickOutputSupportsRouting(quickConfigResolvedOutputMode(temp_output_mode))) {
+      addVisibleItem(QCI_DPAD2_MODE);
+    }
+#endif
   }
   #if ADAPT_POLICY_QUICK_SHOW_SOCD
   if (!contextualRotary) {
@@ -719,6 +748,7 @@ uint8_t quickConfigItemSettingIds(QuickConfigItem item, DeviceEnum mode,
     // remains on its legacy tuning until the user changes either row.
     case QCI_PADDLE_GAIN:
     case QCI_ROTARY_REVERSE:
+    case QCI_MOUSE_GAIN:  // the Mouse settings entry, like the clicks
       break;
     case QCI_DRIVING_ENDS: add(SettingId::DrivingWrap); break;
     // The neGcon choice shares the NES Device byte, also without a setting ID.
@@ -801,6 +831,12 @@ uint8_t QuickConfigMenu::debugBuildVisibleItems(DeviceEnum inputMode, outputMode
 
 const char* QuickConfigMenu::getItemName(QuickConfigItem item) {
   switch (item) {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+    case QCI_MIXED_PORT_1: return "Port 1";
+    case QCI_MIXED_PORT_2: return "Port 2";
+    case QCI_MIXED_BACK: return "Back";
+    case QCI_MIXED_SAVE: return "Save";
+#endif
     case QCI_PLAYER: return "Player";
     case QCI_INPUT_MODE: return "Input";
     case QCI_OUTPUT_MODE: return "Output";
@@ -821,6 +857,7 @@ const char* QuickConfigMenu::getItemName(QuickConfigItem item) {
     case QCI_ANALOG_MENU:  // the Buttons page on Mouse output
       return !mousePageActive() ? "Analog" : "Buttons";
     case QCI_MOUSE_WHEEL: return "Wheel";
+    case QCI_MOUSE_GAIN: return "Gain";
     case QCI_MOUSE_LEFT: return "Left click";
     case QCI_MOUSE_MIDDLE: return "Middle click";
     case QCI_MOUSE_RIGHT: return "Right click";
@@ -833,8 +870,18 @@ const char* QuickConfigMenu::getItemName(QuickConfigItem item) {
       #if defined(ADAPT_PRIMARY_EGRESS_DB15)
       return "Move";
       #else
+#ifdef ENABLE_INPUT_DREAMCAST
+      if (temp_input_mode == RZORD_DREAMCAST && isLiveInputSelection() &&
+          controllerFrameIsDreamcastTwinStick(selectedControllerFrame()) &&
+          dreamcastTwinStickOutputSupportsRouting(quickConfigResolvedOutputMode(temp_output_mode))) {
+        return "D-Pad 1";
+      }
+#endif
       return "DPad";
       #endif
+#ifdef ENABLE_INPUT_DREAMCAST
+    case QCI_DPAD2_MODE: return "D-Pad 2";
+#endif
     case QCI_SOCD: return "SOCD";
     case QCI_STICK_INVERT: return "Stick Inv";
     case QCI_RUMBLETECH: return "RumbleTech";
@@ -914,6 +961,13 @@ const char* QuickConfigMenu::getItemName(QuickConfigItem item) {
 const char* QuickConfigMenu::getItemValue(QuickConfigItem item) {
   static char buf[16];
   switch (item) {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+    case QCI_MIXED_PORT_1:
+    case QCI_MIXED_PORT_2:
+      return mixedPortLabel(item - QCI_MIXED_PORT_1);
+    case QCI_MIXED_BACK:
+    case QCI_MIXED_SAVE: return "";
+#endif
     case QCI_PLAYER: {
       const uint8_t player = selectedControllerPlayer();
       const controller_state_t& frame = selectedControllerFrame();
@@ -992,6 +1046,14 @@ const char* QuickConfigMenu::getItemValue(QuickConfigItem item) {
                              : DPAD_MODE_DPAD;
       return dpad_mode_names[idx];
     }
+#ifdef ENABLE_INPUT_DREAMCAST
+    case QCI_DPAD2_MODE: {
+      static const char* const dpad_mode_names[] = {
+        "DPad", "Left Stick", "Right Stick", "Buttons"
+      };
+      return dpad_mode_names[tempDpad2Mode()];
+    }
+#endif
     case QCI_SOCD:
       switch (temp_socd) {
         case SOCD_OFF: return "Off";
@@ -1132,6 +1194,8 @@ const char* QuickConfigMenu::getItemValue(QuickConfigItem item) {
 #if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
     case QCI_MOUSE_WHEEL:
       return mouseWheelName(tempMouseWheel(false));
+    case QCI_MOUSE_GAIN:
+      return rotaryGainLabel(tempMouseGain());
     case QCI_MOUSE_LEFT:
     case QCI_MOUSE_MIDDLE:
     case QCI_MOUSE_RIGHT:
@@ -1188,6 +1252,9 @@ bool QuickConfigMenu::isDirectlyEditable(QuickConfigItem item) {
     case QCI_USB2DB15_PRESENTATION:
     case QCI_DEADZONE:
     case QCI_DPAD_BUTTONS:
+#ifdef ENABLE_INPUT_DREAMCAST
+    case QCI_DPAD2_MODE:
+#endif
     case QCI_SOCD:
     case QCI_STICK_INVERT:
     case QCI_RUMBLETECH:
@@ -1225,6 +1292,10 @@ bool QuickConfigMenu::isDirectlyEditable(QuickConfigItem item) {
 
 bool QuickConfigMenu::needsSubmenu(QuickConfigItem item) {
   switch (item) {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+    case QCI_MIXED_PORT_1:
+    case QCI_MIXED_PORT_2:
+#endif
     case QCI_INPUT_MODE:
     case QCI_OUTPUT_MODE:
       return true;
@@ -1254,12 +1325,16 @@ bool QuickConfigMenu::needsSubmenu(QuickConfigItem item) {
       return true;
     // These offer fewer values on some pads and outputs, and cycle there.
     case QCI_DPAD_BUTTONS:
+#ifdef ENABLE_INPUT_DREAMCAST
+    case QCI_DPAD2_MODE:
+#endif
     case QCI_STICK_INVERT:
     case QCI_MOUSE_SOURCE:
     case QCI_NSO_SPECIAL:
       return fillChoiceValues(item, nullptr) >= kMenuChoiceListMinValues;
 #if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
     case QCI_PADDLE_GAIN:
+    case QCI_MOUSE_GAIN:
     case QCI_MOUSE_WHEEL:
     case QCI_MOUSE_LEFT:
     case QCI_MOUSE_MIDDLE:
@@ -1293,6 +1368,18 @@ void QuickConfigMenu::enterSubmenu(QuickConfigItem item) {
   return_to_analog_submenu = false;
 
   switch (item) {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+    case QCI_MIXED_PORT_1:
+    case QCI_MIXED_PORT_2:
+      openMixedPort(item - QCI_MIXED_PORT_1);
+      break;
+    case QCI_MIXED_BACK:
+      leaveMixedPort();
+      break;
+    case QCI_MIXED_SAVE:
+      applyAndClose();
+      break;
+#endif
 #if defined(ADAPT_CAP_JVS_INPUT_STATUS)
     case QCI_ANALOG_SETUP:
       openJvsAnalogWizard();
@@ -1351,8 +1438,24 @@ void QuickConfigMenu::enterSubmenu(QuickConfigItem item) {
       hotkey_index = 0;
       state = QC_HOTKEYS_SUBMENU;
       break;
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+    case QCI_TRIGGERS:
+      if (mixed_menu_session) {
+        cycleTempTriggerMode(true);
+      } else if (needsSubmenu(item)) {
+        openChoicePicker(item);
+      }
+      break;
+#endif
     case QCI_RANGE_TEST:
       state = QC_RANGE_TEST;
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+      if (mixed_menu_session) {
+        range_test_target = analogDiagnosticNoTarget();
+        range_last_draw_ms = 0;
+        break;
+      }
+#endif
       range_trace[0].reset();
       range_trace[1].reset();
 #if ADAPT_POLICY_QUICK_SELECTED_CONTROLLER

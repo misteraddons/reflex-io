@@ -16,6 +16,9 @@
 #include "../runtime/input_adapter_runtime.h"
 #include "../runtime/input_frame_runtime.h"
 #include "../../output/output_runtime_state.h"
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+#include "../../output/output_capabilities.h"
+#endif
 
 namespace {
 
@@ -139,6 +142,27 @@ void selectPrimaryAutoDetectResult(const AutoDetectResult (&portResults)[INPUT_M
   detected_port = 0xFF;
 }
 
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+void probeMixedCompanion(AutoDetectResult (&portResults)[INPUT_MIXED_PORT_COUNT],
+                         DeviceEnum (&portModes)[INPUT_MIXED_PORT_COUNT],
+                         uint8_t& detectedPort) {
+  // Auto's shift-register fallback can publish an NES frame before the scan
+  // resolves. Only a concrete input mode owns the pins outside discovery.
+  if (!mixedBootDiscoveryAllowed() || deviceMode != RZORD_AUTODETECT ||
+      detectedPort >= INPUT_MIXED_PORT_COUNT ||
+      !output_supports_mixed_retro_input(get_effective_output_mode())) {
+    return;
+  }
+  const uint8_t otherPort = 1 - detectedPort;
+  if (portModes[otherPort] != RZORD_NONE) return;
+  const AutoDetectResult result = detectMixedBootPeer(otherPort, portModes[detectedPort], false);
+  if (result == AUTODETECT_NONE) return;
+  portResults[otherPort] = result;
+  portModes[otherPort] = autoDetectResultToDeviceMode(result);
+  selectPrimaryAutoDetectResult(portResults, detectedPort);
+}
+#endif
+
 bool runHotswapPsxQuickPass(AutoDetectResult (&portResults)[INPUT_MIXED_PORT_COUNT],
                             DeviceEnum (&portModes)[INPUT_MIXED_PORT_COUNT],
                             uint8_t& detected_port) {
@@ -252,6 +276,42 @@ bool runHotswapShiftRegisterQuickPass(AutoDetectResult (&portResults)[INPUT_MIXE
 
 }  // namespace
 
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+AutoDetectResult detectMixedBootPeer(uint8_t port, DeviceEnum peer, bool allowMatchingMode) {
+  if (!mixedBootDiscoveryAllowed() || port >= INPUT_MIXED_PORT_COUNT ||
+      !output_supports_mixed_retro_input(get_effective_output_mode())) {
+    return AUTODETECT_NONE;
+  }
+  const auto canPair = [peer, allowMatchingMode](DeviceEnum mode) {
+    return inputMixedModesNeedSupervisor(peer, mode) || (allowMatchingMode && peer == mode);
+  };
+
+  if (canPair(RZORD_NES) || canPair(RZORD_SNES) || canPair(RZORD_VBOY)) {
+    resetAutoDetectPins();
+    const auto result = detectAutoInputPortShiftRegisterOnly(port, true);
+    resetAutoDetectPins();
+    if (result != AUTODETECT_NONE) {
+      return canPair(autoDetectResultToDeviceMode(result)) ? result : AUTODETECT_NONE;
+    }
+  }
+  if (canPair(RZORD_DREAMCAST)) {
+    resetAutoDetectPins();
+    const auto result = detectAutoInputPortDreamcastOnly(port, true);
+    resetAutoDetectPins();
+    if (result == AUTODETECT_DREAMCAST) return result;
+  }
+  if (mixedBootDiscoveryAllowed()) {
+    // Use the full detector's precedence for shared-bus ambiguities such
+    // as Saturn, 3DO and PC Engine. Check compatibility before claiming it.
+    resetAutoDetectPins();
+    const auto result = detectAutoInputPort(port, true);
+    resetAutoDetectPins();
+    if (canPair(autoDetectResultToDeviceMode(result))) return result;
+  }
+  return AUTODETECT_NONE;
+}
+#endif
+
 DeviceEnum runAutoDetectionPsxQuickOnly(bool is_hotswap) {
   autoDetectBenchmarkMark(ADBENCH_DETECT_START, is_hotswap ? 1 : 0);
   uint32_t detect_started = millis();
@@ -334,6 +394,9 @@ DeviceEnum runAutoDetectionFastCommonOnly(bool is_hotswap) {
 
   if (runHotswapShiftRegisterQuickPass(portResults, portModes, detected_port) ||
       runHotswapFastStrictBusPass(portResults, portModes, detected_port)) {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+    probeMixedCompanion(portResults, portModes, detected_port);
+#endif
     configureInputMixedAutoDetectModes(portModes[0], portModes[1]);
     timing_flags |= INPUT_AUTODETECT_TIMING_VALID;
     const uint32_t elapsed_ms = millis() - detect_started;
@@ -417,6 +480,9 @@ DeviceEnum runAutoDetection(bool is_hotswap) {
   fillPassiveAssistPortResults(portResults, portModes, detected_port, timing_flags);
   if (detected_port != 0xFF) {
     selectPrimaryAutoDetectResult(portResults, detected_port);
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+    probeMixedCompanion(portResults, portModes, detected_port);
+#endif
     configureInputMixedAutoDetectModes(portModes[0], portModes[1]);
     const DeviceEnum assistedMode = (portModes[0] != RZORD_NONE)
         ? portModes[0]
@@ -434,6 +500,9 @@ DeviceEnum runAutoDetection(bool is_hotswap) {
 
   if (is_hotswap &&
       runHotswapShiftRegisterQuickPass(portResults, portModes, detected_port)) {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+    probeMixedCompanion(portResults, portModes, detected_port);
+#endif
     configureInputMixedAutoDetectModes(portModes[0], portModes[1]);
     timing_flags |= INPUT_AUTODETECT_TIMING_VALID;
     const uint32_t elapsed_ms = millis() - detect_started;
@@ -447,6 +516,9 @@ DeviceEnum runAutoDetection(bool is_hotswap) {
 
   if (is_hotswap &&
       runHotswapFastStrictBusPass(portResults, portModes, detected_port)) {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+    probeMixedCompanion(portResults, portModes, detected_port);
+#endif
     configureInputMixedAutoDetectModes(portModes[0], portModes[1]);
     timing_flags |= INPUT_AUTODETECT_TIMING_VALID;
     const uint32_t elapsed_ms = millis() - detect_started;
@@ -474,6 +546,9 @@ DeviceEnum runAutoDetection(bool is_hotswap) {
     portModes[1] = autoDetectResultToDeviceMode(portResults[1]);
 
     selectPrimaryAutoDetectResult(portResults, detected_port);
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+    probeMixedCompanion(portResults, portModes, detected_port);
+#endif
     configureInputMixedAutoDetectModes(portModes[0], portModes[1]);
 
     DeviceEnum detectedMode = (portModes[0] != RZORD_NONE)
@@ -546,6 +621,11 @@ DeviceEnum runAutoDetection(bool is_hotswap) {
 }
 
 bool checkAutoDetectHotSwap() {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  // Once a pair is selected, its own drivers recover either controller.
+  // Keep that topology even if both leads are temporarily unplugged.
+  if (inputMixedModeActive()) return false;
+#endif
   // Host Auto owns USB control-transfer timing until it resolves and reboots
   // into the selected output. A full no-controller input scan is intentionally
   // blocking and can starve Windows enumeration if both detectors run at once.

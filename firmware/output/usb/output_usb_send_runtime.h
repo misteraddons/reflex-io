@@ -229,11 +229,17 @@ inline void consume_unsent_source_deliveries(uint8_t source) {
 
 void __not_in_flash_func(send_usb_single_report)(uint8_t port) {
   const outputMode_t effectiveOutputMode = get_effective_output_mode();
+#if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
+  // KB+Mouse 1P takes the pointer from the port that has the mouse.
+  const uint8_t ownPort = effectiveOutputMode == OUTPUT_ROTARY_MOUSE ? rotaryMouseSourcePort(port) : port;
+#else
+  const uint8_t ownPort = port;
+#endif
   const uint8_t sourcePort = effectiveOutputMode == OUTPUT_SWITCHPRO
       ? switchpro_output_source_port(port)
       : (effectiveOutputMode == OUTPUT_SWITCH2PRO
           ? switch2pro_output_source_port()
-          : (effectiveOutputMode == OUTPUT_REMOTE ? remote_output_source_port() : port));
+          : (effectiveOutputMode == OUTPUT_REMOTE ? remote_output_source_port() : ownPort));
   const uint32_t nowMs = millis();
   bool ps4KeepaliveDue = false;
   if (effectiveOutputMode == OUTPUT_PS4) {
@@ -333,7 +339,7 @@ void __not_in_flash_func(send_usb_single_report)(uint8_t port) {
         case OUTPUT_ROTARY_MOUSE:
           report_id = ROTARY_MOUSE_REPORT_ID;
           report_size = sizeof(_rotary_mouse);
-          map_rotary_mouse_output(port);
+          map_rotary_mouse_output(sourcePort);
           memcpy(report_data, &_rotary_mouse, report_size);
           break;
         case OUTPUT_MISTER_NEGCON:
@@ -688,6 +694,14 @@ void __not_in_flash_func(send_usb_report)() {
     send_usb_keyboard_report();
     return;
   }
+
+#if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
+  // Mouse output's first interface also carries the MAME keys; a key report
+  // goes ahead of the pointer report on that interface.
+  if (effectiveOutputMode == OUTPUT_ROTARY_MOUSE) {
+    send_rotary_mouse_keyboard_report();
+  }
+#endif
 
   if (effectiveOutputMode == OUTPUT_XINPUTW
   #ifdef ENABLE_XINPUT2P_WIRELESS_TRANSPORT

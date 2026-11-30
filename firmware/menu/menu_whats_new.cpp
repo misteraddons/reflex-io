@@ -14,7 +14,7 @@ void renderWhatsNewScreen() {
   display.setFont(System5x7);
   display.set1X();
   display.setCursor(0, 0);
-  display.print(F("What's new"));
+  display.print(F("What's New"));
   display.setCursor(0, 2);
   display.print(F("Scan for"));
   display.setCursor(0, 3);

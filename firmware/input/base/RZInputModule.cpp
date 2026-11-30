@@ -128,6 +128,15 @@ bool RZInputModule::should_poll_port(uint8_t input_ports, uint8_t port) {
   }
 
   if (!is_port_connected(port)) {
+    if ((physical_port_mask & (physical_port_mask - 1u)) == 0) {
+      // Each masked child owns a different physical connector and has its
+      // own retry interval. A probe on the peer must not reset this clock.
+      const uint32_t now = millis();
+      auto& last = input_empty_port_tested_port_timestamp[port];
+      if (now - last < polling_empty_interval_ms) return false;
+      last = now;
+      return true;
+    }
     if (empty_port_behaviour == EMPTY_PORT_USE_INTERVAL &&
         (millis() - input_empty_port_last_tested_at < polling_empty_interval_ms)) {
       return false;

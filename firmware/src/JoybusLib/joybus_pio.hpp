@@ -17,6 +17,7 @@ typedef struct JoybusPIOInstance {
 #define UINT16_FIX_ENDIAN(v) (((v >> 8) & 0x00FF) | ((v << 8) & 0xFF00))
 
 JoybusPIOInstance joybus_pio_program_init(PIO pio, uint sm, uint pin);
+void joybus_pio_program_deinit(const JoybusPIOInstance& instance);
 int joybus_pio_transmit_receive(JoybusPIOInstance instance, uint8_t payload[],
                                 int payload_len, uint8_t response[],
                                 int response_len);

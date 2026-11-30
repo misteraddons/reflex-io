@@ -2,13 +2,63 @@
 #include "button_handler_internal.h"
 #include "button_handler_product.h"
 
+#ifdef ENABLE_SERIAL_UI_BUTTONS
+#include "../product_config.h"
+#include "../core/firmware_support.h"
+
+namespace {
+
+// Account for the debouncer and the left button's 16 ms idle polling cadence
+// at each edge. The requested time is the intended debounced hold time.
+constexpr uint32_t kSerialButtonEdgeMarginMs = BTN_DEBOUNCE_MS + 32;
+uint32_t serialPressStartedMs = 0;
+uint32_t serialPressDurationMs = 0;
+uint8_t serialPressedButtons = 0;
+
+bool serialUiButtonPressed(SerialUiButton button) {
+  if (serialPressDurationMs == 0) return false;
+  const uint32_t elapsed = millis() - serialPressStartedMs;
+  if (elapsed >= serialPressDurationMs + kSerialButtonEdgeMarginMs) {
+    serialPressDurationMs = 0;
+    return false;
+  }
+  return elapsed < serialPressDurationMs &&
+         (serialPressedButtons & static_cast<uint8_t>(button)) != 0;
+}
+
+}  // namespace
+
+SerialUiButtonResult startSerialUiButtonPress(SerialUiButton buttons, long durationMs) {
+  if (durationMs < 100 || durationMs > 5000) return SerialUiButtonResult::InvalidDuration;
+#ifndef ADAPT_FEATURE_MODE_BUTTON
+  if (buttons != SerialUiButton::Left) return SerialUiButtonResult::Unavailable;
+#endif
+  const uint32_t now = millis();
+  if (serialPressDurationMs != 0 &&
+      now - serialPressStartedMs < serialPressDurationMs + kSerialButtonEdgeMarginMs) {
+    return SerialUiButtonResult::Busy;
+  }
+  serialPressStartedMs = now;
+  serialPressDurationMs = static_cast<uint32_t>(durationMs) + kSerialButtonEdgeMarginMs;
+  serialPressedButtons = static_cast<uint8_t>(buttons);
+  return SerialUiButtonResult::Accepted;
+}
+#endif
+
 bool ButtonHandler::readButton() {
   if (pin == BUTTON_HANDLER_NO_PIN) {
     return false;
   }
   prepareProductButtonRead(pin);
-  bool raw = digitalRead(pin);
-  return active_low ? !raw : raw;
+  const bool raw = digitalRead(pin);
+  const bool physical = active_low ? !raw : raw;
+#ifdef ENABLE_SERIAL_UI_BUTTONS
+  if (this == &modeButton) return serialUiButtonPressed(SerialUiButton::Right) || physical;
+  #ifdef ADAPT_FEATURE_RESET_BUTTON
+  if (this == &resetButton) return serialUiButtonPressed(SerialUiButton::Left) || physical;
+  #endif
+#endif
+  return physical;
 }
 
 ButtonHandler::ButtonHandler(
@@ -104,6 +154,12 @@ ButtonEvent ButtonHandler::update() {
 }
 
 bool BootselButtonHandler::readButton() {
+#if defined(ENABLE_SERIAL_UI_BUTTONS) && !defined(ADAPT_FEATURE_RESET_BUTTON)
+  if (this == &resetButton) {
+    const bool physical = BOOTSEL;
+    return serialUiButtonPressed(SerialUiButton::Left) || physical;
+  }
+#endif
   return BOOTSEL;  // BOOTSEL macro reads the boot button state
 }
 

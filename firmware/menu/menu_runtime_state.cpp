@@ -2,6 +2,7 @@
 #include "../core/classic_analog_range.h"
 #include "../core/controller_settings_state.h"
 #include "../core/gamecube_switch_left_mode.h"
+#include "../core/settings_store.h"
 
 int8_t menu_guncon_offset_x = 0;
 int8_t menu_guncon_offset_y = 0;
@@ -21,6 +22,7 @@ uint8_t menu_menu_hotkey = 0;
 uint8_t menu_system_menu_hotkey = 0;
 uint8_t menu_home_hotkey = 1;
 uint8_t menu_hold_start_hotkey = 1;
+uint8_t menu_start_hold_time = START_HOLD_TIME_DEFAULT;
 uint8_t menu_capture_hotkey = 1;
 uint8_t menu_kiosk_mode = 0;
 uint8_t menu_usb2db15_multi_bind = 1;

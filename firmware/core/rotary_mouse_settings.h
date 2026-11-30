@@ -8,6 +8,8 @@
 #include "pointer_mouse_config.h"
 #include "remap_table.h"
 #include "rotary_output_transform.h"
+#include "rotary_settings.h"
+#include "rotary_profile.h"
 
 // Mouse output settings for one input mode (Quick Menu -> Mouse): which
 // controller button sends each mouse button, what turns the wheel, and
@@ -53,9 +55,12 @@ struct RotaryMouseSettings {
   uint8_t wheel;         // RotaryMouseWheelSource
   uint8_t rotary_wheel;  // 1: a rotary controller turns the wheel
   uint8_t two_players;   // 1: expose a separate mouse for each physical port
+  // A console mouse's pointer gain (owner, 2026-11-28: every mouse has one),
+  // a Rotary Gain code (rotary_settings.h); 0 is unset, the mouse's default.
+  uint8_t gain;
 };
 
-constexpr uint8_t ROTARY_MOUSE_SETTINGS_FIELDS = ROTARY_MOUSE_ROLE_COUNT + 3;
+constexpr uint8_t ROTARY_MOUSE_SETTINGS_FIELDS = ROTARY_MOUSE_ROLE_COUNT + 4;
 static_assert(ROTARY_MOUSE_SETTINGS_FIELDS <= REMAP_MAX_BUTTONS,
               "Mouse settings must fit one remap pair entry");
 
@@ -71,6 +76,9 @@ inline void rotaryMouseSettingsToBytes(const RotaryMouseSettings& settings,
       static_cast<uint8_t>(ROTARY_MOUSE_ROLE_COUNT + 1 + (settings.rotary_wheel ? 1 : 0));
   bytes[ROTARY_MOUSE_ROLE_COUNT + 2] =
       static_cast<uint8_t>(ROTARY_MOUSE_ROLE_COUNT + 2 + (settings.two_players == 1 ? 1 : 0));
+  bytes[ROTARY_MOUSE_ROLE_COUNT + 3] = static_cast<uint8_t>(
+      ROTARY_MOUSE_ROLE_COUNT + 3 +
+      (settings.gain <= ROTARY_PROFILE_MAX_GAIN ? settings.gain : 0));
 }
 
 // A field out of range (foreign or damaged bytes) reads as its default.
@@ -88,7 +96,21 @@ inline RotaryMouseSettings rotaryMouseSettingsFromBytes(const uint8_t (&bytes)[R
       static_cast<uint8_t>(bytes[ROTARY_MOUSE_ROLE_COUNT + 1] - (ROTARY_MOUSE_ROLE_COUNT + 1)) == 1 ? 1 : 0;
   settings.two_players =
       static_cast<uint8_t>(bytes[ROTARY_MOUSE_ROLE_COUNT + 2] - (ROTARY_MOUSE_ROLE_COUNT + 2)) == 1 ? 1 : 0;
+  const uint8_t gain = static_cast<uint8_t>(bytes[ROTARY_MOUSE_ROLE_COUNT + 3] - (ROTARY_MOUSE_ROLE_COUNT + 3));
+  settings.gain = gain <= ROTARY_PROFILE_MAX_GAIN ? gain : 0;
   return settings;
+}
+
+// The gain code a console mouse's pointer uses: the saved one (1x included),
+// or the mouse's default. An SNES mouse counts coarsely even at its fastest
+// speed, so it defaults to 8x (owner, 2026-11-28); every other mouse to 1x.
+constexpr uint8_t ROTARY_MOUSE_SNES_DEFAULT_GAIN = 20;  // 8x
+
+inline uint8_t rotaryMouseNativeGain(const RotaryMouseSettings& settings,
+                                     const controller_state_t& frame) {
+  if (settings.gain >= 1 && settings.gain <= ROTARY_PROFILE_MAX_GAIN) return settings.gain;
+  return strcmp(frame.controller_type_name, "SNES Mouse") == 0
+      ? ROTARY_MOUSE_SNES_DEFAULT_GAIN : 1;
 }
 
 inline uint8_t rotaryMousePlayerCount(const RotaryMouseSettings& settings) {
@@ -116,6 +138,17 @@ inline uint8_t rotaryMouseDefaultSlot(uint32_t modeButtons, bool keepFirstLayout
   return negcon || (modeButtons & (1UL << slot)) != 0 ? slot : ROTARY_MOUSE_NO_SLOT;
 }
 
+// Controllers whose buttons click by default: console mice, the rotary
+// controllers this output moves, and the Jaguar (its rotary has no name of
+// its own). On any other controller every button and the D-pad send MAME keys
+// until the Buttons or Wheel setting says otherwise (owner, 2026-11-28).
+inline bool rotaryMouseNativeFrame(const controller_state_t& frame);
+inline bool rotaryMouseClicksByDefault(const controller_state_t& frame) {
+  return rotaryMouseNativeFrame(frame) ||
+         rotaryOutputSupportsInput(rotaryInputKindForFrame(frame), OUTPUT_ROTARY_MOUSE) ||
+         strcmp(frame.controller_type_name, "Jaguar") == 0;
+}
+
 // The pointer's stick on Mouse output. A mouse-only device has nothing else
 // to move it, so Off (and Touchpad, which classic controllers lack) mean the
 // left stick; Right falls back to the left stick on a controller without
@@ -125,11 +158,13 @@ inline bool rotaryMouseUsesRightStick(const controller_state_t& frame, PointerMo
   return frame.HAS_ANALOG_STICK_AUX && source == POINTER_MOUSE_RIGHT_STICK;
 }
 
-// The wheel source a setting means for this controller: Default is the right
-// stick when it is there and not moving the pointer, otherwise the D-pad.
+// The wheel source a setting means for this controller: Default is Off on an
+// ordinary pad, the right stick of a clicking controller that has one free,
+// otherwise its D-pad.
 inline uint8_t rotaryMouseResolvedWheel(uint8_t wheel, const controller_state_t& frame,
                                         PointerMouseSource source) {
   if (wheel != ROTARY_MOUSE_WHEEL_DEFAULT) return wheel;
+  if (!rotaryMouseClicksByDefault(frame)) return ROTARY_MOUSE_WHEEL_OFF;
   const bool rightFree = rotaryMouseStickFrame(frame) && frame.HAS_ANALOG_STICK_AUX &&
                          !rotaryMouseUsesRightStick(frame, source);
   return rightFree ? ROTARY_MOUSE_WHEEL_RIGHT_STICK : ROTARY_MOUSE_WHEEL_DPAD;
@@ -174,6 +209,9 @@ inline uint8_t rotaryMouseButtonSlot(const RotaryMouseSettings& settings, uint32
       if (role == ROTARY_MOUSE_BUTTON4 && !extra) return ROTARY_MOUSE_NO_SLOT;
       if (role == ROTARY_MOUSE_BUTTON5 && strcmp(frame->controller_type_name, "PCE Mouse") == 0) return 11;
       return slots[role];
+    }
+    if (!negcon && !keepFirstLayout && !(frame && rotaryMouseClicksByDefault(*frame))) {
+      return ROTARY_MOUSE_NO_SLOT;
     }
     return rotaryMouseDefaultSlot(modeButtons, keepFirstLayout, negcon, role);
   }

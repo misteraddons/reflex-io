@@ -13,6 +13,9 @@
 
 #include "product_flash_services.h"
 #include "reserved_flash_layout.h"
+#if defined(ADAPT_BRIDGE_USB_TO_DB15)
+#include "../output/db15/out_db15.h"
+#endif
 
 extern "C" uint8_t __flash_binary_end;
 #endif
@@ -53,9 +56,15 @@ const uint8_t* targetBytes(uint32_t target) {
       return reinterpret_cast<const uint8_t*>(reflexEepromSectorAddress());
     case SettingsJournalTarget::kSharedProfiles:
       return reinterpret_cast<const uint8_t*>(reflexBluetoothBondFlashSectorAddress());
-#if ADAPT_POLICY_FIXED_END_RESERVED_FLASH_LAYOUT
+#if defined(ADAPT_BRIDGE_USB_TO_DB15)
+    case SettingsJournalTarget::kMappingExport:
+      return reinterpret_cast<const uint8_t*>(reflexMappingExportFlashSectorAddress());
+#endif
+#if ADAPT_POLICY_FIXED_END_RESERVED_FLASH_LAYOUT || defined(ADAPT_BRIDGE_USB_TO_DB15)
     case SettingsJournalTarget::kHidMappings:
       return reinterpret_cast<const uint8_t*>(reflexHidMappingFlashSectorAddress());
+#endif
+#if ADAPT_POLICY_FIXED_END_RESERVED_FLASH_LAYOUT
     case SettingsJournalTarget::kAuthSector:
       return reinterpret_cast<const uint8_t*>(reflexAuthFlashSectorAddress());
 #endif
@@ -68,7 +77,13 @@ const uint8_t* targetBytes(uint32_t target) {
 // linker cap guarantees that for the updater builds; any other build that
 // grew into them would erase its own code, so it saves without the journal.
 bool journalSectorsUsable() {
-#if ADAPT_POLICY_FIXED_END_RESERVED_FLASH_LAYOUT
+#if defined(ADAPT_BRIDGE_USB_TO_DB15)
+  // Refuse to touch the new sectors unless the reviewed 2 MiB layout and
+  // capped image match; old storage and the logger begin above these sectors.
+  return PICO_FLASH_SIZE_BYTES >= 0x1fd000u &&
+         reflexEepromSectorAddress() == XIP_BASE + 0x1fc000u &&
+         reinterpret_cast<uintptr_t>(&__flash_binary_end) <= reflexMappingExportFlashSectorAddress();
+#elif ADAPT_POLICY_FIXED_END_RESERVED_FLASH_LAYOUT
   const uintptr_t imageEnd = reinterpret_cast<uintptr_t>(&__flash_binary_end);
   return imageEnd <= reflexSettingsJournalDataSectorAddress() &&
          imageEnd <= reflexSettingsJournalControlSectorAddress();
@@ -219,6 +234,7 @@ bool writeJournaled(SettingsJournalTarget target, const uint8_t* targetSector,
   return saved;
 }
 
+#if !defined(ADAPT_BRIDGE_USB_TO_DB15)
 // Only for a build whose image reaches the journal sectors: the save it had
 // before the journal, which a power cut can tear.
 bool writeDirect(const uint8_t* targetSector, const uint8_t* image, size_t length) {
@@ -229,6 +245,7 @@ bool writeDirect(const uint8_t* targetSector, const uint8_t* image, size_t lengt
   closeFlashWindow(window);
   return memcmp(targetSector, image, length) == 0;
 }
+#endif
 
 }  // namespace
 
@@ -243,10 +260,21 @@ bool settingsJournalWriteSector(SettingsJournalTarget target, const uint8_t* ima
                                 size_t length) {
   const uint8_t* targetSector = targetBytes(static_cast<uint32_t>(target));
   if (targetSector == nullptr || !validImageLength(length)) return false;
+#if defined(ADAPT_BRIDGE_USB_TO_DB15) && !defined(REFLEX_HOST_TEST_SETTINGS_JOURNAL)
+  // Do not leave cabinet lines held during the erase/program window.
+  db15_output_begin();
+#endif
   const bool quiesced = beginFlashSession();
+#if defined(ADAPT_BRIDGE_USB_TO_DB15)
+  // This product promises journaled settings. A bad layout must fail closed,
+  // not silently fall back to an unprotected erase.
+  const bool saved = journalSectorsUsable() &&
+      writeJournaled(target, targetSector, image, length);
+#else
   const bool saved = journalSectorsUsable()
       ? writeJournaled(target, targetSector, image, length)
       : writeDirect(targetSector, image, length);
+#endif
   endFlashSession(quiesced);
   return saved;
 }

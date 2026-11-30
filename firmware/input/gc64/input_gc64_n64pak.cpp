@@ -5,6 +5,8 @@
 #include <Arduino.h>
 #include <string.h>
 
+#include "../../core/memcard_watchdog.h"
+
 namespace {
 
 bool validN64PakPort(uint8_t port) {
@@ -924,6 +926,7 @@ N64PakBlockResult RZInputGC64::readN64TransferPakBlocks(uint8_t port, const N64T
   uint8_t selectedRamBank = 0xFF;
 
   for (uint32_t index = 0; index < count; ++index) {
+    feedWatchdogForMemcardBlock();
     const uint32_t block = startBlock + index;
     if (failedBlock != nullptr) {
       *failedBlock = block;
@@ -997,6 +1000,7 @@ N64PakBlockResult RZInputGC64::writeN64TransferPakBlocks(uint8_t port, const N64
   uint8_t selectedRamBank = 0xFF;
 
   for (uint32_t index = 0; index < count; ++index) {
+    feedWatchdogForMemcardBlock();
     const uint32_t block = startBlock + index;
     if (failedBlock != nullptr) {
       *failedBlock = block;

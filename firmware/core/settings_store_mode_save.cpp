@@ -177,6 +177,11 @@ bool shouldPreserveAutoOutputForInputReboot(const QuickConfigSaveSelection& sele
 
 #ifndef REFLEX_HOST_TEST_EEPROM_AUTH
 bool isManualInputOnlyModeChange(const QuickConfigSaveSelection& selection) {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  // A concrete input must enumerate with its own HID identity after mixed
+  // mode, even when the output mode and player count stay the same.
+  if (inputMixedModeActive()) return false;
+#endif
   if (selection.newInputMode == deviceMode ||
       selection.newOutputMode != configuredOutputMode ||
       !isManualInputMode(selection.persistedInputMode)) {

@@ -10,6 +10,10 @@
 #include "../runtime/input_frame_runtime.h"
 #include "input_autodetect_runtime.h"
 #include "input_autodetect_runtime_state.h"
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+#include "hardware/structs/vreg_and_chip_reset.h"
+#include "../mixed/input_mixed_runtime_state.h"
+#endif
 
 namespace {
 
@@ -20,6 +24,10 @@ constexpr uint32_t kAutoInputScratchConnectedCountShift = 20u;
 constexpr uint32_t kAutoInputScratchDetectedPortShift = 24u;
 constexpr uint8_t kAutoInputResolveSourceOutputReenum = 2;
 constexpr uint8_t kAutoInputResolveSourceScratchRestore = 3;
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+constexpr uint32_t kMixedBootDiscoveryDeadlineMs = 6000;
+bool mixedBootDiscoveryPending = false;
+#endif
 
 bool isAutoDetectModeValue(DeviceEnum mode) {
 #ifdef ENABLE_INPUT_AUTODETECT
@@ -47,6 +55,38 @@ uint32_t makeAutoInputScratchValue(DeviceEnum mode,
 
 }  // namespace
 
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+void beginMixedBootDiscovery(bool requested) {
+  const bool powerOn = !watchdog_caused_reboot() &&
+      (vreg_and_chip_reset_hw->chip_reset & VREG_AND_CHIP_RESET_CHIP_RESET_HAD_POR_BITS) != 0;
+  mixedBootDiscoveryPending = savedDeviceMode == RZORD_AUTODETECT && (powerOn || requested);
+}
+
+bool mixedBootDiscoveryAllowed() {
+  if (millis() >= kMixedBootDiscoveryDeadlineMs) mixedBootDiscoveryPending = false;
+  return mixedBootDiscoveryPending;
+}
+
+void finishMixedBootDiscovery() {
+  mixedBootDiscoveryPending = false;
+}
+
+void requestMixedBootDiscoveryForReboot() {
+  if (savedDeviceMode != RZORD_AUTODETECT) return;
+  // Reopen discovery once after a deliberate restart or an Auto output
+  // transition within the same startup.
+  watchdog_hw->scratch[AUTO_INPUT_MODE_SCRATCH_MAGIC] = AUTO_INPUT_MODE_MAGIC;
+  watchdog_hw->scratch[AUTO_INPUT_MODE_SCRATCH_MODE] = makeAutoInputScratchValue(
+      RZORD_AUTODETECT, kAutoInputResolveSourceMixedBootContinuation, 0, 0);
+}
+
+bool preserveMixedBootDiscoveryForOutputReenum() {
+  if (!mixedBootDiscoveryAllowed()) return false;
+  requestMixedBootDiscoveryForReboot();
+  return true;
+}
+#endif
+
 void scheduleResolvedAutoDetectRetry(uint32_t now) {
   scheduleInputHotSwapDetectAfter(now, inputAutoDetectRetryIntervalMs());
 }
@@ -62,6 +102,14 @@ void preserveDetectedInputModeForReboot(DeviceEnum mode) {
 
 void preserveInputModeForPlayerCountReboot(DeviceEnum mode, uint8_t port_count,
                                            uint8_t connected_count) {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  // Scratch stores one family. Re-detect the pair after a USB personality
+  // reboot instead of restoring only Player 1's driver.
+  if (inputMixedModeActive()) {
+    preserveAutoDetectHomeForReboot();
+    return;
+  }
+#endif
   bool mode_valid = (mode > RZORD_NONE) && (mode < RZORD_LAST) && !isAutoDetectModeValue(mode);
   if (mode_valid) {
     if (port_count > MAX_USB_OUT) {

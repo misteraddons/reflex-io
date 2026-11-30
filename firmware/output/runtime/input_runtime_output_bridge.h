@@ -57,6 +57,10 @@ constexpr uint8_t BCD_CDI_PLATFORM_SUB = 1;
 constexpr uint8_t BCD_SATURN_3D_PLATFORM_SUB = 1;
 constexpr uint8_t BCD_DUALSHOCK2_PLATFORM_SUB = 1;
 constexpr uint8_t BCD_NEGCON_PAD_PLATFORM_SUB = 2;
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+// The original NES + Dreamcast identity also covers other mixed pairs.
+constexpr uint8_t BCD_MIXED_NES_DREAMCAST_PLATFORM_SUB = 1;
+#endif
 
 struct bcd_device_version_t {
   uint8_t platform_sub = 0;

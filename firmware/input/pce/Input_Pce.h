@@ -35,6 +35,9 @@ extern const input_pce_config_t input_pce_config[];
 class RZInputPce : public RZInputModule {
   private:
     static constexpr uint8_t input_ports = 2;
+    bool usesSinglePhysicalPort() const {
+      return !physical_port_enabled(0) || !physical_port_enabled(1);
+    }
     PcePort* pce[input_ports] = {};
     uint8_t portSlotCapacity[input_ports] = {};
     PceDeviceType_Enum dtype[MAX_USB_OUT] = {};
@@ -68,7 +71,7 @@ class RZInputPce : public RZInputModule {
 
   public:
     RZInputPce();
-    ~RZInputPce() override { releaseInputPortObjects(pce); }
+    ~RZInputPce() override;
 
     const char* getUsbId() override;
     void configureBcdDeviceVersion() override;

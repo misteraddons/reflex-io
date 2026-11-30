@@ -13,6 +13,7 @@
 #define PIO_INDEX(instance) ((instance.pio == pio0) ? 0 : 1)
 
 uint joybus_pio_offsets[2] = {OFFSET_NOT_LOADED, OFFSET_NOT_LOADED};
+static uint8_t joybus_active_state_machines[2] = {};
 uint joybus_long_write_offset = OFFSET_NOT_LOADED;
 
 uint32_t joybus_pio_timeout_ms = 10;
@@ -49,8 +50,20 @@ JoybusPIOInstance joybus_pio_program_init(PIO _pio, uint _sm, uint _pin) {
   pio_gpio_init(instance.pio, instance.pin);
 
   joybus_pio_reset(instance);
+  joybus_active_state_machines[PIO_INDEX(instance)] |= (uint8_t)(1u << instance.sm);
 
   return instance;
+}
+
+void joybus_pio_program_deinit(const JoybusPIOInstance& instance) {
+  pio_sm_set_enabled(instance.pio, instance.sm, false);
+  pio_sm_clear_fifos(instance.pio, instance.sm);
+  gpio_init(instance.pin);
+  gpio_pull_up(instance.pin);
+
+  const uint8_t index = PIO_INDEX(instance);
+  joybus_active_state_machines[index] &= (uint8_t)~(1u << instance.sm);
+  joybus_pio_unload(instance.pio);
 }
 
 void joybus_pio_reset(const JoybusPIOInstance& instance) {
@@ -65,6 +78,7 @@ void joybus_pio_reset(const JoybusPIOInstance& instance) {
 
 void joybus_pio_unload(PIO pio) {
   uint8_t idx = (pio == pio0) ? 0 : 1;
+  if (joybus_active_state_machines[idx] != 0) return;
   uint offset = joybus_pio_offsets[idx];
   if (offset != OFFSET_NOT_LOADED) {
     pio_remove_program(pio, &joybus_pio_program, offset);
