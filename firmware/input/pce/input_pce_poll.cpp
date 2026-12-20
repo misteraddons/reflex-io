@@ -290,7 +290,7 @@ bool __not_in_flash_func(RZInputPce::poll)() {
       for (uint8_t c = 0; c < PCE_MAX_CTRL; ++c) hasMouse |= mouseType[port][c];
       const uint32_t nowUs = micros();
       if (!singlePort && !tapActive && !mouseIdlePending[port] &&
-          (hasMouse || int32_t(millis() - nextMouseProbeMs[port]) >= 0)) {
+          (hasMouse || uint32_t(nextMouseProbeMs[port] - millis() - 1u) >= 250u)) {
         mouseIdlePending[port] = true;
         mouseIdleStartUs[port] = nowUs;
       }

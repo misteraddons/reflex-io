@@ -4,6 +4,7 @@
 #include "button_map_mode.h"
 #include "../input/shared/input_button_bits.h"
 #include "../output/output_capabilities.h"
+#include "../output/mixed_dualshock_placement.h"
 
 inline n64_assignment::Family remapOutputFamily(outputMode_t mode, bool nativeN64 = false) {
   using F = n64_assignment::Family;
@@ -49,8 +50,10 @@ inline const char* remapOutputButtonName(outputMode_t output, uint8_t slot) {
   if ((output == OUTPUT_XINPUT || output == OUTPUT_XINPUTW || output == OUTPUT_XINPUT2P) && slot == 13) return "--";
   return n64_assignment::outputName(remapOutputFamily(output), slot);
 }
+// mixedFamily names a mixed port's family, whose DualShock placement moves
+// the slot (mixed_dualshock_placement.h); RZORD_NONE leaves it.
 inline const char* n64AssignmentName(uint8_t index, const uint8_t* remaps,
-    outputMode_t output, uint8_t cMode, bool nativeN64) {
+    outputMode_t output, uint8_t cMode, bool nativeN64, DeviceEnum mixedFamily = RZORD_NONE) {
   if (index >= n64_assignment::count) return "--";
   if (cMode == N64CSTICK_AS_RS && !nativeN64 && index>=5 && index<=8) {
     static const char* const axes[] = {"RY-", "RY+", "RX-", "RX+"};
@@ -60,7 +63,8 @@ inline const char* n64AssignmentName(uint8_t index, const uint8_t* remaps,
   const auto family = remapOutputFamily(output, nativeN64);
   n64_assignment::resolve(family, cMode != N64CSTICK_AS_RS, remaps, targets);
   return nativeN64 ? n64_assignment::outputName(family, targets[index])
-                   : remapOutputButtonName(output, targets[index]);
+                   : remapOutputButtonName(output, mixed_dualshock::placedSlot(
+                         mixedFamily, cMode != N64CSTICK_AS_RS, targets[index]));
 }
 inline void cycleN64Assignment(uint8_t index, uint8_t* remaps,
     outputMode_t output, uint8_t cMode, bool nativeN64, bool forward = true) {
@@ -86,11 +90,14 @@ inline void cycleN64Assignment(uint8_t index, uint8_t* remaps,
 }
 // N64 D-pad rows (remap slots 19-22): a direction stays itself or becomes an
 // output button, with the same tagged values as the other N64 assignments.
-inline const char* n64DpadAssignmentName(uint8_t value, outputMode_t output, bool nativeN64) {
+inline const char* n64DpadAssignmentName(uint8_t value, outputMode_t output, bool nativeN64,
+                                         DeviceEnum mixedFamily = RZORD_NONE,
+                                         bool cButtons = true) {
   if (!n64_assignment::tagged(value)) return "--";
   const auto family = remapOutputFamily(output, nativeN64);
   return nativeN64 ? n64_assignment::outputName(family, value & 0x0f)
-                   : remapOutputButtonName(output, value & 0x0f);
+                   : remapOutputButtonName(output, mixed_dualshock::placedSlot(
+                         mixedFamily, cButtons, value & 0x0f));
 }
 inline void cycleN64DpadAssignment(uint8_t slot, uint8_t* remaps, outputMode_t output,
                                    bool nativeN64, bool forward = true) {

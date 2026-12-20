@@ -6,10 +6,17 @@
 #include "quick_config.h"
 #include "../core/negcon_input_modes.h"
 #include "../core/remap_pairs.h"
+#include "../core/usb_device_mapping_profiles.h"
 #include "../core/rotary_settings.h"
 #include "../core/settings_registry.h"
 #include "../core/controller_feedback_config.h"
 #include "../input/runtime/input_frame_runtime.h"
+#ifdef ADAPT_QUICK_JVS_DUAL_ROLE
+#include "../output/jvs/out_jvs.h"
+#endif
+#if defined(ADAPT_CAP_JVS_DUAL_ROLE)
+#include "../features/jvs_dual_role/jvs_dual_role_runtime.h"
+#endif
 #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
 #include "../features/usb2db15/usb2db15_arcade_mapping.h"
 #include "../features/usb2db15/usb2db15_arcade_session.h"
@@ -35,9 +42,7 @@ PerModeQuickSettings buildDefaultQuickSettingsForMode(DeviceEnum mode) {
   for (uint8_t i = 0; i < PER_MODE_TURBO_SIZE; ++i) {
     settings.turbo_rates[i] = TURBO_OFF;
   }
-  for (uint8_t i = 0; i < PER_MODE_REMAP_SIZE; ++i) {
-    settings.remaps[i] = i;
-  }
+  fillDefaultRemaps(settings.remaps);
   sanitizePerModeQuickSettings(mode, settings);
   return settings;
 }
@@ -138,7 +143,7 @@ void QuickConfigMenu::loadTempQuickSettingsRecord(DeviceEnum mode,
   temp_classic_dual_merge_p2_mask = storedClassicDualMergeP2Mask(mode);
 
   for (uint8_t i = 0; i < TURBO_BTN_COUNT; i++) {
-    temp_rates[i] = (settings.turbo_rates[i] < TURBO_RATE_LAST) ? (TurboRate)settings.turbo_rates[i] : TURBO_OFF;
+    temp_rates[i] = sanitizeTurboRate(settings.turbo_rates[i]);
   }
 
   clampLoadedQuickSettings(mode, settings.rumble_level);
@@ -171,6 +176,12 @@ void QuickConfigMenu::loadTempQuickSettingsForMode(DeviceEnum mode) {
   loadTempQuickSettingsRecord(mode, settings);
   uint8_t remaps[REMAP_MAX_BUTTONS];
   readRemapsForPair(mode, temp_output_mode, remaps);
+#if defined(ADAPT_CAP_PER_DEVICE_OUTPUT_REMAPS)
+  if (mode == RZORD_USB) {
+    (void)usbDeviceMappingReadForPlayer(
+        selectedControllerPlayer(), temp_output_mode, remaps);
+  }
+#endif
   transaction.stage(remaps, calibrationFromQuickSettings(settings));
   transaction_staged_mode = mode;
 #if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
@@ -182,11 +193,25 @@ void QuickConfigMenu::restageRemapsForOutput() {
   if (transaction_staged_mode != temp_input_mode) return;
   uint8_t remaps[REMAP_MAX_BUTTONS];
   readRemapsForPair(temp_input_mode, temp_output_mode, remaps);
+#if defined(ADAPT_CAP_PER_DEVICE_OUTPUT_REMAPS)
+  if (temp_input_mode == RZORD_USB) {
+    (void)usbDeviceMappingReadForPlayer(
+        selectedControllerPlayer(), temp_output_mode, remaps);
+  }
+#endif
   transaction.resetRemaps(remaps);
 }
 
 bool QuickConfigMenu::saveStagedRemaps() {
   if (transaction_staged_mode != temp_input_mode) return true;
+#if defined(ADAPT_CAP_PER_DEVICE_OUTPUT_REMAPS)
+  const uint8_t player = selectedControllerPlayer();
+  if (temp_input_mode == RZORD_USB &&
+      usbDeviceMappingHasIdentityForPlayer(player)) {
+    return usbDeviceMappingWriteForPlayer(
+        player, temp_output_mode, transaction.remaps());
+  }
+#endif
   return writeRemapsForPair(temp_input_mode, temp_output_mode, transaction.remaps());
 }
 
@@ -222,6 +247,9 @@ void QuickConfigMenu::loadDirectionalControllerHotkeys() {
 #endif
 
 void QuickConfigMenu::resetTempQuickSettingsToDefaults() {
+#ifdef ADAPT_QUICK_JVS_DUAL_ROLE
+  tempJvsProfile = JvsControlsProfile::Sticks;
+#endif
 #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
   temp_usb2db15_activation = 2;
   temp_usb2db15_auto_shoot = 0;
@@ -241,7 +269,7 @@ void QuickConfigMenu::resetTempQuickSettingsToDefaults() {
   temp_classic_dual_merge = 0;
   temp_classic_dual_merge_p2_mask = defaultClassicDualMergeP2Mask(temp_input_mode);
   uint8_t remaps[REMAP_MAX_BUTTONS];
-  remapTableFromRecord(remaps, settings.remaps);
+  fillDefaultRemapsForOutput(remapPairOutputFor(temp_output_mode), remaps);
 #ifdef ENABLE_INPUT_DREAMCAST
   if (temp_input_mode == RZORD_DREAMCAST && isLiveInputSelection() &&
       controllerFrameIsDreamcastTwinStick(selectedControllerFrame())) {
@@ -260,7 +288,7 @@ void QuickConfigMenu::resetTempQuickSettingsToDefaults() {
 
 void QuickConfigMenu::resetTempRemapsToDefaults() {
   uint8_t remaps[REMAP_MAX_BUTTONS];
-  remapTableFromRecord(remaps, buildDefaultQuickSettingsForMode(temp_input_mode).remaps);
+  fillDefaultRemapsForOutput(remapPairOutputFor(temp_output_mode), remaps);
 #ifdef ENABLE_INPUT_DREAMCAST
   if (temp_input_mode == RZORD_DREAMCAST && isLiveInputSelection() &&
       controllerFrameIsDreamcastTwinStick(selectedControllerFrame())) {
@@ -344,6 +372,11 @@ void QuickConfigMenu::getSnapshot(QuickConfigSnapshot& snapshot) {
 }
 
 void QuickConfigMenu::open() {
+#if defined(ADAPT_CAP_JVS_DUAL_ROLE)
+  tempJvsProfile = jvsDualRoleEffectiveProfileForPlayer(selectedControllerPlayer());
+#elif defined(ADAPT_QUICK_JVS_DUAL_ROLE)
+  tempJvsProfile = jvsOutput.controlsProfile();
+#endif
   // Reboot requirements belong to one menu session only. A stale descriptor
   // change must never make an unrelated Pointer Speed save reboot or hang.
   menu_usb_descriptor_reboot_required = 0;
@@ -381,7 +414,26 @@ void QuickConfigMenu::open() {
   temp_jvs_hold_start = menu_hold_start_hotkey;
 #endif
   temp_input_mode = deviceMode;
+#if defined(ADAPT_CAP_JVS_DUAL_ROLE)
+  temp_output_mode = jvsDualRoleIsSlave()
+                         ? OUTPUT_JVS
+                         : canonicalizeOutputMode(configuredOutputMode);
+#else
   temp_output_mode = canonicalizeOutputMode(configuredOutputMode);
+#endif
+  restageRemapsForOutput();
+#if ADAPT_POLICY_USB_BT_OUTPUT_SETTINGS
+  temp_output_transport = static_cast<uint8_t>(
+      loadSettingValue(SettingId::ProductOutputTransport, RZORD_NONE));
+  if (temp_output_transport >= MODERN2USB_OUTPUT_TRANSPORT_COUNT) {
+    temp_output_transport = MODERN2USB_OUTPUT_TRANSPORT_AUTO;
+  }
+  temp_bt_output_persona = static_cast<uint8_t>(
+      loadSettingValue(SettingId::ProductWirelessOutputPersona, RZORD_NONE));
+  if (temp_bt_output_persona >= ESP32_SPI_BT_OUTPUT_PERSONA_COUNT) {
+    temp_bt_output_persona = ESP32_SPI_BT_OUTPUT_PERSONA_REFLEX;
+  }
+#endif
   temp_win_output = (menu_win_output > HOST_OUTPUT_PREFERENCE_MAX) ? HOST_OUTPUT_PREFERENCE_DINPUT : menu_win_output;
   temp_ps2_remote_output = menu_ps2_remote_output ? 1 : 0;
   temp_pointer_source = pointerMouseConfigSource(menu_touchpad_mouse);
@@ -528,9 +580,24 @@ void QuickConfigMenu::applyAndClose() {
     saveSystemSettingByte(SettingId::HoldStartHotkey, menu_hold_start_hotkey);
   }
 #endif
+#if defined(ADAPT_CAP_JVS_DUAL_ROLE)
+  jvsDualRoleSavePlayerControlsProfile(selectedControllerPlayer(), tempJvsProfile);
+#elif defined(ADAPT_QUICK_JVS_DUAL_ROLE)
+  jvsOutput.setControlsProfile(tempJvsProfile);
+#endif
   should_save = true;
   if (isLiveInputSelection() && transaction_staged_mode == deviceMode) {
-    transaction.commit(active_remaps, analogCalibration);
+#if defined(ADAPT_CAP_PER_DEVICE_OUTPUT_REMAPS)
+    if (deviceMode == RZORD_USB &&
+        usbDeviceMappingHasIdentityForPlayer(selectedControllerPlayer())) {
+      uint8_t discardRemaps[REMAP_MAX_BUTTONS];
+      transaction.commit(discardRemaps, analogCalibration);
+      readRemapsForPair(deviceMode, configuredOutputMode, active_remaps);
+    } else
+#endif
+    {
+      transaction.commit(active_remaps, analogCalibration);
+    }
   }
   const uint8_t newWinOutput = (temp_win_output > HOST_OUTPUT_PREFERENCE_MAX) ? HOST_OUTPUT_PREFERENCE_DINPUT : temp_win_output;
   const bool windowsOutputDescriptorChanged =
@@ -574,6 +641,24 @@ void QuickConfigMenu::applyAndClose() {
       ps2RemoteDescriptorChanged) {
     menu_usb_descriptor_reboot_required = 1;
   }
+#if ADAPT_POLICY_USB_BT_OUTPUT_SETTINGS
+  {
+    const uint8_t currentTransport = static_cast<uint8_t>(
+        loadSettingValue(SettingId::ProductOutputTransport, RZORD_NONE));
+    const uint8_t currentPersona = static_cast<uint8_t>(
+        loadSettingValue(SettingId::ProductWirelessOutputPersona, RZORD_NONE));
+    if (temp_output_transport != currentTransport) {
+      saveSettingValue(SettingId::ProductOutputTransport,
+                       temp_output_transport, RZORD_NONE);
+      menu_usb_descriptor_reboot_required = 1;
+    }
+    if (temp_bt_output_persona != currentPersona) {
+      saveSettingValue(SettingId::ProductWirelessOutputPersona,
+                       temp_bt_output_persona, RZORD_NONE);
+      menu_usb_descriptor_reboot_required = 1;
+    }
+  }
+#endif
 #if defined(ADAPT_CAP_DUAL_INPUT_MERGE)
   if (isLiveInputSelection() &&
       (temp_classic_dual_merge ? 1 : 0) != menu_classic_dual_merge) {

@@ -4,6 +4,10 @@
 uint8_t active_direction_hotkeys[3] = {};
 #endif
 #include "classic_analog_range.h"
+#if defined(ADAPT_FEATURE_BT_AUTO_SLEEP)
+#include "settings_store.h"
+uint8_t btAutoSleepMinutes = BT_AUTO_SLEEP_DEFAULT;
+#endif
 
 uint8_t deadzone_percent = 0;
 uint8_t display_contrast = 128;

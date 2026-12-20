@@ -19,6 +19,10 @@
 #include "../output/auth/ps_auth_dongle_runtime.h"
 #endif
 
+#ifdef ENABLE_PS4_CORE1_SIGNING_BENCH
+#include "../output/auth/webhid_auth_runtime.h"
+#endif
+
 #if defined(ENABLE_INPUT_USB) || defined(ENABLE_USB_AUTH_SIDECAR_CORE1)
 extern "C" {
 // The Arduino RP2040 core launches setup1/loop1 before setup(). PIO-USB host
@@ -87,5 +91,10 @@ void loop1() {
   // Always enter the bridge so a firmware-update flash park can be
   // acknowledged even before core0 has requested USB-host startup.
   usb_host_service_core1_task();
+#ifdef ENABLE_PS4_CORE1_SIGNING_BENCH
+  // Bench with a Bluetooth input and empty wired ports. RSA can delay the
+  // next host pass on this core, while core 0 keeps sending PS4 input reports.
+  ps4Auth.processCore1();
+#endif
 }
 #endif

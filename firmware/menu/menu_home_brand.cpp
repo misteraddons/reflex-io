@@ -56,10 +56,13 @@ void drawRflxLogo() {
 }
 
 void drawTextTitle() {
-  display.set2X();
-  display.setRow(0);
   const char* title = getProductHomeDisplayTitle();
-  const size_t titlePixels = std::strlen(title) * 12;
+  const size_t letters = std::strlen(title);
+  const bool large = letters * 12 <= 128;
+  if (large) display.set2X();
+  else display.set1X();
+  display.setRow(0);
+  const size_t titlePixels = letters * (large ? 12 : 6);
   const uint8_t titleStart =
       titlePixels < 128 ? (uint8_t)((128 - titlePixels) / 2) : 0;
   display.setCol(titleStart);

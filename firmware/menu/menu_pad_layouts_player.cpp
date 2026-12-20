@@ -51,6 +51,13 @@ bool mouseLayoutForType(const char* typeName, const PadButton** layout, uint8_t*
 void getLayoutForPlayer(uint8_t player, const PadButton** layout, uint8_t* layoutCount) {
   const char* layoutName = nullptr;
 #ifdef ENABLE_INPUT_DREAMCAST
+  // Resolve the per-port accessory before Mixed selects its family layout.
+  if (player < MAX_USB_OUT && controllerFrameConst(player).connected &&
+      std::strcmp(controllerFrameConst(player).controller_type_name, "DC Fishing") == 0) {
+    *layout = fishing_pad_art::dreamcast;
+    *layoutCount = sizeof(fishing_pad_art::dreamcast) / sizeof(PadButton);
+    return;
+  }
   // A keyboard has no pad picture: Home draws its keys or typed text instead
   // (menu_keyboard_home.h). An empty layout, not none, so the half stays part
   // of the two-pad Home.

@@ -117,6 +117,10 @@ void applyGlobalBootConfiguration(const GlobalSettingsRecord& settings) {
 void initializeCoreRuntimeSettingsFromStorage(const GlobalSettingsRecord& globalSettings,
                                               const PerModeSettingsRecord& perModeSettings) {
   display_contrast = globalSettings.display_contrast;
+#if defined(ADAPT_FEATURE_BT_AUTO_SLEEP)
+  btAutoSleepMinutes = static_cast<uint8_t>(
+      readRecordSettingValue(globalSettings, SettingId::BtAutoSleep));
+#endif
   snes_rumbletech_enabled = 1;
   stick_invert = perModeSettings.stick_invert;
   rumble_level = perModeSettings.rumble_level;

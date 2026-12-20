@@ -1,8 +1,55 @@
-# Classic2USB Changelog
+# Reflex Adapt Changelog
 
-User-facing changes to the Classic2USB firmware and its tools. Versions follow
-the scheme in the README's Versioning section. The release package's
-`release.md` repeats the section for its version.
+User-facing changes to Reflex Adapt firmware (Adapt Classic, Adapt Modern, and
+Adapt JVS) and its tools. Versions follow the scheme in the README's Versioning
+section. The release package's `release.md` repeats the section for its version.
+
+## 1.1.0
+
+### Adapt Modern (initial public release)
+
+- **Unified source and release line:** Adapt Modern and Adapt JVS (Host mode)
+  join Adapt Classic in the shared `misteraddons/reflex-io` codebase under
+  unified `v1.1.0` versioning.
+- **USB & Bluetooth controller input:** Supports up to 4 Bluetooth controllers
+  via the ESP32-WROOM-32D BlueRetro coprocessor (DualSense, DualShock 3/4,
+  Switch Pro, Switch 2 Pro, Wii Remote, Wii U Pro, Xbox BLE, generic HID) and
+  USB-A host controllers (XInput, Xbox Classic XID, Xbox One/Series, PlayStation,
+  Switch/NSO, WUP-028 GameCube adapter, generic HID/DInput with SDL mapping).
+- **USB & Bluetooth output:** Auto, DInput/MiSTer, Windows XInput (2P), Xbox 360,
+  Xbox Classic (XID), Xbox One, PS3, PS4, PS5 (with auth dongle),
+  Switch / Switch 2, Keyboard+Mouse, and 1P Bluetooth controller output (`Auto`
+  prefers USB when a USB host is connected).
+- **On-device OLED menu, Web Config portal, and 1-click USB dual-chip updater:**
+  Single-bundle USB updates (`Adapt-Modern-FWv1.1.0.zip`) directly in `Adapt.html` over WebHID + Web Serial (updating both ESP32 and RP2040 with automatic health-confirmed rollback), alongside the individual pair files for Wi-Fi Web Config / Reflex Adapt Manager and the RP2040 BOOTSEL recovery UF2.
+
+### Adapt JVS (Host mode — initial public release)
+
+- **JVS arcade cabinet to USB host:** Connects a JVS arcade cabinet I/O board
+  (**JVS Host mode: Cabinet → USB**) to PC, MiSTer FPGA, or supported consoles with up to 2 USB
+  player slots, automatic board detection, and JVS bus status diagnostics.
+- **Analog & custom panel setup:** Built-in OLED wizards for Wheel + Pedals and
+  Joystick X/Y calibration plus per-board Learn Panel button mapping.
+
+### Shared & Adapt Classic
+
+- **PS4 auth `serial.txt` fix:** `Adapt.html` and the shared PS4 auth loader
+  now hex-decode 16-character GP2040-CE `serial.txt` files into right-aligned
+  binary bytes (and migrate legacy ASCII-hex serials already stored in flash),
+  fixing 8-minute timeouts on PS4 under Bluetooth communication mode.
+- **Unified Adapt branding:** Firmware and tools align on **Adapt Classic**,
+  **Adapt Modern**, and **Adapt JVS**.
+
+## 1.0.3
+
+- **Windows** now defaults to DInput with Output set to Auto. Updates keep
+  your saved PC Mode. Choose XInput in System Settings for games that need it.
+- **PlayStation Densha de Go!** Each power and brake notch now produces a
+  distinct axis position in DInput and MiSTer.
+- **PSX memory cards** get time to recover between a MiSTer scan and the
+  next card operation on the same port.
+- **Experimental Dreamcast fishing controller support** separates stick,
+  rod motion and reel readings in DInput, MiSTer, the display and Adapt.html.
 
 ## 1.0.2
 
@@ -18,21 +65,17 @@ the scheme in the README's Versioning section. The release package's
 - **Dreamcast keyboard** support. It types on KB+Mouse output,
   Auto finds it, and Home shows a keyboard picture, or what you type when it
   shares the screen with a pad.
+- **Sega Master System Paddle Control** support (Japanese HPD-200 and Export
+  paddle, experimental) in SMS input mode.
 - **DualShock rumble** keeps working after the Analog button switches the pad
   to digital and back. Thanks to @steve1515 for the report (#1).
 
 ### Outputs
 
-- **Mouse** and **Keyboard (MAME)** outputs are now one, **KB+Mouse**. A
-  pad's buttons and D-pad send the MAME arcade keys (P1 and P2) and its stick
-  moves the pointer; choose click buttons or a scroll wheel in the Quick Menu
-  or Adapt.html. Mice, spinners, paddles, JogCon, neGcon and Jaguar keep their
-  clicks and send MAME keys from the other buttons. A saved Keyboard output,
-  PC Mode or MiSTer Mode becomes KB+Mouse; Button Remaps saved for Keyboard do
-  not carry over. A BIOS or other boot-keyboard host gets no keys from it. With
-  mixed ports a Dreamcast keyboard and an SNES or
-  Saturn mouse work together. On 1P, keys come from both ports and the
-  pointer from the port with the mouse.
+- **KB+Mouse** replaces the separate Keyboard and Mouse choices: gamepads send
+  the MAME arcade keys (P1 and P2), Dreamcast keyboards send native keys, and
+  mice, rotary controls or assigned sticks move the pointer from the same
+  output. Saved Keyboard selections load as KB+Mouse.
 - **Mouse Gain** on KB+Mouse output: every console mouse has a Gain setting
   in the Quick Menu (in each port's page with mixed ports), from 1/16 to 16x. An
   SNES mouse starts at 8x, the others at 1x.
@@ -41,6 +84,8 @@ the scheme in the README's Versioning section. The release package's
 
 - Every menu marks the selected row with a full-width bar, and titles use
   Title Case.
+- **System Settings > OLED OK/Back** names the OLED menu button setting so it
+  is clear it applies only to the adapter's screen (#6).
 - **Hold Start** time is adjustable in System Settings > Hold Start: Off, or
   0.5 to 3.0 seconds (default 1 second).
 - **System Settings > Start Shortcuts** lists the shortcuts for the connected
@@ -64,9 +109,13 @@ the scheme in the README's Versioning section. The release package's
   read at once; before, it could be ignored for up to about 36 minutes.
 - The Quick Menu no longer ignores the D-pad when an analog stick rests
   slightly off center (#1).
+- An N64 controller already plugged in at power-up switches Auto to the N64
+  USB profile so N64 hotkeys work immediately (#5).
+- An NTT Data keypad works on a mixed SNES port (#4).
+- Multi-frame PlayStation memory-card saves wait for each frame write to finish
+  and check that the card was not swapped mid-save.
 - On outputs with no Home button, Start and Start + Down work as normal
   buttons.
-- Reading a whole memory card in one command no longer restarts the adapter.
 
 ### Known issues
 

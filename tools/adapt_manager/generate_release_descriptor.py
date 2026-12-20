@@ -18,15 +18,15 @@ from firmware_version import resolve_version
 # feed, so each product needs its own tag. Classic2USB kept the plain vX.Y.Z.
 PRODUCTS = {
     "classic2usb": {
-        "display_name": "Reflex Adapt Classic2USB",
+        "display_name": "Adapt Classic",
         "family": "Classic2USB",
         "tag_prefix": "v",
         "header": "classic2usb.h",
     },
     "jvsio2usb": {
-        "display_name": "Reflex Adapt JVSIO2USB",
+        "display_name": "Adapt JVS",
         "family": "JVSIO2USB",
-        "tag_prefix": "jvsio2usb-v",
+        "tag_prefix": "v",
         "header": "jvsio2usb.h",
     },
 }
@@ -56,8 +56,8 @@ def descriptor(uf2: Path, version: str, product_id: str = "classic2usb",
                 "tag": tag,
                 "channel": channel,
                 "recommended": channel == "stable",
-                "notes": (f"{family} release firmware." if channel == "stable" else
-                          f"{family} development firmware."),
+                "notes": (f"{product['display_name']} release firmware." if channel == "stable" else
+                          f"{product['display_name']} development firmware."),
                 "eeprom_schema": 1,
                 "hardware_compatibility": {
                     "policy": "all-published-revisions",
@@ -67,7 +67,7 @@ def descriptor(uf2: Path, version: str, product_id: str = "classic2usb",
                 },
                 "artifacts": [{
                     "id": product_id,
-                    "display_name": family,
+                    "display_name": product["display_name"],
                     "description": f"{product['display_name']} {tag}",
                     "filename": uf2.name,
                     "url": (

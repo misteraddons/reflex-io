@@ -1,12 +1,13 @@
 #include "menu_item_handlers_internal.h"
 
-#if defined(ADAPT_BRIDGE_JVS_TO_USB)
+#if defined(ADAPT_CAP_JVS_MASTER_INGRESS)
 #include "menu_jvs_panel.h"
 #endif
 
 namespace menu_item_handlers_internal {
 
 void handle_item_button_remap(menu_item_action action) {
+#if defined(ADAPT_CAP_TWO_COLUMN_REMAP_OVERLAY)
   switch (action) {
     case item_action_display:
       display.print(hasActiveRemap() ? "Active" : "Enter");
@@ -19,6 +20,9 @@ void handle_item_button_remap(menu_item_action action) {
     default:
       break;
   }
+#else
+  (void)action;
+#endif
 }
 
 void handle_item_mapping_view(menu_item_action action) {
@@ -96,7 +100,7 @@ void handle_item_jvs_status(menu_item_action action) {
   }
 }
 
-#if defined(ADAPT_BRIDGE_JVS_TO_USB)
+#if defined(ADAPT_CAP_JVS_MASTER_INGRESS)
 void handle_item_jvs_panel(menu_item_action action) {
   switch (action) {
     case item_action_display:

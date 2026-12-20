@@ -218,6 +218,9 @@ void sanitizePerModeSettings(DeviceEnum mode, PerModeSettingsRecord& settings) {
 #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
       if ((usb2db15_bindings::allowedSources & (1u << i)) && usb2db15_bindings::isCombined(settings.remaps[i])) continue;
 #endif
+#if defined(ADAPT_BRIDGE_USB_TO_JVS)
+      if (settings.remaps[i] == kJvsRemapOff) continue;
+#endif
       settings.remaps[i] = i;
     }
   }

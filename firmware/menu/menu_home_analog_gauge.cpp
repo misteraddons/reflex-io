@@ -56,6 +56,11 @@ GaugeKind kindForFrame(DeviceEnum mode, const controller_state_t& frame) {
   if (!frame.connected || !frame.HAS_ANALOG_STICK_MAIN) {
     return GaugeKind::None;
   }
+#ifdef ENABLE_INPUT_DREAMCAST
+  if (std::strcmp(frame.controller_type_name, "DC Fishing") == 0) {
+    return GaugeKind::None;  // Its own layout includes all six channels.
+  }
+#endif
   if (analogDiagnosticKindForFrame(mode, frame) != AnalogDiagnosticKind::Stick) {
     return GaugeKind::None;
   }

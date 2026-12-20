@@ -61,6 +61,7 @@ import contextlib
 import contextvars
 import hashlib
 import http.cookiejar
+import io
 import ipaddress
 import json
 import os
@@ -76,6 +77,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 import zlib
 from pathlib import Path
 from typing import Any, Callable
@@ -170,7 +172,7 @@ class Rp2040Product:
 
 # Management serial is found on the shared MiSTer identity 16D0:1460, which a
 # JVSIO2USB presents too, or by product name. A product's own base PID is no
-# hint: 16D0:14F7 is also another device's, which must not be
+# hint: JVSIO2USB's 16D0:14F7 is also the Reflex Nova's, which must not be
 # probed or offered BOOTSEL recovery.
 RP2040_PRODUCTS: dict[str, Rp2040Product] = {
     "classic2usb": Rp2040Product("classic2usb", "Classic2USB", "CLASSIC2USB_RP2040"),
@@ -244,8 +246,8 @@ SWITCH_DEVICE_NAMES = ("Switch Pro", "Genesis NSO", "NES NSO", "SNES NSO", "N64 
 STICK_RANGE_NAMES = ("Raw", "Norm", "Cal", "Learn")
 
 SETTING_CHOICES: dict[int, tuple[tuple[int, str], ...]] = {
-    15: tuple(enumerate(("DInput", "XInput", "KB+Mouse", "Xbox One", "PS3", "PS4", "PS5", "Switch Pro"))),
-    62: tuple(enumerate(("DInput", "XInput", "KB+Mouse", "Xbox One", "PS3", "PS4", "PS5", "Switch Pro"))),
+    15: tuple(enumerate(("DInput", "XInput", "Keyboard", "Xbox One", "PS3", "PS4", "PS5", "Switch Pro"))),
+    62: tuple(enumerate(("DInput", "XInput", "Keyboard", "Xbox One", "PS3", "PS4", "PS5", "Switch Pro"))),
     2: ((64, "25%"), (128, "50%"), (192, "75%"), (254, "100%")),
     6: tuple(enumerate(("Off", "Low", "High"))),
     11: SCREENSAVER_ANIMATIONS,
@@ -363,6 +365,398 @@ def safe_artifact_filename(value: Any) -> str:
     ):
         raise ValueError(f"unsafe artifact filename: {name!r}")
     return name
+
+
+MODERN_STAGE3_SHA256 = "ce5e0e9ba39d798805b31a150cd6aa28498a3ae6a987d7a03f12fc9a8c75b19a"
+MODERN_DESCRIPTOR_NAME = "Adapt-Modern-Release.json"
+MODERN_PAIR_MANIFEST_RE = re.compile(r"^(?:Adapt-Modern-(?:FWv\d{1,3}\.\d{1,3}\.\d{1,3}-)?Pair|pair)\.json$")
+MODERN_BUNDLE_ASSET_RE = re.compile(r"^Adapt-Modern-FWv(\d{1,3}\.\d{1,3}\.\d{1,3})\.zip$")
+
+
+def find_modern_pair_manifest(directory: Path) -> Path:
+    matches = sorted(p for p in directory.iterdir() if p.is_file() and MODERN_PAIR_MANIFEST_RE.fullmatch(p.name))
+    return matches[0] if matches else directory / "Adapt-Modern-Pair.json"
+
+
+def validate_modern_descriptor(value: Any, tag: str) -> dict[str, Any]:
+    if (not isinstance(value, dict) or not isinstance(tag, str) or value.get("schema") != 1 or
+            value.get("product") != "MODERN2USB" or value.get("tag") != tag or
+            not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,100}", tag)):
+        raise ValueError("invalid Modern2USB release descriptor")
+    version = value.get("version")
+    if not isinstance(version, str) or not re.fullmatch(r"\d{1,3}\.\d{1,3}\.\d{1,3}", version):
+        raise ValueError("invalid Modern2USB descriptor version")
+    assets = value.get("assets")
+    if not isinstance(assets, dict):
+        raise ValueError("Modern2USB descriptor must name the complete pair")
+    asset_keys = set(assets)
+    if asset_keys == {"bundle"}:
+        specs: tuple[tuple[str, int], ...] = (("bundle", 8 * 1024 * 1024),)
+    elif asset_keys == {"manifest", "esp32", "rp2040"}:
+        specs = (("manifest", 16384), ("esp32", 0x180000), ("rp2040", 640 * 1024))
+    else:
+        raise ValueError("Modern2USB descriptor must name the complete pair")
+    names: set[str] = set()
+    for kind, limit in specs:
+        item = assets[kind]
+        if not isinstance(item, dict):
+            raise ValueError("invalid Modern2USB asset")
+        name = safe_artifact_filename(item.get("filename"))
+        if (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", name) or
+                name.casefold() in names or
+                (kind == "manifest" and not MODERN_PAIR_MANIFEST_RE.fullmatch(name)) or
+                (kind == "bundle" and not name.lower().endswith(".zip"))):
+            raise ValueError("invalid Modern2USB asset filename")
+        names.add(name.casefold())
+        if (not isinstance(item.get("bytes"), int) or not 0 < item["bytes"] <= limit or
+                not isinstance(item.get("sha256"), str) or not re.fullmatch(r"[0-9a-f]{64}", item["sha256"])):
+            raise ValueError("invalid Modern2USB asset size or digest")
+        expected = f"https://github.com/misteraddons/reflex-io/releases/download/{tag}/{name}"
+        if item.get("url") != expected:
+            raise ValueError("Modern2USB asset URL does not match its release")
+    return value
+
+
+def discover_modern_pair_descriptors() -> list[dict[str, Any]]:
+    """Discover Adapt Modern .zip bundles directly from GitHub Releases (with legacy descriptor fallback)."""
+    releases: list[dict[str, Any]] = []
+    for page in range(1, 11):
+        separator = "&" if "?" in CLASSIC_RELEASES_URL else "?"
+        result = fetch_json(f"{CLASSIC_RELEASES_URL}{separator}per_page=100&page={page}")
+        if not isinstance(result, list):
+            raise ValueError("release feed is not a list")
+        releases.extend(result)
+        if len(result) < 100:
+            break
+    found = []
+    for release in releases:
+        if release.get("draft") or release.get("prerelease"):
+            continue
+        tag = release.get("tag_name")
+        if not isinstance(tag, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,100}", tag):
+            continue
+        assets = release.get("assets", [])
+        if not isinstance(assets, list):
+            continue
+        # Primary path: discover Adapt-Modern-FWvX.Y.Z.zip directly from the release asset metadata.
+        bundle_candidate = None
+        for asset in assets:
+            if not isinstance(asset, dict):
+                continue
+            name = asset.get("name")
+            match = MODERN_BUNDLE_ASSET_RE.fullmatch(name) if isinstance(name, str) else None
+            if not match or tag != f"v{match.group(1)}":
+                continue
+            digest_match = re.fullmatch(r"sha256:([0-9a-fA-F]{64})", str(asset.get("digest") or ""))
+            if not digest_match:
+                continue
+            bundle_candidate = {
+                "schema": 1,
+                "product": "MODERN2USB",
+                "tag": tag,
+                "version": match.group(1),
+                "assets": {
+                    "bundle": {
+                        "filename": name,
+                        "bytes": asset.get("size"),
+                        "sha256": digest_match.group(1).lower(),
+                        "url": asset.get("browser_download_url"),
+                    }
+                },
+            }
+            break
+        if bundle_candidate is not None:
+            try:
+                found.append(validate_modern_descriptor(bundle_candidate, tag))
+                continue
+            except ValueError:
+                pass
+        # Fallback: separate Adapt-Modern-Release.json descriptor asset.
+        expected = f"https://github.com/misteraddons/reflex-io/releases/download/{tag}/{MODERN_DESCRIPTOR_NAME}"
+        if not any(
+                isinstance(a, dict) and a.get("name") == MODERN_DESCRIPTOR_NAME and
+                a.get("browser_download_url") == expected for a in assets):
+            continue
+        try:
+            found.append(validate_modern_descriptor(fetch_json(expected), tag))
+        except (OSError, ValueError, urllib.error.URLError):
+            continue
+    return sorted(found, key=lambda item: version_key(item["version"]), reverse=True)
+
+
+def extract_modern_pair_zip(zip_bytes: bytes, directory: Path) -> None:
+    """Safely unpack a Modern2USB firmware bundle .zip into directory."""
+    with zipfile.ZipFile(io.BytesIO(zip_bytes), "r") as archive:
+        infos = archive.infolist()
+        if not infos or len(infos) > 24:
+            raise ValueError("Modern2USB bundle archive has unexpected entry count")
+        seen: set[str] = set()
+        for info in infos:
+            if info.is_dir():
+                continue
+            raw_name = info.filename
+            if ".." in raw_name or raw_name.startswith("/") or "\\" in raw_name:
+                raise ValueError("Modern2USB bundle contains an unsafe path")
+            base_name = safe_artifact_filename(Path(raw_name).name)
+            if base_name.lower().endswith((".pdf", ".uf2")):
+                continue
+            if base_name.casefold() in seen:
+                raise ValueError("Modern2USB bundle contains duplicate files")
+            seen.add(base_name.casefold())
+            if info.file_size > 2 * 1024 * 1024:
+                raise ValueError("Modern2USB bundle entry exceeds maximum size")
+            (directory / base_name).write_bytes(archive.read(info))
+
+
+def discover_local_modern_zips(search_dirs: list[Path] | None = None) -> list[Path]:
+    """Find local Adapt-Modern-FWv*.zip bundles in cache and MiSTer directories."""
+    dirs = search_dirs if search_dirs is not None else [
+        CACHE_ROOT,
+        MISTER_ROOT,
+        MISTER_ROOT / "Scripts" / "Reflex_Adapt",
+        Path.cwd(),
+    ]
+    found: dict[Path, Path] = {}
+    for folder in dirs:
+        try:
+            if not folder.is_dir():
+                continue
+            for entry in folder.iterdir():
+                if not entry.is_file() or entry.suffix.lower() != ".zip":
+                    continue
+                if MODERN_BUNDLE_ASSET_RE.fullmatch(entry.name) or "adapt-modern" in entry.name.lower():
+                    found.setdefault(entry.resolve(), entry)
+        except OSError:
+            continue
+
+    def sort_key(path: Path) -> tuple[tuple[int, ...], str]:
+        match = MODERN_BUNDLE_ASSET_RE.fullmatch(path.name)
+        return (version_key(match.group(1)) if match else (0, 0, 0), path.name.lower())
+
+    return sorted(found.values(), key=sort_key, reverse=True)
+
+
+def download_modern_pair(descriptor: dict[str, Any], directory: Path) -> dict[str, Any]:
+    validate_modern_descriptor(descriptor, descriptor.get("tag", ""))
+    assets = descriptor["assets"]
+    if "bundle" in assets:
+        item = assets["bundle"]
+        bundle_name = safe_artifact_filename(item["filename"])
+        data: bytes | None = None
+        for candidate in (CACHE_ROOT / bundle_name, MISTER_ROOT / bundle_name):
+            try:
+                if candidate.is_file():
+                    cached_bytes = candidate.read_bytes()
+                    if (len(cached_bytes) == item["bytes"] and
+                            hashlib.sha256(cached_bytes).hexdigest() == item["sha256"]):
+                        data = cached_bytes
+                        break
+            except OSError:
+                continue
+        if data is None:
+            request = urllib.request.Request(item["url"], headers={"User-Agent": f"Reflex-Adapt-Manager/{MANAGER_VERSION}"})
+            with urllib.request.urlopen(request, timeout=60) as response:
+                data = response.read(item["bytes"] + 1)
+            if len(data) != item["bytes"] or hashlib.sha256(data).hexdigest() != item["sha256"]:
+                raise ValueError("bundle release asset size or hash mismatch")
+            try:
+                CACHE_ROOT.mkdir(parents=True, exist_ok=True)
+                (CACHE_ROOT / bundle_name).write_bytes(data)
+            except OSError:
+                pass
+        extract_modern_pair_zip(data, directory)
+    else:
+        for kind in ("manifest", "esp32", "rp2040"):
+            item = assets[kind]
+            request = urllib.request.Request(item["url"], headers={"User-Agent": f"Reflex-Adapt-Manager/{MANAGER_VERSION}"})
+            with urllib.request.urlopen(request, timeout=30) as response:
+                data = response.read(item["bytes"] + 1)
+            if len(data) != item["bytes"] or hashlib.sha256(data).hexdigest() != item["sha256"]:
+                raise ValueError(f"{kind} release asset size or hash mismatch")
+            (directory / item["filename"]).write_bytes(data)
+    pair = verify_modern_pair(directory)
+    if pair["version"] != descriptor["version"]:
+        raise ValueError("release descriptor and pair versions disagree")
+    return pair
+
+
+def verify_modern_pair(directory: Path) -> dict[str, Any]:
+    """Check a local unsigned Modern2USB pair; never install it here."""
+    manifest_path = find_modern_pair_manifest(directory)
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if not isinstance(manifest, dict) or (
+        manifest.get("schema") != 1 or manifest.get("product") != "MODERN2USB"
+        or manifest.get("install_order") != ["esp32", "rp2040"]
+        or manifest.get("update_signatures") != "off"
+        or manifest.get("trust_key_sha256") is not None
+    ):
+        raise ValueError("unsupported Modern2USB pair manifest or signature policy")
+    version = manifest.get("pair_version")
+    if not isinstance(version, str) or not re.fullmatch(r"\d{1,3}\.\d{1,3}\.\d{1,3}", version):
+        raise ValueError("invalid pair version")
+    numbers = tuple(map(int, version.split(".")))
+    if any(part > 255 for part in numbers) or numbers < (1, 0, 0):
+        raise ValueError("pair version is outside the supported update floor")
+    if manifest.get("update_floor") != "1.0.0":
+        raise ValueError("pair update floor differs from this Manager")
+
+    images: dict[str, bytes] = {}
+    names: set[str] = set()
+    for processor, maximum in (("esp32", 0x180000), ("rp2040", 640 * 1024)):
+        entry = manifest.get(processor)
+        if not isinstance(entry, dict):
+            raise ValueError(f"missing {processor} package entry")
+        name = safe_artifact_filename(entry.get("package"))
+        if ":" in name or name.casefold() in names:
+            raise ValueError("pair package filenames must be distinct basenames")
+        names.add(name.casefold())
+        path = directory / name
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > maximum:
+            raise ValueError(f"invalid {processor} package file")
+        image = path.read_bytes()
+        digest = hashlib.sha256(image).hexdigest()
+        if digest != entry.get("package_sha256") or digest != entry.get("payload_sha256"):
+            raise ValueError(f"{processor} package hash does not match manifest")
+        images[processor] = image
+
+    rp, esp = images["rp2040"], images["esp32"]
+    if len(rp) <= 12288 or hashlib.sha256(rp[:12288]).hexdigest() != MODERN_STAGE3_SHA256:
+        raise ValueError("RP2040 stage-3 image is invalid")
+    if struct.unpack_from("<4I", rp, 0x2ff0) != (0x10154000, 0x101fc000, 0x101fc000, 0x0a0000):
+        raise ValueError("RP2040 partition layout is invalid")
+    marker = struct.pack("<II", 0x32465752, 0x53553255)
+    candidates = []
+    for offset in range(12288, len(rp) - 23):
+        if rp[offset:offset + 8] != marker:
+            continue
+        fields = struct.unpack_from("<II8BII", rp, offset)
+        if fields[2] == 1 and fields[3] and fields[4] and fields[5] and fields[9] == 0 and fields[10] and fields[10] % 4096 == 0 and 12288 < fields[11] <= 0x200000:
+            candidates.append(fields)
+    if len(candidates) != 1:
+        raise ValueError("RP2040 image must contain one valid manifest")
+    fields = candidates[0]
+    if (fields[3:6] != (1, 1, 2) or fields[6:9] != numbers or
+            fields[10:] != (672 * 1024, 640 * 1024) or
+            manifest["rp2040"].get("version") != version):
+        raise ValueError("RP2040 product, version or layout does not match the pair")
+    if len(esp) <= 0x20 + 256 + 32 or esp[0] != 0xe9 or struct.unpack_from("<I", esp, 0x20)[0] != 0xabcd5432:
+        raise ValueError("ESP32 application descriptor is invalid")
+    def c_string(raw: bytes) -> str:
+        if b"\0" not in raw:
+            raise ValueError("ESP32 descriptor string is not terminated")
+        return raw.split(b"\0", 1)[0].decode("ascii")
+    esp_version = c_string(esp[0x30:0x50])
+    if (c_string(esp[0x50:0x70]) != "ReflexMODERN2USB" or
+            not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,30}", esp_version) or
+            esp_version != manifest["esp32"].get("version") or
+            not (esp_version == version or esp_version.startswith(version + "+") or esp_version.startswith(version + "-")) or
+            hashlib.sha256(esp[:-32]).digest() != esp[-32:]):
+        raise ValueError("ESP32 product, version or image hash does not match the pair")
+    return {"version": version, "esp32_version": esp_version,
+            "esp32": manifest["esp32"]["package"],
+            "rp2040": manifest["rp2040"]["package"],
+            "esp32_bytes": esp, "rp2040_bytes": rp}
+
+
+class ModernPortal:
+    """Local portal session. Redirects and network proxy settings are ignored."""
+
+    def __init__(self, address: str, code: str):
+        ip = ipaddress.ip_address(address)
+        if not ip.is_private or ip.version != 4:
+            raise ValueError("enter the adapter's private IPv4 address")
+        if not re.fullmatch(r"[A-Za-z0-9]{4}", code):
+            raise ValueError("enter the four-character Web Config code")
+        self.base = f"http://{ip}"
+        jar = http.cookiejar.CookieJar()
+        class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+                return None
+        self.opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}), urllib.request.HTTPCookieProcessor(jar), NoRedirect())
+        data = urllib.parse.urlencode({"code": code}).encode("ascii")
+        try:
+            self.request("/login", "POST", data,
+                         "application/x-www-form-urlencoded")
+        except urllib.error.HTTPError as error:
+            # The portal responds to a successful login with this local 303.
+            # Do not follow it, particularly to a different host.
+            if error.code != 303 or error.headers.get("Location") != "/index.html?transport=esp32":
+                raise
+        if not list(jar):
+            raise ValueError("portal did not issue a session cookie")
+        status = self.json("/api/v1/status")
+        if status.get("portal") != "adapt-esp32" or not status.get("active") or not status.get("rpc"):
+            raise ValueError("unexpected portal status")
+
+    def request(self, path: str, method: str = "GET", data: bytes | None = None,
+                content_type: str = "application/octet-stream", timeout: int = 10) -> bytes:
+        request = urllib.request.Request(self.base + path, data=data, method=method,
+                                         headers={"Content-Type": content_type, "Connection": "close"})
+        with self.opener.open(request, timeout=timeout) as response:
+            return response.read(1024 * 1024)
+
+    def json(self, path: str, method: str = "GET", data: bytes | None = None,
+             timeout: int = 10) -> dict[str, Any]:
+        value = json.loads(self.request(path, method, data, timeout=timeout))
+        if not isinstance(value, dict):
+            raise ValueError("portal response is not an object")
+        return value
+
+    def uid(self) -> str:
+        report = self.request("/api/v1/report/get", "POST", bytes([0xe1]))
+        if len(report) != 63 or report[:2] != b"\xad\x02":
+            raise ValueError("portal did not return a valid management identity")
+        if (report[12:28].split(b"\0", 1)[0] != b"MODERN2USB" or
+                report[28:52].split(b"\0", 1)[0] != b"MODERN2USB_RP2040" or
+                report[52] != 1):
+            raise ValueError("portal is not connected to a Modern2USB")
+        uid = report[4:12].hex().upper()
+        if not valid_modern_uid(uid):
+            raise ValueError("portal returned an invalid adapter UID")
+        return uid
+
+
+def valid_modern_uid(uid: str) -> bool:
+    return (bool(re.fullmatch(r"[0-9A-F]{16}", uid)) and
+            not re.fullmatch(r"(..)\1{7}", uid) and
+            uid not in {"DEADBEEF" * 2, "01234567" + "89ABCDEF"})
+
+
+def install_modern_pair(pair: dict[str, Any], uid: str, portal: Any,
+                        reconnect: Callable[[], Any], install_rp: Callable[[str, bytes], None]) -> None:
+    """Install verified pair; every transition must confirm the same unit."""
+    def check_identity(client: Any) -> None:
+        if client.uid() != uid:
+            raise ValueError("portal belongs to a different adapter")
+
+    check_identity(portal)
+    before = portal.json("/api/v1/esp32/update")
+    if before.get("state") != "empty" or before.get("rollbackSupported") is not True:
+        raise ValueError("ESP32 updater is not empty or rollback is unavailable")
+    esp = pair["esp32_bytes"]
+    staged = portal.json("/api/v1/esp32/update", "PUT", esp, timeout=420)
+    target = staged.get("targetPartition")
+    if (staged.get("state") != "staged" or staged.get("targetVersion") != pair["esp32_version"] or
+            staged.get("packageSize") != len(esp) or staged.get("bytesReceived") != len(esp) or
+            not isinstance(staged.get("sha256"), str) or
+            staged["sha256"].lower() != hashlib.sha256(esp).hexdigest() or
+            target not in ("ota_0", "ota_1") or
+            staged.get("runningPartition") not in ("ota_0", "ota_1") or
+            target == staged.get("runningPartition")):
+        raise ValueError("ESP32 staged image or inactive partition did not verify")
+    check_identity(portal)
+    if portal.json("/api/v1/esp32/update/apply", "POST").get("state") != "applying":
+        raise ValueError("ESP32 did not enter its update trial")
+    portal = reconnect()
+    check_identity(portal)
+    health = portal.json("/api/v1/esp32/update")
+    if (health.get("state") != "empty" or health.get("rollbackSupported") is not True or
+            health.get("rollbackPending") is not False or health.get("runningVersion") != pair["esp32_version"] or
+            health.get("runningPartition") != target or health.get("detail") != "ESP32 image health confirmed"):
+        raise ValueError("ESP32 update is not health-confirmed; RP2040 was not touched")
+    check_identity(portal)
+    install_rp(uid, pair["rp2040_bytes"])
 
 
 def validate_catalog(catalog: dict[str, Any]) -> None:
@@ -846,16 +1240,6 @@ def _looks_like_classic(device: dict[str, Any]) -> bool:
     return manufacturer == "reflex adapt" and "xbox one controller" in product
 
 
-# A development tool may add a product here before calling main():
-# INFO name -> (product ID, label), and product ID -> (label, action, flow).
-EXTENSION_PRODUCTS: dict[str, tuple[str, str]] = {}
-EXTENSION_ACTIONS: dict[str, tuple[str, str, Any]] = {}
-
-
-def extension_flows() -> dict[str, Any]:
-    return {action: flow for _label, action, flow in EXTENSION_ACTIONS.values()}
-
-
 def _serial_probe_candidate(device: dict[str, Any]) -> bool:
     identity = (device["vid"], device["pid"])
     if identity in {CLASSIC_VID_PID, LEGACY_RUNTIME_VID_PID}:
@@ -882,8 +1266,9 @@ def discover_supported_devices(probe_serial: bool = True) -> list[dict[str, Any]
         if known:
             product_id = known.id
             label = f"Reflex Adapt {known.name}"
-        elif info and info.get("product") in EXTENSION_PRODUCTS:
-            product_id, label = EXTENSION_PRODUCTS[info["product"]]
+        elif info and info.get("product") == "MODERN2USB":
+            product_id = "modern2usb"
+            label = "Reflex Adapt Modern2USB"
         elif info:
             product_id = "unsupported-adapt"
             label = f"Unsupported Adapt product ({info.get('product', 'unknown')})"
@@ -1221,15 +1606,40 @@ def wait_for_uf2(before: set[Path], timeout: float = 30.0) -> Path:
     return wait_for_uf2_target(before, timeout)["mount"]
 
 
+def extract_uf2_from_artifact(filename: str, data: bytes) -> tuple[str, bytes]:
+    """Return (uf2_filename, uf2_bytes), unpacking a product .zip bundle when needed."""
+    safe_name = safe_artifact_filename(filename)
+    if not safe_name.lower().endswith(".zip"):
+        return safe_name, data
+    with zipfile.ZipFile(io.BytesIO(data), "r") as archive:
+        uf2_infos = []
+        for info in archive.infolist():
+            if info.is_dir():
+                continue
+            if ".." in info.filename or info.filename.startswith("/") or "\\" in info.filename:
+                raise ValueError("firmware archive contains an unsafe path")
+            if info.filename.lower().endswith(".uf2"):
+                uf2_infos.append(info)
+        if len(uf2_infos) != 1:
+            raise ValueError("firmware archive must contain exactly one .uf2 image")
+        info = uf2_infos[0]
+        if info.file_size > 4 * 1024 * 1024:
+            raise ValueError("firmware image inside archive exceeds maximum size")
+        return safe_artifact_filename(Path(info.filename).name), archive.read(info)
+
+
 def download_artifact(artifact: dict[str, Any]) -> tuple[bytes, Path]:
     CACHE_ROOT.mkdir(parents=True, exist_ok=True)
     digest = artifact["sha256"]
-    cached = CACHE_ROOT / f"{digest[:16]}-{safe_artifact_filename(artifact['filename'])}"
-    if cached.is_file():
-        data = cached.read_bytes()
-        if sha256_bytes(data) == digest:
-            return data, cached
-        cached.unlink()
+    safe_name = safe_artifact_filename(artifact["filename"])
+    cached = CACHE_ROOT / f"{digest[:16]}-{safe_name}"
+    for candidate in (cached, CACHE_ROOT / safe_name, MISTER_ROOT / safe_name):
+        if candidate.is_file():
+            data = candidate.read_bytes()
+            if sha256_bytes(data) == digest:
+                return data, candidate
+            if candidate == cached:
+                cached.unlink()
     request = urllib.request.Request(
         artifact["url"],
         headers={"User-Agent": f"Reflex-Adapt-Manager/{MANAGER_VERSION}"},
@@ -1560,7 +1970,8 @@ CLASSIC2USB_MAP_SERIALS = (
     "Reflex3DO", "ReflexJag", "ReflexDreamcast", "ReflexDriving", "ReflexSMS",
     "ReflexJPC", "ReflexIntv", "ReflexColeco", "ReflexCDi",
     "ReflexPSGun", "ReflexPSWheel", "ReflexPSJogCon",
-    "MiSTer-A1_Paddle", "MiSTer-A1_Spinner", "ReflexMouse", "ReflexMixed", "ReflexRemote",
+    "MiSTer-A1_Paddle", "MiSTer-A1_Spinner", "ReflexMouse", "ReflexMixed", "ReflexMixedDS2",
+    "ReflexRemote",
 )
 
 
@@ -2025,7 +2436,8 @@ def flash_rp2040(
     expected_version: str = "",
 ) -> dict[str, Any]:
     name = RP2040_PRODUCTS[product_id].name
-    data, _cache = download_artifact(artifact)
+    raw_data, _cache = download_artifact(artifact)
+    uf2_filename, data = extract_uf2_from_artifact(artifact["filename"], raw_data)
     validate_rp2040_uf2(data, product_id)
     existing_mounts = uf2_mount_details()
     before_mounts = {item["mount"] for item in existing_mounts}
@@ -2084,7 +2496,7 @@ def flash_rp2040(
     if selected_runtime is None:
         _confirm_classic_downgrade(ui, expected_version, target.get("topology", ""), product_id=product_id)
     mount = target["mount"]
-    destination = mount / safe_artifact_filename(artifact["filename"])
+    destination = mount / safe_artifact_filename(uf2_filename)
     with destination.open("wb") as handle:
         handle.write(data)
         handle.flush()
@@ -3262,6 +3674,345 @@ def choose_recovery_product(ui: BlueUi) -> str | None:
     return None if selected is None else products[selected].id
 
 
+def modern_serial_state_open(port: LinuxSerial) -> tuple[str, int, int, int, str]:
+    lines = port.command_lines("IDENTITY2", "IDENTITY SCHEMA=2", timeout=4.0)
+    line = next((item for item in lines if item.startswith("IDENTITY SCHEMA=2 ")), "")
+    match = re.search(r"\bPRODUCT=MODERN2USB TARGET=MODERN2USB_RP2040 MCU[=]RP2040 UID=([0-9A-F]{16})\b", line)
+    if not match or not valid_modern_uid(match.group(1)):
+        raise ValueError("serial port did not identify as Modern2USB")
+    diag = port.command_lines("FWUPDATE ROLLBACK DIAG", "FWUPDATE ROLLBACK=", timeout=4.0)
+    text = next((item for item in diag if item.startswith("FWUPDATE ROLLBACK=")), "")
+    result = re.search(r"\bROLLBACK=([A-Z_]+)\b.*\bACCEPT_GEN=(\d+)\b.*\bACCEPT_SIZE=(\d+)\b.*\bACCEPT_CRC=([0-9A-Fa-f]+)\b", text)
+    if not result:
+        raise ValueError("RP2040 rollback diagnostics unavailable")
+    return (match.group(1), int(result.group(2)), int(result.group(3)),
+            int(result.group(4), 16), result.group(1))
+
+
+def modern_serial_state(port_name: str) -> tuple[str, int, int, int, str]:
+    with LinuxSerial(port_name, 115200) as port:
+        return modern_serial_state_open(port)
+
+
+def parse_esp32_ota_status(line: str) -> dict[str, Any]:
+    match = re.match(
+        r"^OK:ESP32_OTA STATUS "
+        r"STATE=(\S+) ROLLBACK_SUP=([01]) ROLLBACK_PEND=([01]) ROLLBACK_NOTICE=([01]) "
+        r"RUN_VER=(\S+) RUN_PART=(\S+) TGT_VER=(\S+) TGT_PART=(\S+) "
+        r"BYTES=(\d+)/(\d+) ERR=(\d+) SHA256=([0-9A-Fa-f]{64}) DETAIL=(.+)$",
+        line.strip(),
+    )
+    if not match:
+        raise ValueError(f"unexpected ESP32 OTA status response: {line!r}")
+    return {
+        "state": match.group(1),
+        "rollback_supported": match.group(2) == "1",
+        "rollback_pending": match.group(3) == "1",
+        "rollback_notice": match.group(4) == "1",
+        "running_version": "" if match.group(5) == "-" else match.group(5),
+        "running_partition": "" if match.group(6) == "-" else match.group(6),
+        "target_version": "" if match.group(7) == "-" else match.group(7),
+        "target_partition": "" if match.group(8) == "-" else match.group(8),
+        "bytes_received": int(match.group(9)),
+        "package_size": int(match.group(10)),
+        "error": int(match.group(11)),
+        "sha256": match.group(12).lower(),
+        "detail": "" if match.group(13) == "-" else match.group(13).strip(),
+    }
+
+
+def stream_modern_esp32_uart(
+    port: Any,
+    expected_uid: str,
+    pair: dict[str, Any],
+    progress: Callable[[int, int], None] | None = None,
+) -> str:
+    """Install ESP32 image to its inactive OTA slot through the RP2040 UART bridge."""
+    uid, _, _, _, state = modern_serial_state_open(port)
+    if uid != expected_uid or state != "IDLE":
+        raise ValueError("RP2040 identity changed or rollback is not idle")
+    status_line = port.command_lines("ESP32 OTA STATUS", "OK:ESP32_OTA STATUS ", timeout=10.0)[-1]
+    before = parse_esp32_ota_status(status_line)
+    if (before["state"] != "empty" or not before["rollback_supported"] or
+            before["rollback_pending"] or
+            before["running_partition"] not in ("ota_0", "ota_1")):
+        raise ValueError("ESP32 UART updater is not empty or rollback is unavailable")
+    esp = pair["esp32_bytes"]
+    expected_sha = hashlib.sha256(esp).hexdigest()
+    target_partition = ""
+    try:
+        ready = port.command_lines(f"ESP32 OTA BEGIN {len(esp)}", "OK:ESP32_OTA READY ", timeout=12.0)[-1]
+        begin_match = re.match(
+            r"^OK:ESP32_OTA READY MAX=(\d+) TGT_PART=(\S+) RUN_PART=(\S+)$",
+            ready.strip(),
+        )
+        if not begin_match:
+            raise ValueError(f"unexpected ESP32 OTA begin response: {ready!r}")
+        chunk_size = min(768, int(begin_match.group(1)))
+        target_partition = begin_match.group(2)
+        running_partition = begin_match.group(3)
+        if (chunk_size <= 0 or target_partition not in ("ota_0", "ota_1") or
+                running_partition not in ("ota_0", "ota_1") or
+                target_partition == running_partition):
+            raise ValueError("ESP32 UART updater reported invalid chunk size or active slot")
+        for offset in range(0, len(esp), chunk_size):
+            chunk = esp[offset:offset + chunk_size]
+            encoded = base64.b64encode(chunk).decode("ascii")
+            ack = port.command_lines(
+                f"ESP32 OTA DATA {offset} {encoded}",
+                "OK:ESP32_OTA DATA ",
+                timeout=12.0,
+            )[-1].strip()
+            if ack != f"OK:ESP32_OTA DATA OFFSET={offset + len(chunk)}":
+                raise ValueError(f"ESP32 UART transfer acknowledgement mismatch: {ack!r}")
+            if progress is not None:
+                progress(offset + len(chunk), len(esp))
+        staged_line = port.command_lines("ESP32 OTA END", "OK:ESP32_OTA STAGED ", timeout=15.0)[-1]
+        staged = re.match(
+            r"^OK:ESP32_OTA STAGED VER=(\S+) TGT_PART=(\S+) RUN_PART=(\S+) SIZE=(\d+) SHA256=([0-9A-Fa-f]{64})$",
+            staged_line.strip(),
+        )
+        if (not staged or staged.group(1) != pair["esp32_version"] or
+                staged.group(2) != target_partition or
+                staged.group(3) not in ("ota_0", "ota_1") or
+                staged.group(2) == staged.group(3) or
+                int(staged.group(4)) != len(esp) or
+                staged.group(5).lower() != expected_sha):
+            raise ValueError("ESP32 staged image or inactive partition did not verify")
+        uid_after, _, _, _, state_after = modern_serial_state_open(port)
+        if uid_after != expected_uid or state_after != "IDLE":
+            raise ValueError("RP2040 identity changed before ESP32 apply")
+        applying = port.command_lines("ESP32 OTA APPLY", "OK:ESP32_OTA APPLYING ", timeout=12.0)[-1].strip()
+        if not applying.startswith(f"OK:ESP32_OTA APPLYING TGT_PART={target_partition} VER={pair['esp32_version']}"):
+            raise ValueError(f"ESP32 did not enter its update trial: {applying!r}")
+    except Exception:
+        try:
+            port.command_lines("ESP32 OTA ABORT", "OK:ESP32_OTA ", timeout=4.0)
+        except Exception:
+            pass
+        raise
+    return target_partition
+
+
+def wait_modern_esp32_uart_health(
+    open_port: Callable[[], Any],
+    expected_uid: str,
+    pair: dict[str, Any],
+    target_partition: str,
+    timeout: float = 90.0,
+    poll_interval: float = 1.0,
+    initial_delay: float = 2.0,
+) -> None:
+    """Confirm the restarted ESP32 booted the inactive slot and passed its health check."""
+    if initial_delay > 0:
+        time.sleep(initial_delay)
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            with open_port() as port:
+                uid, _, _, _, _ = modern_serial_state_open(port)
+                if uid != expected_uid:
+                    raise ValueError("serial port belongs to a different Modern2USB")
+                line = port.command_lines("ESP32 OTA STATUS", "OK:ESP32_OTA STATUS ", timeout=5.0)[-1]
+                health = parse_esp32_ota_status(line)
+        except ValueError as exc:
+            if "different Modern2USB" in str(exc):
+                raise
+            time.sleep(poll_interval)
+            continue
+        except (OSError, TimeoutError):
+            time.sleep(poll_interval)
+            continue
+        if (health["rollback_notice"] and
+                health["running_partition"] != target_partition and
+                not health["rollback_pending"]):
+            raise ValueError("ESP32 update rolled back; RP2040 was not touched")
+        if (health["state"] == "empty" and health["rollback_supported"] and
+                not health["rollback_pending"] and
+                health["running_partition"] == target_partition and
+                health["running_version"] == pair["esp32_version"] and
+                health["detail"] == "ESP32 image health confirmed"):
+            return
+        time.sleep(poll_interval)
+    raise TimeoutError("ESP32 update is not health-confirmed; RP2040 was not touched")
+
+
+def install_modern_pair_wired(
+    pair: dict[str, Any],
+    expected_uid: str,
+    open_port: Callable[[], Any],
+    install_rp: Callable[[str, bytes], None],
+    wait_health: Callable[..., None] = wait_modern_esp32_uart_health,
+    progress: Callable[[int, int], None] | None = None,
+) -> None:
+    """Install verified pair over USB CDC + RP2040 UART bridge with A/B rollback safety."""
+    with open_port() as port:
+        target_partition = stream_modern_esp32_uart(port, expected_uid, pair, progress=progress)
+    wait_health(open_port, expected_uid, pair, target_partition)
+    install_rp(expected_uid, pair["rp2040_bytes"])
+
+
+def stream_modern_rp2040(port: LinuxSerial, expected_uid: str, image: bytes) -> int:
+    """Stage on this verified CDC connection and return the prior generation."""
+    uid, generation, _, _, state = modern_serial_state_open(port)
+    if uid != expected_uid or state != "IDLE":
+        raise ValueError("RP2040 identity changed or rollback is not idle")
+    status = port.command_lines("FWUPDATE CDC STATUS", "FWUPDATE CDC ", timeout=4.0)[-1]
+    fields = re.search(r"ACTIVE=([01]) OFFSET=(\d+) TOTAL=(\d+) ERROR=(\d+) MAX=(\d+)", status)
+    if not fields or fields.group(1) != "0" or fields.group(4) != "0":
+        raise ValueError("RP2040 CDC updater is not idle")
+    try:
+        # Even a timed-out BEGIN may have reached the adapter; ABORT it on
+        # every pre-END failure, including a lost READY response.
+        ready = port.command_lines(f"FWUPDATE CDC BEGIN {len(image)} {hashlib.md5(image).hexdigest()}",
+                                   "OK:FWUPDATE_CDC READY ", timeout=15.0)[-1]
+        limit = re.search(r"\bMAX=(\d+)\b", ready)
+        chunk_size = min(448, int(fields.group(5)), int(limit.group(1)) if limit else 0)
+        if chunk_size <= 0:
+            raise ValueError("RP2040 reported invalid CDC chunk size")
+        for offset in range(0, len(image), chunk_size):
+            chunk = image[offset:offset + chunk_size]
+            ack = port.command_lines(f"FWUPDATE CDC DATA {offset} {chunk.hex()}",
+                                     "OK:FWUPDATE_CDC DATA ", timeout=5.0)[-1]
+            if ack != f"OK:FWUPDATE_CDC DATA OFFSET={offset + len(chunk)}":
+                raise ValueError("RP2040 CDC transfer acknowledgement mismatch")
+        try:
+            port.command_lines("FWUPDATE CDC END", "OK:FWUPDATE_CDC ", timeout=15.0)
+        except (OSError, TimeoutError):
+            # The image can reset before the final ACK. Acceptance is checked
+            # independently after it re-enumerates.
+            pass
+    except Exception:
+        try:
+            port.command_lines("FWUPDATE CDC ABORT", "OK:FWUPDATE_CDC ", timeout=3.0)
+        except Exception:
+            pass
+        raise
+    return generation
+
+
+def modern_pair_flow(ui: BlueUi, devices: list[dict[str, Any]], offline: bool = False) -> None:
+    ports = [port for item in devices if item["product_id"] == "modern2usb" for port in item.get("ports", [])]
+    if len(ports) != 1:
+        ui.message("Adapt Modern", "Connect exactly one Adapt Modern management port and rescan.")
+        return
+    use_online = False
+    if not offline:
+        selected = ui.choose("Adapt Modern firmware", ["Download published release (auto)", "Use local .zip / folder"])
+        if selected is None:
+            return
+        use_online = selected == 0
+    temporary = None
+    try:
+        if not use_online:
+            local_zips = discover_local_modern_zips()
+            chosen_path: Path | None = None
+            if local_zips:
+                pick = ui.choose(
+                    "Local Adapt Modern firmware",
+                    [str(path) for path in local_zips] + ["Enter path manually..."],
+                )
+                if pick is None:
+                    return
+                if pick < len(local_zips):
+                    chosen_path = local_zips[pick]
+            if chosen_path is None:
+                entered = ui.input_value("Adapt Modern firmware", "Path to Adapt-Modern-FWv*.zip (or folder with pair files):")
+                if not entered:
+                    return
+                chosen_path = Path(entered)
+            if chosen_path.is_file() and chosen_path.suffix.lower() == ".zip":
+                temporary = tempfile.TemporaryDirectory(prefix="adapt-modern-pair-")
+                extract_modern_pair_zip(chosen_path.read_bytes(), Path(temporary.name))
+                pair = verify_modern_pair(Path(temporary.name))
+            else:
+                pair = verify_modern_pair(chosen_path)
+        else:
+            releases = discover_modern_pair_descriptors()
+            if not releases:
+                raise ValueError("No published Adapt Modern release was found")
+            choice = ui.choose("Adapt Modern releases", [f"{item['version']} ({item['tag']})" for item in releases])
+            if choice is None:
+                return
+            temporary = tempfile.TemporaryDirectory(prefix="adapt-modern-pair-")
+            pair = download_modern_pair(releases[choice], Path(temporary.name))
+        uid, _, _, _, state = modern_serial_state(ports[0])
+        if state != "IDLE":
+            raise ValueError("RP2040 rollback is not idle")
+        transport = ui.choose(
+            "Modern2USB update route",
+            ["USB cable (recommended, no Wi-Fi)", "Web Config (Wi-Fi portal)"],
+        )
+        if transport is None:
+            return
+
+        def open_verified_port() -> LinuxSerial:
+            candidates = []
+            for candidate in serial_ports((0x16D0, 0x1460)):
+                try:
+                    if modern_serial_state(candidate["port"])[0] == uid:
+                        candidates.append(candidate["port"])
+                except (OSError, ValueError, TimeoutError):
+                    continue
+            if len(candidates) != 1:
+                raise ValueError("the original Modern2USB CDC port is not uniquely present")
+            return LinuxSerial(candidates[0], 115200)
+
+        def install_rp(expected_uid: str, image: bytes) -> None:
+            with open_verified_port() as port:
+                generation = stream_modern_rp2040(port, expected_uid, image)
+            deadline = time.monotonic() + 180
+            while time.monotonic() < deadline:
+                for candidate in serial_ports((0x16D0, 0x1460)):
+                    try:
+                        found_uid, current, size, crc, current_state = modern_serial_state(candidate["port"])
+                    except (OSError, ValueError, TimeoutError):
+                        continue
+                    delta = (current - generation) & 0xffffffff
+                    if (found_uid == expected_uid and current_state == "IDLE" and
+                            0 < delta < 0x80000000 and size == len(image) and
+                            crc == zlib.crc32(image) & 0xffffffff):
+                        return
+                    if found_uid == expected_uid and current_state == "RECOVERED":
+                        raise ValueError("RP2040 rolled back")
+                time.sleep(1)
+            raise TimeoutError("RP2040 acceptance not confirmed; keep power connected")
+
+        if transport == 0:
+            if not ui.confirm(f"Install verified pair {pair['version']} over USB on the connected Modern2USB? ESP32 installs to its inactive slot first (~3 min), then RP2040. Keep power connected."):
+                return
+            install_modern_pair_wired(pair, uid, open_verified_port, install_rp)
+            ui.message("Modern2USB", "Both images installed over USB and their health checks confirmed.")
+            return
+
+        ui.message("Modern2USB Web Config", "Open Web Config on this adapter. Enter the displayed local address and code next. The ESP32 restarts first; reopen Web Config and enter its new code when prompted.")
+        address = ui.input_value("Web Config", "Adapter IPv4 address:")
+        code = ui.input_value("Web Config", "Four-character code shown on this adapter:")
+        if not address or not code:
+            return
+        portal = ModernPortal(address, code)
+        if portal.uid() != uid:
+            raise ValueError("Web Config belongs to another adapter")
+        if not ui.confirm(f"Install verified local pair {pair['version']} on the connected Modern2USB? ESP32 installs first, then RP2040. Keep power connected."):
+            return
+
+        def reconnect() -> ModernPortal:
+            ui.message("ESP32 restarting", "Wait for the adapter to restart, then open Web Config on the same adapter.")
+            new_address = ui.input_value("Web Config", "Adapter IPv4 address:", address)
+            new_code = ui.input_value("Web Config", "New four-character code:")
+            if not new_address or not new_code:
+                raise ValueError("ESP32 update unconfirmed; RP2040 was not touched")
+            return ModernPortal(new_address, new_code)
+
+        install_modern_pair(pair, uid, portal, reconnect, install_rp)
+        ui.message("Modern2USB", "Both images installed and their health checks confirmed.")
+    except (OSError, ValueError, TimeoutError, urllib.error.URLError) as exc:
+        ui.message("Modern2USB update incomplete", f"{exc}\n\nKeep power connected. Check the adapter before retrying; the ESP32 may have updated even if the RP2040 did not.")
+    finally:
+        if temporary is not None:
+            temporary.cleanup()
+
+
 def main_actions(catalog: dict[str, Any], devices: list[dict[str, Any]]) -> list[tuple[str, str]]:
     product_ids = {device["product_id"] for device in devices}
     classic_present = "classic2usb" in product_ids
@@ -3271,9 +4022,8 @@ def main_actions(catalog: dict[str, Any], devices: list[dict[str, Any]]) -> list
     actions: list[tuple[str, str]] = []
     if devices:
         actions.append(("Connected device details", "devices"))
-    for product_id, (label, action, _flow) in EXTENSION_ACTIONS.items():
-        if any(d["product_id"] == product_id and d.get("ports") for d in devices):
-            actions.append((label, action))
+    if any(d["product_id"] == "modern2usb" and d.get("ports") for d in devices):
+        actions.append(("Adapt Modern firmware update", "modern-pair"))
     if classic_present and classic_cdc:
         actions.append((
             f"Classic2USB firmware / rollback  [{classic_update_status(catalog, devices)}]",
@@ -3349,8 +4099,8 @@ def run_interactive(catalog: dict[str, Any], catalog_path: Path, map_bundle_path
                 )
             elif action == "classic-firmware":
                 firmware_flow(ui, catalog, "classic2usb")
-            elif action in extension_flows():
-                extension_flows()[action](ui, devices, offline=offline)
+            elif action == "modern-pair":
+                modern_pair_flow(ui, devices, offline=offline)
             elif action.startswith("rp2040-firmware:"):
                 firmware_flow(ui, catalog, action.split(":", 1)[1])
             elif action == "rp2040-recovery":

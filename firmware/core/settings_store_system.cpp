@@ -32,6 +32,10 @@
 #if defined(ADAPT_CAP_CONTROLLER_HOTKEY_PROFILES)
 #include "modern2usb_hotkey_profiles.h"
 #endif
+#if defined(ADAPT_CAP_PER_DEVICE_OUTPUT_REMAPS)
+#include "controller_selection_state.h"
+#include "usb_device_mapping_profiles.h"
+#endif
 #ifdef ENABLE_INPUT_JVS
 #include "../input/jvs/jvs_analog_config.h"
 #include "../input/jvs/jvs_panel_map.h"
@@ -282,6 +286,15 @@ void saveGunconOffsets(int8_t offsetX, int8_t offsetY) {
 }
 
 bool saveButtonRemaps() {
+#if defined(ADAPT_CAP_PER_DEVICE_OUTPUT_REMAPS)
+  const uint8_t player = selectedControllerPlayer();
+  if (deviceMode == RZORD_USB && usbDeviceMappingHasIdentityForPlayer(player)) {
+    uint8_t staged[REMAP_MAX_BUTTONS];
+    memcpy(staged, active_remaps, sizeof(staged));
+    readRemapsForPair(deviceMode, configuredOutputMode, active_remaps);
+    return usbDeviceMappingWriteForPlayer(player, configuredOutputMode, staged);
+  }
+#endif
   // Remaps belong to the current input+output pair.
   return writeRemapsForPair(deviceMode, configuredOutputMode, active_remaps);
 }
@@ -386,6 +399,9 @@ bool factoryResetSettings(bool eraseRemaps, bool eraseLearnedMaps) {
 #endif
 #if defined(ADAPT_CAP_CONTROLLER_HOTKEY_PROFILES)
   (void)modern2usbHotkeyProfilesClear();
+#endif
+#if defined(ADAPT_CAP_PER_DEVICE_OUTPUT_REMAPS)
+  if (eraseRemaps) (void)usbDeviceMappingClear();
 #endif
 #ifdef ENABLE_BLUETOOTH_PAIRING
   localEraseComplete = bluetoothBondClear() && localEraseComplete;

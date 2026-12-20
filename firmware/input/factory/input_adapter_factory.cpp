@@ -128,7 +128,7 @@ RZInputModule* createCoreInputModuleInstance(DeviceEnum mode) {
     #ifdef ENABLE_INPUT_ESP32_SPI
     case RZORD_ESP32_SPI: return new RZInputEsp32Spi();
     #endif
-    #ifdef ENABLE_INPUT_JVS
+    #if defined(ENABLE_INPUT_JVS) && !defined(ADAPT_CAP_JVS_DUAL_ROLE)
     case RZORD_JVS:       return new RZInputJvs();
     #endif
     #ifdef ENABLE_INPUT_CUSTOM
@@ -286,7 +286,7 @@ RZInputModule* createConcreteModuleInstance(DeviceEnum mode) {
 DeviceEnum bootRecoveryInputMode() {
   #ifdef ENABLE_INPUT_AUTODETECT
   return RZORD_AUTODETECT;
-  #elif defined(ENABLE_INPUT_JVS)
+  #elif defined(ENABLE_INPUT_JVS) && !defined(ADAPT_CAP_JVS_DUAL_ROLE)
   return RZORD_JVS;
   #elif defined(ENABLE_INPUT_USB)
   return RZORD_USB;

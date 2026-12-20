@@ -8,9 +8,6 @@
 #include "../core/settings_store.h"
 #include "../platform/buzzer.h"
 #include "../platform/display_runtime_state.h"
-#ifdef ENABLE_INPUT_DREAMCAST
-#include "../output/output_runtime_state.h"
-#endif
 
 #include "mapping_display.h"
 #include "menu_analog_test.h"
@@ -22,6 +19,9 @@
 #include "menu_pin_debug.h"
 #include "menu_runtime_state.h"
 #include "menu_ui_state.h"
+#if defined(ADAPT_CAP_JVS_DUAL_ROLE)
+#include "../features/jvs_dual_role/jvs_dual_role_runtime.h"
+#endif
 
 namespace {
 
@@ -30,12 +30,10 @@ void redrawMenuAfterOverlayExit(uint8_t selected_visible, uint8_t scroll_offset,
   renderMenu(selected_visible, scroll_offset, bottom_right);
 }
 
+#if defined(ADAPT_CAP_TWO_COLUMN_REMAP_OVERLAY)
 void renderButtonRemap(bool btnChangeJustPressed, bool btnNavigateJustPressed,
                        bool navigatePrevious = false) {
-  bool useOutputButtons = false;
-#ifdef ENABLE_INPUT_DREAMCAST
-  useOutputButtons = dreamcastTwinStickRemapSelected(deviceMode, get_effective_output_mode());
-#endif
+  const bool useOutputButtons = remapMenu.cyclesOutputTargets();
   if (btnNavigateJustPressed) {
     remapMenu.navigate(navigatePrevious);
     buzzer.playMenuNav();
@@ -82,6 +80,7 @@ void renderButtonRemap(bool btnChangeJustPressed, bool btnNavigateJustPressed,
 
   remapMenu.render(deviceMode);
 }
+#endif
 
 }  // namespace
 
@@ -119,7 +118,19 @@ bool handleMenuToolScreens(bool btnChangeJustPressed, bool btnNavigateJustPresse
     return true;
   }
 
+#if defined(ADAPT_CAP_TWO_COLUMN_REMAP_OVERLAY)
   if (buttonRemapActive) {
+#ifdef ADAPT_BRIDGE_USB_TO_JVS
+    // The USB pad can operate the editor on every supported board revision.
+    if (ctrl.bJust) {
+      buttonRemapActive = false;
+      remapMenu.close();
+    } else {
+      renderButtonRemap(productChange || ctrl.aJust,
+                        productNavigate || ctrl.upJust || ctrl.downJust,
+                        productNavigatePrevious || ctrl.upJust);
+    }
+#else
 #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
     if (ctrl.bJust) {
       loadRemapsFromEEPROM(); // Back discards the draft before leaving.
@@ -128,11 +139,13 @@ bool handleMenuToolScreens(bool btnChangeJustPressed, bool btnNavigateJustPresse
     } else
 #endif
     renderButtonRemap(productChange, productNavigate, productNavigatePrevious);
+#endif
     if (!buttonRemapActive) {
       redrawMenuAfterOverlayExit(selected_visible, scroll_offset, bottom_right);
     }
     return true;
   }
+#endif
 
   if (padTestActive) {
     renderPadTest(productChange);
@@ -151,7 +164,13 @@ bool handleMenuToolScreens(bool btnChangeJustPressed, bool btnNavigateJustPresse
   }
 
   if (analogTestActive) {
-#ifdef PRODUCT_JVSIO2USB
+#if defined(ADAPT_CAP_JVS_DUAL_ROLE)
+    if (jvsDualRoleIsMaster()) {
+      renderJvsAnalogMenu(productChange, productNavigate, ctrl);
+    } else {
+      renderAnalogTest(productChange, productNavigate);
+    }
+#elif defined(ADAPT_CAP_JVS_MASTER_INGRESS)
     renderJvsAnalogMenu(productChange, productNavigate, ctrl);
 #else
     renderAnalogTest(productChange, productNavigate);
@@ -170,7 +189,7 @@ bool handleMenuToolScreens(bool btnChangeJustPressed, bool btnNavigateJustPresse
     return true;
   }
 
-#if defined(ADAPT_BRIDGE_JVS_TO_USB)
+#if defined(ADAPT_CAP_JVS_MASTER_INGRESS)
   if (jvsPanelActive) {
     renderJvsPanelMenu(productChange, productNavigate, ctrl);
     if (!jvsPanelActive) {

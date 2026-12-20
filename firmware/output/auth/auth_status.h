@@ -3,6 +3,14 @@
 #include "../output_mode.h"
 
 #ifdef __cplusplus
+constexpr bool ps4OutputAllowsStoredKeys() {
+#if defined(ENABLE_PS4_DONOR_ONLY_BENCH)
+  return false;
+#else
+  return true;
+#endif
+}
+
 extern "C" {
 #endif
 

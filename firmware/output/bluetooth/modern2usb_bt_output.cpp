@@ -60,7 +60,7 @@ bool testFrameExpired(uint32_t nowMs) {
 }
 
 constexpr uint16_t kBtOutputTestMinHz = 1;
-constexpr uint16_t kBtOutputTestMaxHz = 125;
+constexpr uint16_t kBtOutputTestMaxHz = 1000;
 constexpr uint16_t kBtOutputTestMinSeconds = 1;
 constexpr uint16_t kBtOutputTestMaxSeconds = 3600;
 
@@ -227,8 +227,12 @@ void latchBluetoothAfterAck() {
     latchUsb();
     return;
   }
-  tud_disconnect();
-  usbDetachedForBluetooth = true;
+#ifndef MODERN2USB_BT_OUTPUT_BENCH_KEEP_USB_CDC
+  if (preference != MODERN2USB_OUTPUT_TRANSPORT_AUTO) {
+    tud_disconnect();
+    usbDetachedForBluetooth = true;
+  }
+#endif
   bluetoothStandby = false;
   bluetoothHostGoneSinceMs = 0;
   activeTransport = MODERN2USB_ACTIVE_OUTPUT_BLUETOOTH;
@@ -317,10 +321,14 @@ void modern2usbBtOutputTask() {
     return;
   }
   if (activeTransport == MODERN2USB_ACTIVE_OUTPUT_BLUETOOTH) {
+    if (preference == MODERN2USB_OUTPUT_TRANSPORT_AUTO && tud_mounted()) {
+      latchUsb();
+      return;
+    }
     esp32SpiSetBtOutputEnabled(true, persona);
     if (preference == MODERN2USB_OUTPUT_TRANSPORT_AUTO) {
-      // Auto detached USB for a connected host. Once that host has been gone
-      // a while, attach USB again and keep advertising, as before it came.
+      // Once the Bluetooth host has been gone a while, return to standby so
+      // Auto stops sending frames until a host connects again.
       const uint32_t nowMs = millis();
       if (bluetoothHostConnected(esp32SpiRuntimeStatus())) {
         bluetoothHostGoneSinceMs = 0;
@@ -490,6 +498,17 @@ Modern2UsbActiveOutputTransport modern2usbBtOutputActiveTransport() {
   return activeTransport;
 }
 
+uint8_t modern2usbBtOutputStartupGraceRemainingSeconds() {
+  if (activeTransport != MODERN2USB_ACTIVE_OUTPUT_WAITING || !graceStarted) {
+    return 0;
+  }
+  const uint32_t elapsed = millis() - graceStartedAtMs;
+  if (elapsed >= kUsbEnumerationGraceMs) {
+    return 0;
+  }
+  return static_cast<uint8_t>((kUsbEnumerationGraceMs - elapsed + 999u) / 1000u);
+}
+
 uint8_t modern2usbBtOutputPersona() {
   return persona;
 }
@@ -573,7 +592,7 @@ void modern2usbBtOutputTask() {}
 void modern2usbBtOutputSendPreparedFrame() {}
 Modern2UsbBtOutputTestStartResult modern2usbBtOutputTestStart(
     uint16_t requestedHz, uint16_t durationSeconds) {
-  if (requestedHz < 1 || requestedHz > 125) {
+  if (requestedHz < 1 || requestedHz > 1000) {
     return MODERN2USB_BT_OUTPUT_TEST_START_INVALID_RATE;
   }
   if (durationSeconds < 1 || durationSeconds > 3600) {
@@ -611,6 +630,7 @@ ProductOutputTransportPreference modern2usbBtOutputPreference() {
 Modern2UsbActiveOutputTransport modern2usbBtOutputActiveTransport() {
   return MODERN2USB_ACTIVE_OUTPUT_USB;
 }
+uint8_t modern2usbBtOutputStartupGraceRemainingSeconds() { return 0; }
 uint8_t modern2usbBtOutputPersona() {
   return ESP32_SPI_BT_OUTPUT_PERSONA_REFLEX;
 }

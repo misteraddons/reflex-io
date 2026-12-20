@@ -1,7 +1,7 @@
 #include "../product_config.h"
 #include "menu_jvs_status.h"
 
-#if defined(PRODUCT_JVSIO2USB) && defined(ENABLE_INPUT_JVS) && \
+#if defined(ADAPT_CAP_JVS_MASTER_INGRESS) && defined(ENABLE_INPUT_JVS) && \
     defined(ADAPT_FEATURE_OLED_DISPLAY)
 
 #include <Arduino.h>

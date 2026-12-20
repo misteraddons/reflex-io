@@ -103,6 +103,8 @@ enum Esp32SpiControlCommand : uint8_t {
   // the ESP32 publishes in the extended wire trailer. Earlier ESP32 images
   // ignore unknown commands.
   ESP32_SPI_CONTROL_ACK_FIRMWARE_NOTICE = 15,
+  // Disconnect one Bluetooth input connection without removing its bond.
+  ESP32_SPI_CONTROL_DISCONNECT_PAD = 16,
 };
 
 // Link heartbeat (RP2040 -> ESP32). A CRC-valid control packet whose command
@@ -435,6 +437,17 @@ struct __attribute__((packed, aligned(1))) Esp32SpiControlPacket {
   uint8_t reserved;
   uint16_t crc16;
 };
+
+// DISCONNECT_PAD carries the source slot in value and its wire-order Bluetooth
+// address in the six payload bytes normally used by feedback. The token lets
+// the ESP32 coalesce retransmits without changing the v4 packet or its CRC.
+inline const uint8_t* esp32SpiDisconnectPadAddress(const Esp32SpiControlPacket& packet) {
+  return reinterpret_cast<const uint8_t*>(&packet) + offsetof(Esp32SpiControlPacket, rumble_left);
+}
+
+inline uint16_t esp32SpiDisconnectPadToken(const Esp32SpiControlPacket& packet) {
+  return static_cast<uint16_t>(packet.flags | (static_cast<uint16_t>(packet.reserved) << 8));
+}
 
 // Player-1 neutral frame sent from RP2040 to the ESP32 while Bluetooth output
 // owns the radio. It lives in the unused tail of every full-duplex transfer.
@@ -827,6 +840,25 @@ inline void esp32SpiFillHeartbeat(
 inline bool esp32SpiControlIsHeartbeat(const Esp32SpiControlPacket& packet) {
   return packet.command == ESP32_SPI_CONTROL_NONE &&
       packet.reserved == ESP32_SPI_HEARTBEAT_MARKER;
+}
+
+// Only a CRC-verified NONE heartbeat can carry a controller sleep policy.
+// Legacy senders zero this otherwise unused byte. Tag Off explicitly so
+// older RP2040 images never opt their paired controllers into a timeout.
+constexpr uint8_t ESP32_SPI_DEFAULT_SLEEP_MINUTES = 15;
+constexpr uint8_t ESP32_SPI_SLEEP_TAG = 0x80;
+inline constexpr bool esp32SpiSleepMinutesValid(uint8_t minutes) {
+  return minutes == 0 || minutes == 5 || minutes == 10 ||
+         minutes == 15 || minutes == 30 || minutes == 60;
+}
+inline bool esp32SpiHeartbeatSleepMinutes(const Esp32SpiControlPacket& packet,
+                                          uint8_t& minutes) {
+  if (!esp32SpiControlIsHeartbeat(packet) ||
+      !(packet.rumble_left & ESP32_SPI_SLEEP_TAG)) return false;
+  const uint8_t value = packet.rumble_left & ~ESP32_SPI_SLEEP_TAG;
+  if (!esp32SpiSleepMinutesValid(value)) return false;
+  minutes = value;
+  return true;
 }
 static_assert(sizeof(Esp32SpiRpUpdateRequest) <=
                   ESP32_SPI_BRIDGE_WIRE_SIZE,

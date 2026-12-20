@@ -11,10 +11,7 @@ void ButtonRemapMenu::render(DeviceEnum mode) {
   display.set1X();
   const char* title = "Button remap";
   if (state == REMAP_EDIT_SOURCE) {
-    title = "Press a button";
-#ifdef ENABLE_INPUT_DREAMCAST
-    if (dreamcastTwinStickRemapSelected(mode, get_effective_output_mode())) title = "Choose output";
-#endif
+    title = cyclesOutputTargets() ? "Choose output" : "Press a button";
   }
   printCenteredMenuTitle(display, title);
 
@@ -58,7 +55,7 @@ void ButtonRemapMenu::renderButtonList(DeviceEnum mode) {
         effectivePositionButtonMap(mode, get_effective_output_mode(),
             is_nso_special_active(), button_map_mode)));
 
-    if (source_slot != 0xFF && target_slot != source_slot) {
+    if (source_slot != 0xFF && target_slot != defaultRemapTarget(source_slot)) {
       display.print(F("!"));
     }
     if (highlighted) {
@@ -75,7 +72,7 @@ void ButtonRemapMenu::renderPadDisplay(DeviceEnum mode) {
   uint8_t remap_count = 0;
   for (uint8_t i = 0; i < button_count; i++) {
     const uint8_t source_slot = getRemapButtonSlot(mode, i);
-    if (source_slot != 0xFF && temp_remap[source_slot] != source_slot) remap_count++;
+    if (source_slot != 0xFF && temp_remap[source_slot] != defaultRemapTarget(source_slot)) remap_count++;
   }
 
   display.setCursor(PAD_START_COL, 1);
@@ -87,15 +84,13 @@ void ButtonRemapMenu::renderPadDisplay(DeviceEnum mode) {
     display.print("From:");
     display.setCursor(PAD_START_COL, 4);
     display.print(getRemapButtonName(mode, edit_source_index));
-#ifdef ENABLE_INPUT_DREAMCAST
-    if (dreamcastTwinStickRemapSelected(mode, get_effective_output_mode())) {
+    if (cyclesOutputTargets()) {
       display.setCursor(PAD_START_COL, 5);
       display.print("Cycle");
       display.setCursor(PAD_START_COL, 6);
       display.print("then OK");
       return;
     }
-#endif
     display.setCursor(PAD_START_COL, 5);
     display.print("Press");
     display.setCursor(PAD_START_COL, 6);

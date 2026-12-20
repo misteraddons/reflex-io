@@ -167,7 +167,7 @@ void openFactoryResetConfirmation() {
       screensaver_submenu_active || hotkeys_submenu_active || hotkeys_capture_active ||
       kiosk_submenu_active || buttonRemapActive || mappingDisplayActive ||
       padTestActive || analogTestActive || pinDebugActive || jvsStatusActive ||
-#if defined(ADAPT_BRIDGE_JVS_TO_USB)
+#if defined(ADAPT_CAP_JVS_MASTER_INGRESS)
       jvsPanelActive ||
 #endif
       about_screen_active || whats_new_screen_active) {

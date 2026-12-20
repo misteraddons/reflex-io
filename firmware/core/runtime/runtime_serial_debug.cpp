@@ -71,7 +71,6 @@ extern "C" uint32_t adapt_tinyusb_hub_debug_word(uint8_t slot, uint8_t field);
 #include "../../menu/menu_runtime_state.h"
 #include "../../menu/menu_working_state.h"
 #include "../../output/output_runtime_state.h"
-#include "../../output/output_persona_availability.h"
 #include "../../output/runtime/output_loop_runtime.h"
 #include "../../platform/latency_service_mask.h"
 #include "../../platform/latency_trace_gpio.h"
@@ -470,9 +469,15 @@ bool parseRuntimeOutputModeToken(const char* token, outputMode_t* mode) {
   if (serialTokenEquals(token, "KEYBOARD") ||
       serialTokenEquals(token, "KBD") ||
       serialTokenEquals(token, "MAME")) {
-    *mode = foldUnbuiltOutputPersona(OUTPUT_KEYBOARD);
+    *mode = OUTPUT_KEYBOARD;
     return true;
   }
+#if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
+  if (serialTokenEquals(token, "KB+MOUSE") || serialTokenEquals(token, "MOUSE")) {
+    *mode = OUTPUT_ROTARY_MOUSE;
+    return true;
+  }
+#endif
   return false;
 }
 
@@ -483,10 +488,12 @@ bool parseWindowsOutputToken(const char* token, uint8_t* winOutput) {
     case OUTPUT_HID:
     case OUTPUT_MISTER: *winOutput = HOST_OUTPUT_PREFERENCE_DINPUT; break;
     case OUTPUT_XINPUT2P: *winOutput = HOST_OUTPUT_PREFERENCE_XINPUT; break;
+    case OUTPUT_KEYBOARD:
 #if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
     case OUTPUT_ROTARY_MOUSE:
 #endif
-    case OUTPUT_KEYBOARD: *winOutput = HOST_OUTPUT_PREFERENCE_KEYBOARD; break;
+      *winOutput = HOST_OUTPUT_PREFERENCE_KEYBOARD;
+      break;
     case OUTPUT_XBOXONE: *winOutput = HOST_OUTPUT_PREFERENCE_XBOXONE; break;
     case OUTPUT_PS3: *winOutput = HOST_OUTPUT_PREFERENCE_PS3; break;
     case OUTPUT_PS4: *winOutput = HOST_OUTPUT_PREFERENCE_PS4; break;

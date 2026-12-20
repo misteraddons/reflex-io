@@ -36,6 +36,7 @@ typedef struct
 
 int8_t xid_get_index_by_type(uint8_t type_index, xid_type_t type);
 bool xid_get_report(uint8_t index, void *report, uint16_t len);
+void xid_clear_output_report(uint8_t index);
 bool xid_send_report_ready(uint8_t index);
 bool xid_send_report(uint8_t index, void *report, uint16_t len);
 const usbd_class_driver_t *xid_get_driver();

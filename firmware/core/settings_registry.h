@@ -10,6 +10,7 @@
 #include "../platform/rgb_led.h"
 #include "classic_analog_range.h"
 #include "controller_settings_state.h"
+#include "negcon_input_modes.h"
 #include "nes_device_mode.h"
 #include "rotary_settings.h"
 #include "rotary_profile.h"
@@ -70,6 +71,8 @@ inline constexpr int32_t defaultConfiguredOutputModeValue(DeviceEnum) {
   #elif defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
   // Also the forced value of FORCE_CLASSIC_AUTO_OUTPUT (host capture image).
   return (int32_t)OUTPUT_AUTO;
+  #elif defined(ADAPT_POLICY_DEFAULT_USB_OUTPUT_MODE)
+  return (int32_t)ADAPT_POLICY_DEFAULT_USB_OUTPUT_MODE;
   #elif defined(ADAPT_PRIMARY_EGRESS_USB_HOST)
   return (int32_t)OUTPUT_AUTO;
   #else
@@ -139,13 +142,12 @@ inline int32_t sanitizeConfiguredOutputModeValue(DeviceEnum, int32_t value) {
   return OUTPUT_AUTO;
   #endif
   if (value == OUTPUT_RESERVED_JOGCON) {
-    return OUTPUT_MISTER_JOGCON;
-  }
-  if (value == OUTPUT_XINPUTW) {
+    value = OUTPUT_MISTER_JOGCON;
+  } else if (value == OUTPUT_XINPUTW) {
     #ifdef ENABLE_EXPERIMENTAL_XINPUT2P_OUTPUT
-    return OUTPUT_XINPUT2P;
+    value = OUTPUT_XINPUT2P;
     #else
-    return OUTPUT_MISTER;
+    value = OUTPUT_MISTER;
     #endif
   }
   if (value < 0 || value >= OUTPUT_LAST) {
@@ -153,7 +155,7 @@ inline int32_t sanitizeConfiguredOutputModeValue(DeviceEnum, int32_t value) {
   }
   // A persona this image does not build must not survive as a stale choice.
   if (!outputPersonaIsBuilt(value)) {
-    return foldUnbuiltOutputPersona(static_cast<outputMode_t>(value));
+    value = foldUnbuiltOutputPersona(static_cast<outputMode_t>(value));
   }
   #if defined(ADAPT_BRIDGE_CLASSIC_TO_USB) && defined(FORCE_CLASSIC_XINPUT2P_OUTPUT) && \
       defined(ENABLE_EXPERIMENTAL_XINPUT2P_OUTPUT)
@@ -201,9 +203,33 @@ inline int32_t sanitizeJogconForceValue(DeviceEnum, int32_t value) {
     case 15:
       return value;
     default:
-      return 1;
+      return 15;
   }
 }
+
+inline int32_t sanitizePowerpadModeForModeValue(DeviceEnum mode, int32_t value) {
+  if (negconInputsStoredInRecord(mode) ||
+      value < NES_DEVICE_PAD || value >= NES_DEVICE_MODE_COUNT) {
+    return NES_DEVICE_PAD;
+  }
+  return value;
+}
+
+#if !ADAPT_POLICY_RESERVED_FEEDBACK_STORAGE
+inline int32_t sanitizeGameCubeLSwitchModeForModeValue(DeviceEnum mode,
+                                                       int32_t value) {
+#ifdef ENABLE_INPUT_GAMECUBE
+  if (mode == RZORD_GAMECUBE &&
+      (value == GAMECUBE_L_SWITCH_ZL || value == GAMECUBE_L_SWITCH_L)) {
+    return value;
+  }
+#else
+  (void)mode;
+  (void)value;
+#endif
+  return GAMECUBE_L_SWITCH_ZL;
+}
+#endif
 
 inline int32_t sanitizeGunconAlignmentValue(DeviceEnum, int32_t value) {
   return normalizeGunconAlignmentOffset(value);
@@ -278,7 +304,7 @@ inline constexpr SettingSpec kSettingSpecs[] = {
   {SettingScope::Global,  SettingValueType::UInt8,  (uint16_t)offsetof(GlobalSettingsRecord, menu_hotkey),            0,                            0, 1,                nullptr, nullptr},
   {SettingScope::Global,  SettingValueType::UInt8,  (uint16_t)offsetof(GlobalSettingsRecord, home_hotkey),            1,                            0, 1,                nullptr, nullptr},
   {SettingScope::Global,  SettingValueType::UInt8,  (uint16_t)offsetof(GlobalSettingsRecord, capture_hotkey),         1,                            0, 1,                nullptr, nullptr},
-  {SettingScope::Global,  SettingValueType::UInt8,  (uint16_t)offsetof(GlobalSettingsRecord, win_output),             HOST_OUTPUT_PREFERENCE_XINPUT, 0, HOST_OUTPUT_PREFERENCE_MAX, nullptr, sanitizeWinOutputValue},
+  {SettingScope::Global,  SettingValueType::UInt8,  (uint16_t)offsetof(GlobalSettingsRecord, win_output),             ADAPT_POLICY_DEFAULT_PC_MODE, 0, HOST_OUTPUT_PREFERENCE_MAX, nullptr, sanitizeWinOutputValue},
   {SettingScope::Global,  SettingValueType::UInt8,  (uint16_t)offsetof(GlobalSettingsRecord, psx_periph),             0,                            0, 0,                nullptr, nullptr},
   {SettingScope::Global,  SettingValueType::UInt8,  (uint16_t)offsetof(GlobalSettingsRecord, snes_rumbletech),        0,                            0, 1,                nullptr, nullptr},
   {SettingScope::Global,  SettingValueType::UInt8,  (uint16_t)offsetof(GlobalSettingsRecord, home_screen_debug),      0,                            0, 1,                nullptr, nullptr},
@@ -299,14 +325,14 @@ inline constexpr SettingSpec kSettingSpecs[] = {
   {SettingScope::PerMode, SettingValueType::UInt8,  (uint16_t)offsetof(PerModeSettingsRecord, wii_analog_range),     CLASSIC_ANALOG_RANGE_DEFAULT, 0, CLASSIC_ANALOG_RANGE_COUNT - 1, nullptr, nullptr},
   {SettingScope::PerMode, SettingValueType::UInt8,  (uint16_t)offsetof(PerModeSettingsRecord, n64_analog_range),     CLASSIC_ANALOG_RANGE_DEFAULT, 0, CLASSIC_ANALOG_RANGE_COUNT - 1, nullptr, nullptr},
   {SettingScope::PerMode, SettingValueType::UInt8,  (uint16_t)offsetof(PerModeSettingsRecord, nso_special),          0,                            0, SWITCH_DEVICE_COUNT - 1, defaultNsoSpecialValue, sanitizeSwitchDeviceSelectionValue},
-  {SettingScope::PerMode, SettingValueType::UInt8,  (uint16_t)offsetof(PerModeSettingsRecord, powerpad_mode),        NES_DEVICE_PAD,               NES_DEVICE_PAD, NES_DEVICE_MODE_COUNT - 1, nullptr, nullptr},
+  {SettingScope::PerMode, SettingValueType::UInt8,  (uint16_t)offsetof(PerModeSettingsRecord, powerpad_mode),        NES_DEVICE_PAD,               NES_DEVICE_PAD, NES_DEVICE_MODE_COUNT - 1, nullptr, sanitizePowerpadModeForModeValue},
   {SettingScope::PerMode, SettingValueType::Int8,   (uint16_t)offsetof(PerModeSettingsRecord, guncon_offset_x),      0, GUNCON_ALIGNMENT_MIN, GUNCON_ALIGNMENT_MAX, nullptr, sanitizeGunconAlignmentValue},
   {SettingScope::PerMode, SettingValueType::Int8,   (uint16_t)offsetof(PerModeSettingsRecord, guncon_offset_y),      0, GUNCON_ALIGNMENT_MIN, GUNCON_ALIGNMENT_MAX, nullptr, sanitizeGunconAlignmentValue},
   {SettingScope::PerMode, SettingValueType::UInt8,  (uint16_t)offsetof(PerModeSettingsRecord, reserved_musical_buttons), 0,                         0, 0,                nullptr, nullptr},
 #if ADAPT_POLICY_RESERVED_FEEDBACK_STORAGE
   {SettingScope::PerMode, SettingValueType::UInt8,  (uint16_t)offsetof(PerModeSettingsRecord, reserved_mouse_analog),      0, 0, 0,  nullptr, nullptr},
 #else
-  {SettingScope::PerMode, SettingValueType::UInt8,  (uint16_t)offsetof(PerModeSettingsRecord, gamecube_l_switch_mode),    GAMECUBE_L_SWITCH_ZL, GAMECUBE_L_SWITCH_ZL, GAMECUBE_L_SWITCH_L, nullptr, nullptr},
+  {SettingScope::PerMode, SettingValueType::UInt8,  (uint16_t)offsetof(PerModeSettingsRecord, gamecube_l_switch_mode),    GAMECUBE_L_SWITCH_ZL, GAMECUBE_L_SWITCH_ZL, GAMECUBE_L_SWITCH_L, nullptr, sanitizeGameCubeLSwitchModeForModeValue},
 #endif
   {SettingScope::PerMode, SettingValueType::UInt8,  (uint16_t)offsetof(PerModeSettingsRecord, reserved_mouse_sensitivity), 5, 5, 5,  nullptr, nullptr},
   {SettingScope::PerMode, SettingValueType::UInt8,  (uint16_t)offsetof(PerModeSettingsRecord, reserved_mouse_stick),       0, 0, 0,  nullptr, nullptr},
@@ -372,6 +398,7 @@ inline constexpr SettingSpec kSettingSpecs[] = {
 #else
   {SettingScope::Global,  SettingValueType::UInt8,  (uint16_t)offsetof(GlobalSettingsRecord, home_hotkey), START_HOLD_TIME_DEFAULT, 1, START_HOLD_TIME_MAX, nullptr, nullptr},
 #endif
+  {SettingScope::Global,  SettingValueType::UInt8,  (uint16_t)offsetof(GlobalSettingsRecord, snes_rumbletech), BT_AUTO_SLEEP_DEFAULT, 0, 60, nullptr, sanitizeBtAutoSleep},
 };
 
 static_assert((sizeof(kSettingSpecs) / sizeof(kSettingSpecs[0])) == static_cast<size_t>(SettingId::Count),
@@ -429,6 +456,12 @@ inline constexpr bool settingSupportedOnProduct(SettingId id) {
     // Fixed presets keep it in the Capture byte, assignable hotkeys in Home's.
     case SettingId::StartHoldTime:
       return true;
+    case SettingId::BtAutoSleep:
+#if defined(ADAPT_FEATURE_BT_AUTO_SLEEP)
+      return true;
+#else
+      return false;
+#endif
     case SettingId::ManagementMsc:
       // The USB drive (features/usb_drive), On unless its psx_periph bit is set.
 #if defined(ADAPT_FEATURE_USB_DRIVE)
@@ -589,19 +622,28 @@ inline int32_t sanitizeSettingValue(SettingId id, DeviceEnum mode, int32_t value
   return value;
 }
 
-template <typename RecordT>
-inline int32_t readRecordSettingValue(const RecordT& record, SettingId id) {
+// The spec supplies the byte offset for either record. Keep the packed-field
+// logic in one copy so it fits alongside the RP2040 rollback image.
+inline int32_t readRecordSettingBytes(const uint8_t* base, SettingId id) {
 #if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
   // Retired compatibility IDs are not the public API for Start shortcuts.
   if (id == SettingId::ReservedMusicalButtons || id == SettingId::ReservedMouseStick) return 0;
   if (id == SettingId::ReservedMouseSensitivity) return 5;
 #endif
   const SettingSpec& spec = settingSpec(id);
-  const uint8_t* base = reinterpret_cast<const uint8_t*>(&record);
   const uint8_t* field = base + spec.offset;
   switch (spec.value_type) {
     case SettingValueType::UInt8:
       if (id == SettingId::ManagementMsc) return (*field & MANAGEMENT_MSC_OFF_MASK) ? 0 : 1;
+      if (id == SettingId::BtAutoSleep) {
+#if defined(ADAPT_FEATURE_BT_AUTO_SLEEP)
+        if (*field & 0x80) return sanitizeBtAutoSleep(RZORD_NONE, (*field >> 1) & 0x3f);
+#endif
+        return BT_AUTO_SLEEP_DEFAULT;
+      }
+#if defined(ADAPT_FEATURE_BT_AUTO_SLEEP)
+      if (id == SettingId::SnesRumbleTech) return *field & 1;
+#endif
       if (id == SettingId::Usb2Db15MultiBind) return (*field & USB2DB15_MULTI_BIND_OFF_MASK) ? 0 : 1;
       if (id == SettingId::Usb2Db15GameSelection) {
         return (*field & USB2DB15_GAME_SELECTION_MASK) ==
@@ -710,17 +752,33 @@ inline int32_t readRecordSettingValue(const RecordT& record, SettingId id) {
 }
 
 template <typename RecordT>
-inline void writeRecordSettingValue(RecordT& record, SettingId id, int32_t value) {
+inline int32_t readRecordSettingValue(const RecordT& record, SettingId id) {
+  return readRecordSettingBytes(reinterpret_cast<const uint8_t*>(&record), id);
+}
+
+inline void writeRecordSettingBytes(uint8_t* base, SettingId id, int32_t value) {
 #if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
   // An older client must not erase a saved shortcut profile through these IDs.
   if (id == SettingId::ReservedMusicalButtons || id == SettingId::ReservedMouseSensitivity ||
       id == SettingId::ReservedMouseStick) return;
 #endif
   const SettingSpec& spec = settingSpec(id);
-  uint8_t* base = reinterpret_cast<uint8_t*>(&record);
   uint8_t* field = base + spec.offset;
   switch (spec.value_type) {
     case SettingValueType::UInt8:
+      if (id == SettingId::BtAutoSleep) {
+#if defined(ADAPT_FEATURE_BT_AUTO_SLEEP)
+        *field = static_cast<uint8_t>(0x80 | (sanitizeBtAutoSleep(RZORD_NONE, value) << 1) |
+                                      (*field & 1));
+#endif
+        break;
+      }
+#if defined(ADAPT_FEATURE_BT_AUTO_SLEEP)
+      if (id == SettingId::SnesRumbleTech) {
+        *field = static_cast<uint8_t>((*field & 0xfe) | (value & 1));
+        break;
+      }
+#endif
       if (id == SettingId::MenuHotkey) {
         uint8_t& target = *reinterpret_cast<uint8_t*>(field);
         target = encodeMenuHotkeyFlags(value != 0, menuHotkeySystemEnabledFromRaw(target), target);
@@ -926,4 +984,9 @@ inline void writeRecordSettingValue(RecordT& record, SettingId id, int32_t value
       *reinterpret_cast<uint16_t*>(field) = (uint16_t)value;
       break;
   }
+}
+
+template <typename RecordT>
+inline void writeRecordSettingValue(RecordT& record, SettingId id, int32_t value) {
+  writeRecordSettingBytes(reinterpret_cast<uint8_t*>(&record), id, value);
 }

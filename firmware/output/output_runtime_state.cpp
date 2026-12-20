@@ -6,6 +6,9 @@
 #include "../core/controller_settings_state.h"
 #include "../menu/menu_runtime_state.h"
 #include "switch/switch_device_selection.h"
+#if defined(ADAPT_CAP_JVS_DUAL_ROLE)
+#include "../features/jvs_dual_role/jvs_dual_role_runtime.h"
+#endif
 #if ADAPT_POLICY_RESET_HOLD_AUTO_OUTPUT && defined(ENABLE_INPUT_AUTODETECT)
 #include "../input/autodetect/input_autodetect_runtime_state.h"
 #endif
@@ -227,6 +230,9 @@ bool is_nso_special_active() {
 }
 
 outputMode_t canonicalizeOutputMode(outputMode_t mode) {
+#if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
+  if (mode == OUTPUT_KEYBOARD) return OUTPUT_ROTARY_MOUSE;
+#endif
   if (mode == OUTPUT_RESERVED_JOGCON) {
     return OUTPUT_MISTER_JOGCON;
   }
@@ -266,6 +272,11 @@ outputMode_t sanitizeRuntimeOutputMode(outputMode_t mode) {
   return OUTPUT_DB15_SUPERGUN;
   #else
   outputMode_t forcedMode = mode;
+#if defined(ADAPT_CAP_JVS_DUAL_ROLE)
+  if (jvsDualRoleForcedRuntimeOutputMode(forcedMode)) {
+    return forcedMode;
+  }
+#endif
   if (productForcedRuntimeOutputMode(forcedMode)) {
     return forcedMode;
   }
@@ -297,7 +308,7 @@ outputMode_t configuredHostOutputMode(uint8_t preference,
     return is_xinput2p_output_enabled() ? OUTPUT_XINPUT2P : dinputMode;
   }
   static const uint8_t modes[] = {
-    foldUnbuiltOutputPersona(OUTPUT_KEYBOARD),
+    OUTPUT_KEYBOARD,
     productWindowsXboxOnePreferenceMode(dinputMode),
     OUTPUT_PS3,
     OUTPUT_PS4,
@@ -312,7 +323,7 @@ outputMode_t configuredHostOutputMode(uint8_t preference,
       static_cast<outputMode_t>(modes[preference - HOST_OUTPUT_PREFERENCE_KEYBOARD]);
   return (preference == HOST_OUTPUT_PREFERENCE_XBOXONE && mode == OUTPUT_HID)
       ? dinputMode
-      : mode;
+      : canonicalizeOutputMode(mode);
 }
 
 }  // namespace
@@ -374,6 +385,7 @@ void auto_detect_clear_input_scratch_state() {
 }
 
 void auto_detect_persist_probe_stage(AutoDetectProbeStage stage) {
+  watchdog_hw->scratch[AUTO_DETECT_SCRATCH_MAGIC] = 0;
   watchdog_hw->scratch[AUTO_PROBE_SCRATCH_STAGE] = (uint32_t)stage;
   watchdog_hw->scratch[AUTO_DETECT_SCRATCH_STATE] =
     ((uint32_t)output_autodetect_transition_reason << 24);
@@ -427,6 +439,11 @@ outputMode_t auto_detect_probe_output_mode(AutoDetectProbeStage stage) {
 }
 
 bool is_auto_output_mode_selected() {
+#if defined(ADAPT_CAP_JVS_DUAL_ROLE)
+  if (!jvsDualRoleIsMaster()) {
+    return false;
+  }
+#endif
   return configuredOutputMode == OUTPUT_AUTO;
 }
 
@@ -557,6 +574,12 @@ __attribute__((weak)) bool auto_detect_preserve_current_runtime_mode_for_input_r
 }
 
 outputMode_t get_effective_output_mode() {
+#if defined(ADAPT_CAP_JVS_DUAL_ROLE)
+  outputMode_t forcedRuntime = OUTPUT_MISTER;
+  if (jvsDualRoleForcedRuntimeOutputMode(forcedRuntime)) {
+    return forcedRuntime;
+  }
+#endif
 #if ADAPT_POLICY_RESET_HOLD_AUTO_OUTPUT && defined(ENABLE_INPUT_AUTODETECT)
   // Home recovery keeps the enumerated personality until LEFT is released.
   if (inputAutoDetectRebootPending()) return canonicalizeOutputMode(outputMode);

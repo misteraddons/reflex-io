@@ -170,6 +170,11 @@ void service_usb_feedback_reports() {
       }
       const int8_t xid_index = xid_get_index_by_type(0, XID_TYPE_WHEEL);
       if (xid_index >= 0) {
+#ifdef ENABLE_INPUT_USB_BT
+        // XID exposes the last received OUT report on every read. Forget it
+        // while submitting the neutral so old motors do not follow the owner.
+        if (usbBtHandoverPending()) xid_clear_output_report(xid_index);
+#endif
         USB_XboxWheel_OutReport_t xpad_rumble = {};
         if (xid_get_report(xid_index, &xpad_rumble, sizeof(xpad_rumble))) {
           uint8_t xid_left = xpad_rumble.lValue >> 8;
@@ -220,6 +225,20 @@ inline bool ps5_unsigned_report_allowed() {
 }
 #endif
 
+#if defined(ENABLE_INPUT_USB_BT) && defined(ENABLE_OUTPUT_PS5)
+inline bool ps5HandoverControlsAreNeutral(const uint8_t* signedReport,
+                                         const usbout_ps5_report_t& neutralReport,
+                                         bool dualSense) {
+  const auto* neutral = reinterpret_cast<const uint8_t*>(&neutralReport);
+  // DualSense-layout signers place touch bytes at 0x21; the default PS5 report uses touchpad_data.
+  const size_t touchOffset = dualSense ? 0x21 : offsetof(usbout_ps5_report_t, touchpad_data);
+  return memcmp(signedReport + 1, neutral + 1, 6) == 0 &&
+      memcmp(signedReport + 8, neutral + 8, 3) == 0 &&
+      (signedReport[touchOffset] & 0x80u) != 0 &&
+      (signedReport[touchOffset + sizeof(Ps5GeneralTouchpadXY)] & 0x80u) != 0;
+}
+#endif
+
 inline void consume_unsent_source_deliveries(uint8_t source) {
   if (controllerFrameNeedsDelivery(source)) return;
   for (uint8_t i = 0; i < max_devices && i < MAX_USB_OUT; ++i) {
@@ -235,11 +254,18 @@ void __not_in_flash_func(send_usb_single_report)(uint8_t port) {
 #else
   const uint8_t ownPort = port;
 #endif
-  const uint8_t sourcePort = effectiveOutputMode == OUTPUT_SWITCHPRO
+  const uint8_t defaultSourcePort = effectiveOutputMode == OUTPUT_SWITCHPRO
       ? switchpro_output_source_port(port)
       : (effectiveOutputMode == OUTPUT_SWITCH2PRO
           ? switch2pro_output_source_port()
           : (effectiveOutputMode == OUTPUT_REMOTE ? remote_output_source_port() : ownPort));
+#ifdef ENABLE_INPUT_USB_BT
+  const uint8_t sourcePort = usbBtSinglePlayerOutput()
+      ? usbBtSinglePlayerSourcePort() : defaultSourcePort;
+  UsbBtHandoverReport handoverReport(sourcePort);
+#else
+  const uint8_t sourcePort = defaultSourcePort;
+#endif
   const uint32_t nowMs = millis();
   bool ps4KeepaliveDue = false;
   if (effectiveOutputMode == OUTPUT_PS4) {
@@ -300,6 +326,7 @@ void __not_in_flash_func(send_usb_single_report)(uint8_t port) {
     uint16_t report_size = 0;
     uint8_t report_data[CFG_TUD_HID_EP_BUFSIZE];
     bool ps5_prepared_hash_report = false;
+    bool completeSourceDelivery = true;
     {
       LatencyPhaseTraceScope buildTrace(LATENCY_TRACE_PHASE_USB_BUILD);
       UsbLatencyBuildScope usbLatencyBuild(port);
@@ -307,7 +334,7 @@ void __not_in_flash_func(send_usb_single_report)(uint8_t port) {
         case OUTPUT_HID:
         case OUTPUT_MISTER:
           report_size = sizeof(_hidgp);
-          map_hid_output(port);
+          map_hid_output(sourcePort);
           memcpy(report_data, &_hidgp, report_size);
           break;
 #if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
@@ -358,18 +385,18 @@ void __not_in_flash_func(send_usb_single_report)(uint8_t port) {
           if (ps3NativeRuntimeActive()) {
             report_id = 1;
             report_size = sizeof(ps3_data);
-            map_ps3_output(port);
+            map_ps3_output(sourcePort);
             memcpy(report_data, &ps3_data, report_size);
             break;
           }
 #endif
           report_size = sizeof(_hidgp);
-          map_hid_output(port);
+          map_hid_output(sourcePort);
           memcpy(report_data, &_hidgp, report_size);
           break;
         case OUTPUT_PS4:
           report_size = sizeof(_ps4_report);
-          map_ps4_output(port);
+          map_ps4_output(sourcePort);
           if (ps4KeepaliveDue) {
             _ps4_report.counter = (_ps4_report.counter + 1u) & 0x3Fu;
             _ps4_report.axis_timing = (uint16_t)nowMs;
@@ -381,7 +408,7 @@ void __not_in_flash_func(send_usb_single_report)(uint8_t port) {
           if (!usb_device_hid[hidInterface]->ready()) {
             return;
           }
-          map_ps5_output(port);
+          map_ps5_output(sourcePort);
           uint16_t ps5_report_size = sizeof(_ps5_report);
           if (!ps_auth_dongle_prepare_ps5_output_report(
                 reinterpret_cast<const uint8_t*>(&_ps5_report),
@@ -398,12 +425,21 @@ void __not_in_flash_func(send_usb_single_report)(uint8_t port) {
           }
           report_size = ps5_report_size;
           ps5_prepared_hash_report = true;
+#ifdef ENABLE_INPUT_USB_BT
+          if (usbBtHandoverReportActive()) {
+            // A signer can return the previous owner's already-signed frame.
+            // Deliver it in sequence, but wait for the actual neutral before
+            // sending the new owner. Sequence and authentication bytes vary.
+            completeSourceDelivery = ps5HandoverControlsAreNeutral(
+                report_data, _ps5_report, ps_auth_dongle_ps5_dualsense_identity());
+          }
+#endif
           break;
         }
         #endif
         case OUTPUT_SWITCH:
           report_size = sizeof(_pokken);
-          map_switch_output(port);
+          map_switch_output(sourcePort);
           memcpy(report_data, &_pokken, report_size);
           break;
         case OUTPUT_SWITCHPRO:
@@ -413,17 +449,20 @@ void __not_in_flash_func(send_usb_single_report)(uint8_t port) {
           break;
         case OUTPUT_PANTHERLORD:
           report_size = sizeof(_pantherlord);
-          map_pantherlord_output(port);
+          map_pantherlord_output(sourcePort);
           memcpy(report_data, &_pantherlord, report_size);
           break;
         case OUTPUT_MDMINI:
           report_size = sizeof(_mdmini);
-          map_mdmini_output(port);
+          map_mdmini_output(sourcePort);
           memcpy(report_data, &_mdmini, report_size);
           break;
         default:
           break;
       }
+    }
+    if (report_size == 0) {
+      return;
     }
 
     bool submitReady = hidReady;
@@ -466,7 +505,7 @@ void __not_in_flash_func(send_usb_single_report)(uint8_t port) {
         latencyTest.noteUsbSubmit(sourcePort, controllerFrameConst(sourcePort).digital_buttons);
       }
       notePointerGamepadReportSent(port, pointerMousePending);
-      completeControllerFrameDelivery(sourcePort);
+      if (completeSourceDelivery) completeControllerFrameDelivery(sourcePort);
 #if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
       if (effectiveOutputMode == OUTPUT_MISTER_SPINNER) {
         // Retain motion while the endpoint is busy or submission fails. Drain
@@ -489,7 +528,7 @@ void __not_in_flash_func(send_usb_single_report)(uint8_t port) {
           {
             LatencyPhaseTraceScope buildTrace(LATENCY_TRACE_PHASE_USB_BUILD);
             UsbLatencyBuildScope usbLatencyBuild(port);
-            map_xinput_output(port);
+            map_xinput_output(sourcePort);
           }
           receive_xinput_report();
           bool submitted = false;
@@ -500,9 +539,9 @@ void __not_in_flash_func(send_usb_single_report)(uint8_t port) {
           if (!submitted) break;
           outputUsbDiagnosticsNoteSubmit(port, 0);
           if (latencyTest.isEnabled()) {
-            latencyTest.noteUsbSubmit(port, controllerFrameConst(port).digital_buttons);
+            latencyTest.noteUsbSubmit(sourcePort, controllerFrameConst(sourcePort).digital_buttons);
           }
-          completeControllerFrameDelivery(port);
+          completeControllerFrameDelivery(sourcePort);
         }
         break;
       case OUTPUT_XINPUT2P:
@@ -595,7 +634,7 @@ void __not_in_flash_func(send_usb_single_report)(uint8_t port) {
           {
             LatencyPhaseTraceScope buildTrace(LATENCY_TRACE_PHASE_USB_BUILD);
             UsbLatencyBuildScope usbLatencyBuild(port);
-            map_xid_output(port);
+            map_xid_output(sourcePort);
           }
           bool submitted = false;
           {
@@ -605,9 +644,9 @@ void __not_in_flash_func(send_usb_single_report)(uint8_t port) {
           usb_delivery_runtime_detail::completeIfSubmitted(submitted, [&]() {
             usbLatencyTraceNoteSubmit(port, 0);
             if (latencyTest.isEnabled()) {
-              latencyTest.noteUsbSubmit(port, controllerFrameConst(port).digital_buttons);
+              latencyTest.noteUsbSubmit(sourcePort, controllerFrameConst(sourcePort).digital_buttons);
             }
-            completeControllerFrameDelivery(port);
+            completeControllerFrameDelivery(sourcePort);
           });
         }
         break;
@@ -634,14 +673,14 @@ void __not_in_flash_func(send_usb_single_report)(uint8_t port) {
           bool submitted = false;
           {
             UsbLatencyBuildScope usbLatencyBuild(port);
-            submitted = _xboxone->sendReport(port);
+            submitted = _xboxone->sendReport(sourcePort);
           }
           if (!submitted) break;
           usbLatencyTraceNoteSubmit(port, port);
           if (latencyTest.isEnabled()) {
-            latencyTest.noteUsbSubmit(port, controllerFrameConst(port).digital_buttons);
+            latencyTest.noteUsbSubmit(sourcePort, controllerFrameConst(sourcePort).digital_buttons);
           }
-          completeControllerFrameDelivery(port);
+          completeControllerFrameDelivery(sourcePort);
         }
         break;
       #endif
@@ -694,6 +733,14 @@ void __not_in_flash_func(send_usb_report)() {
     send_usb_keyboard_report();
     return;
   }
+
+#ifdef ENABLE_INPUT_USB_BT
+  if (usbBtSinglePlayerOutput()) {
+    send_usb_single_report(0);
+    consume_unsent_source_deliveries(usbBtSinglePlayerSourcePort());
+    return;
+  }
+#endif
 
 #if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
   // Mouse output's first interface also carries the MAME keys; a key report

@@ -25,6 +25,11 @@ constexpr uint32_t kCardsIntervalMs = 100;
 // A pending slot that fails its probe is tried again this much later.
 constexpr uint32_t kProbeRetryMs = 1000;
 constexpr uint8_t kProbeAttempts = 3;
+// Leave at least 17 ms without PSX bus traffic after a numbered card write.
+constexpr uint16_t kPsxWriteRecoveryMs = 18;
+// The next numbered bus operation and controller polling both observe this
+// recovery window after a scan finds a PSX card on the same physical port.
+constexpr uint16_t kPsxScanRecoveryMs = 5;
 
 enum class PortMode : uint8_t { None, Psx, N64, Vmu };
 
@@ -161,6 +166,7 @@ class Device {
     uint16_t blockSize = 0;
     uint16_t done = 0;
     uint16_t gen = 0;
+    bool retried = false;
   };
 
   void handleStatus(char** fields, uint8_t count);
@@ -172,6 +178,8 @@ class Device {
   void stepWrite();
   void stepTpakInfo();
   bool checkGeneration();
+  void holdPsxPort(uint8_t port, uint16_t durationMs);
+  bool psxSettling(uint8_t port);
   void failBlock(BlockStatus status, int32_t block, const char* detail, const char* code);
   void finishRequest();
   void endSession();
@@ -215,6 +223,8 @@ class Device {
   // Each port's cartridge ROM in blocks, from the TPAK_INFO under romGen_.
   uint32_t romBlocks_[kMaxPorts] = {};
   uint16_t romGen_[kMaxPorts] = {};
+  uint32_t psxActivityMs_[kMaxPorts] = {};
+  uint16_t psxRecoveryMs_[kMaxPorts] = {};
   bool cardsDirty_ = false;
   uint32_t lastCardsMs_ = 0;
 

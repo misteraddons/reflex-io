@@ -241,6 +241,9 @@ uint8_t QuickConfigMenu::fillChoiceValues(QuickConfigItem item, uint8_t* values)
     for (uint8_t i = 0; i < length; ++i) add(static_cast<uint8_t>(first + i));
   };
   switch (item) {
+#ifdef ADAPT_QUICK_JVS_DUAL_ROLE
+    case QCI_JVS_PROFILE: addRange(0, static_cast<uint8_t>(JvsControlsProfile::Count)); break;
+#endif
     case QCI_DEADZONE: addRange(0, 7); break;
     case QCI_SOCD: addRange(0, SOCD_LAST_ENUM); break;
     case QCI_SPINNER_SPEED: addRange(0, 5); break;
@@ -281,7 +284,7 @@ uint8_t QuickConfigMenu::fillChoiceValues(QuickConfigItem item, uint8_t* values)
     case QCI_JVS_MENU_HOLD: addRange(2, 5); break;
 #endif
     case QCI_TURBO:
-      for (uint8_t i = 0; i < TURBO_RATE_LAST; ++i) add(getTurboRateForMenuIndex(i));
+      for (uint8_t i = 0; i < TURBO_RATE_MENU_COUNT; ++i) add(getTurboRateForMenuIndex(i));
       break;
     case QCI_REMAP:
       return fillRemapChoices();
@@ -298,6 +301,9 @@ uint8_t QuickConfigMenu::fillChoiceValues(QuickConfigItem item, uint8_t* values)
 // Puts a value in the open row's staged field and returns the one it replaced.
 uint8_t QuickConfigMenu::swapChoiceValue(uint8_t value) {
   switch (editing_item) {
+#ifdef ADAPT_QUICK_JVS_DUAL_ROLE
+    case QCI_JVS_PROFILE: return swapStaged(tempJvsProfile, value);
+#endif
     case QCI_DEADZONE: return swapStaged(temp_deadzone, value);
     case QCI_SOCD: return swapStaged(temp_socd, value);
     case QCI_SPINNER_SPEED: return swapStaged(temp_spinner, value);

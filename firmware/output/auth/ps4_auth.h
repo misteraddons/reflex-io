@@ -50,6 +50,10 @@ public:
   // BearSSL fallback, which takes about 1.5 seconds on RP2040.
   void process();
 
+#ifdef ENABLE_PS4_CORE1_SIGNING_BENCH
+  void processCore1();
+#endif
+
   // GET_REPORT(0xF1): return one page of signed auth response
   uint16_t getAuthPage(uint8_t* buffer, uint16_t reqlen);
 
@@ -75,6 +79,29 @@ private:
   void loadEEPROM(uint16_t offset, uint8_t* dest, uint16_t len);
   bool signLocally();
   void completeSignature();
+
+#ifdef ENABLE_PS4_CORE1_SIGNING_BENCH
+  void serviceCore1Signing();
+
+  enum class Core1JobState : uint8_t { Idle, Pending, Complete };
+  struct Core1Job {
+    struct Request {
+      uint8_t nonce[PS4_NONCE_SZ];
+      uint8_t seed[32];
+      uint8_t p[PS4_KEY_P_SZ];
+      uint8_t q[PS4_KEY_Q_SZ];
+      uint8_t dp[PS4_KEY_DP_SZ];
+      uint8_t dq[PS4_KEY_DQ_SZ];
+      uint8_t qp[PS4_KEY_QP_SZ];
+    } request;
+    uint8_t signature[256];
+    uint32_t generation;
+    uint32_t durationUs;
+    bool success;
+    Core1JobState state = Core1JobState::Idle;
+  } _core1Job{};
+  uint32_t _core1Generation = 0;
+#endif
 
   uint16_t _eeprom_base = 0;
   bool _key_loaded = false;

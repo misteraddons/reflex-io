@@ -343,6 +343,9 @@ bool shouldHideMenuOutputMode(outputMode_t mode) {
     case OUTPUT_GCWIIU:
     case OUTPUT_MDMINI:
     case OUTPUT_RESERVED_MOUSE:
+#if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
+    case OUTPUT_KEYBOARD:
+#endif
       return true;
     case OUTPUT_XINPUT2P:
       return !is_xinput2p_output_enabled();
@@ -360,9 +363,6 @@ bool shouldHideMenuOutputMode(outputMode_t mode) {
     default:
       break;
   }
-#if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
-  if (mode == OUTPUT_KEYBOARD) return true;  // KB+Mouse replaces it
-#endif
 #if !defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
   if (mode == OUTPUT_REMOTE) {
     return true;

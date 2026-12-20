@@ -19,7 +19,6 @@ inline uint8_t adjust_product_usb_player_count(uint8_t count) {
 #if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
   // Keep both physical frames polled/prepared, but enumerate one remote.
   if (get_effective_output_mode() == OUTPUT_REMOTE) return 1;
-  // Both frames are prepared for their keys; Mouse Players sets the mice.
   if (get_effective_output_mode() == OUTPUT_ROTARY_MOUSE) {
     return rotaryMouseOutputPlayerCount();
   }

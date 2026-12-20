@@ -39,7 +39,8 @@ bool authOutputModeHasProvider(outputMode_t mode) {
       // checks do not treat Windows XInput as locked console output.
       return true;
     case OUTPUT_PS4:
-      return ((authStorageKeyStatus() & kPs4AuthStatusMask) != 0) ||
+      return (ps4OutputAllowsStoredKeys() &&
+              (authStorageKeyStatus() & kPs4AuthStatusMask) != 0) ||
              ps_auth_dongle_has_provider_for_mode(OUTPUT_PS4);
     case OUTPUT_PS5:
       #if defined(ENABLE_OUTPUT_PS5)

@@ -30,12 +30,12 @@ bool sanitizeTurboRatesForMode(DeviceEnum mode, uint8_t* turbo_rates) {
 
   bool changed = false;
   for (uint8_t i = 0; i < TURBO_BTN_COUNT; ++i) {
-    if (turbo_rates[i] >= TURBO_RATE_LAST) {
-      turbo_rates[i] = TURBO_OFF;
-      changed = true;
+    uint8_t sanitized = static_cast<uint8_t>(sanitizeTurboRate(turbo_rates[i]));
+    if (!allowed[i]) {
+      sanitized = TURBO_OFF;
     }
-    if (!allowed[i] && turbo_rates[i] != TURBO_OFF) {
-      turbo_rates[i] = TURBO_OFF;
+    if (turbo_rates[i] != sanitized) {
+      turbo_rates[i] = sanitized;
       changed = true;
     }
   }
@@ -53,7 +53,7 @@ void saveTurboSettingsForMode(DeviceEnum mode, const uint8_t* rates) {
 
   PerModeSettingsRecord settings = loadSettingsOrDefault(mode);
   for (uint8_t i = 0; i < TURBO_BTN_COUNT; ++i) {
-    settings.turbo_rates[i] = (rates[i] < TURBO_RATE_LAST) ? rates[i] : (uint8_t)TURBO_OFF;
+    settings.turbo_rates[i] = static_cast<uint8_t>(sanitizeTurboRate(rates[i]));
   }
   sanitizePerModeSettings(mode, settings);
   writePerModeSettings(mode, settings);
@@ -89,6 +89,13 @@ bool loadTurboRatesForMode(DeviceEnum mode, uint8_t* turbo_rates) {
 }
 
 bool loadRemapsForMode(DeviceEnum mode) {
+#ifdef PRODUCT_MODERN2JVS_BENCH
+  if (mode == RZORD_USB) {
+    readRemapsForPair(mode, configuredOutputMode, active_remaps);
+    noteActiveRemapPair(mode, remapPairOutputFor(configuredOutputMode));
+    return false;
+  }
+#endif
   bool found = false;
   PerModeSettingsRecord settings = loadSettingsOrDefault(mode, &found);
 
@@ -111,8 +118,12 @@ bool loadRemapsForMode(DeviceEnum mode) {
   const outputMode_t output = remapPairOutputFor(configuredOutputMode);
   const bool concrete = ADAPT_REMAPS_PER_OUTPUT && isConcreteModeForPerSettings(mode);
   if (!legacyIsIdentity || !concrete || !remapPairRead(mode, output, active_remaps)) {
-    for (uint8_t i = 0; i < REMAP_MAX_BUTTONS; ++i) {
-      active_remaps[i] = legacy[i];
+    if (!legacyIsIdentity) {
+      for (uint8_t i = 0; i < REMAP_MAX_BUTTONS; ++i) {
+        active_remaps[i] = legacy[i];
+      }
+    } else {
+      fillDefaultRemapsForOutput(output, active_remaps);
     }
   } else {
     sanitizeRemapValuesForMode(mode, active_remaps);

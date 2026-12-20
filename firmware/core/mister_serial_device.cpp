@@ -496,7 +496,12 @@ void Device::step() {
 void Device::stepScan() {
   while (scanPort_ < kMaxPorts) {
     if (cardPort(modes_[scanPort_]) && scanSlot_ < slotCounts_[scanPort_]) {
-      apply(scanPort_, scanSlot_, backend_->probe(scanPort_, scanSlot_));
+      if (modes_[scanPort_] == PortMode::Psx && psxSettling(scanPort_)) return;
+      const SlotObservation seen = backend_->probe(scanPort_, scanSlot_);
+      // The controller poll hold in the backend does not gate numbered
+      // requests. Other slots on this tap also use the same physical bus.
+      if (seen.state == SlotState::Psx) holdPsxPort(scanPort_, kPsxScanRecoveryMs);
+      apply(scanPort_, scanSlot_, seen);
       ++scanSlot_;
       return;  // One probe per main-loop pass.
     }
@@ -515,6 +520,18 @@ bool Device::checkGeneration() {
   }
   replyCardError("changed", nullptr, -1, running_.kind == Kind::Write ? running_.done : -1, true);
   finishRequest();
+  return false;
+}
+
+void Device::holdPsxPort(uint8_t port, uint16_t durationMs) {
+  psxActivityMs_[port] = port_.nowMs();
+  psxRecoveryMs_[port] = durationMs;
+}
+
+bool Device::psxSettling(uint8_t port) {
+  if (!psxRecoveryMs_[port]) return false;
+  if (port_.nowMs() - psxActivityMs_[port] < psxRecoveryMs_[port]) return true;
+  psxRecoveryMs_[port] = 0;
   return false;
 }
 
@@ -540,6 +557,7 @@ void Device::stepRead() {
   if (!checkGeneration()) {
     return;
   }
+  if (running_.type == CardType::Psx && psxSettling(running_.port)) return;
   const uint32_t block = running_.start + running_.done;
   const char* detail = nullptr;
   uint8_t* data = block_ + (size_t)running_.done * running_.blockSize;
@@ -548,6 +566,12 @@ void Device::stepRead() {
           ? backend_->readRomBlock(running_.port, block, data, &detail)
           : backend_->readBlock(running_.type, running_.port, running_.slot, (uint16_t)block, data, &detail);
   if (status != BlockStatus::Ok) {
+    if (running_.kind == Kind::Read && running_.type == CardType::Psx &&
+        running_.done == 0 && status == BlockStatus::NoCard && !running_.retried) {
+      running_.retried = true;
+      holdPsxPort(running_.port, kPsxWriteRecoveryMs);
+      return;
+    }
     failBlock(status, block, detail, "read");
     return;
   }
@@ -567,6 +591,7 @@ void Device::stepWrite() {
   if (!checkGeneration()) {
     return;
   }
+  if (running_.type == CardType::Psx && psxSettling(running_.port)) return;
   const uint16_t block = (uint16_t)(running_.start + running_.done);
   const char* detail = nullptr;
   const uint8_t* data = block_ + (size_t)running_.done * running_.blockSize;
@@ -575,6 +600,9 @@ void Device::stepWrite() {
   if (status != BlockStatus::Ok) {
     failBlock(status, block, detail, "write");
     return;
+  }
+  if (running_.type == CardType::Psx) {
+    holdPsxPort(running_.port, kPsxWriteRecoveryMs);
   }
   if (++running_.done < running_.count) {
     return;

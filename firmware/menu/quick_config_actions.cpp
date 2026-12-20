@@ -14,6 +14,9 @@
 #if ADAPT_POLICY_QUICK_SELECTED_CONTROLLER && defined(ENABLE_INPUT_USB_BT)
 #include "../input/usb_bt_composite/Input_UsbBt.h"
 #endif
+#if defined(ADAPT_CAP_JVS_DUAL_ROLE)
+#include "../features/jvs_dual_role/jvs_dual_role_runtime.h"
+#endif
 
 bool QuickConfigMenu::pointerSourceAvailable(uint8_t value) {
   const controller_state_t& frame = selectedControllerFrame();
@@ -26,24 +29,11 @@ bool QuickConfigMenu::pointerSourceAvailable(uint8_t value) {
        (strcmp(frame.controller_type_name, "DualShock4") == 0 ||
         strcmp(frame.controller_type_name, "DualSense") == 0 ||
         strcmp(frame.controller_type_name, "OctaProPS4") == 0 ||
-        strcmp(frame.controller_type_name, "OctaProPS5") == 0));
+        strcmp(frame.controller_type_name, "OctaProPS5") == 0 ||
+        strcmp(frame.controller_type_name, "Steam Pad") == 0));
 }
 
 void QuickConfigMenu::cyclePointerMouseSource(bool forward) {
-#if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
-  // Mouse output has no Off: the left stick moves it unless Right is chosen.
-  // Going back to the left restores the saved choice DInput uses (Off or Left).
-  if (temp_output_mode == OUTPUT_ROTARY_MOUSE) {
-    const controller_state_t& frame = selectedControllerFrame();
-    const PointerMouseSource saved = pointerMouseConfigSource(menu_touchpad_mouse);
-    if (temp_pointer_source == POINTER_MOUSE_RIGHT_STICK) {
-      temp_pointer_source = saved == POINTER_MOUSE_RIGHT_STICK ? POINTER_MOUSE_OFF : saved;
-    } else if (frame.HAS_ANALOG_STICK_MAIN && frame.HAS_ANALOG_STICK_AUX) {
-      temp_pointer_source = POINTER_MOUSE_RIGHT_STICK;
-    }
-    return;
-  }
-#endif
   for (uint8_t step = 0; step < 4; ++step) {
     temp_pointer_source = forward
         ? static_cast<uint8_t>((temp_pointer_source + 1) % 4)
@@ -62,8 +52,9 @@ void QuickConfigMenu::setTempRumbleTech(bool enabled) {
 
 void QuickConfigMenu::cycleMainMenuItemNext() {
   if (on_bottom_row) {
-    bottom_index = (bottom_index + 1) % 3;
-    bottom_right = bottom_index == 2;
+    const uint8_t last = mainMenuLastBottomIndex();
+    bottom_index = bottom_index == last ? 0 : bottom_index + 1;
+    bottom_right = bottom_index == last;
     return;
   }
 
@@ -87,6 +78,10 @@ void QuickConfigMenu::cycleMainMenuItemNext() {
 #if defined(ADAPT_CAP_CONTROLLER_HOTKEY_PROFILES)
       loadDirectionalControllerHotkeys();
 #endif
+      restageRemapsForOutput();
+#if defined(ADAPT_CAP_JVS_DUAL_ROLE)
+      tempJvsProfile = jvsDualRoleEffectiveProfileForPlayer(selectedControllerPlayer());
+#endif
       rebuildVisibleAndClampSelection();
       break;
 
@@ -106,6 +101,19 @@ void QuickConfigMenu::cycleMainMenuItemNext() {
       restageRemapsForOutput();
       rebuildVisibleAndClampSelection();
       break;
+
+#if ADAPT_POLICY_USB_BT_OUTPUT_SETTINGS
+    case QCI_OUTPUT_TRANSPORT:
+      temp_output_transport = static_cast<uint8_t>(
+          (temp_output_transport + 1) % MODERN2USB_OUTPUT_TRANSPORT_COUNT);
+      rebuildVisibleAndClampSelection();
+      break;
+
+    case QCI_BT_OUTPUT_PERSONA:
+      temp_bt_output_persona = static_cast<uint8_t>(
+          (temp_bt_output_persona + 1) % ESP32_SPI_BT_OUTPUT_PERSONA_COUNT);
+      break;
+#endif
 
     case QCI_WIN_OUTPUT:
       temp_win_output = (temp_win_output + 1) % (HOST_OUTPUT_PREFERENCE_MAX + 1);
@@ -239,8 +247,9 @@ void QuickConfigMenu::cycleMainMenuItemNext() {
 
 void QuickConfigMenu::cycleMainMenuItemPrev() {
   if (on_bottom_row) {
-    bottom_index = (bottom_index == 0) ? 2 : bottom_index - 1;
-    bottom_right = bottom_index == 2;
+    const uint8_t last = mainMenuLastBottomIndex();
+    bottom_index = bottom_index == 0 ? last : bottom_index - 1;
+    bottom_right = bottom_index == last;
     return;
   }
 
@@ -264,6 +273,10 @@ void QuickConfigMenu::cycleMainMenuItemPrev() {
 #if defined(ADAPT_CAP_CONTROLLER_HOTKEY_PROFILES)
       loadDirectionalControllerHotkeys();
 #endif
+      restageRemapsForOutput();
+#if defined(ADAPT_CAP_JVS_DUAL_ROLE)
+      tempJvsProfile = jvsDualRoleEffectiveProfileForPlayer(selectedControllerPlayer());
+#endif
       rebuildVisibleAndClampSelection();
       break;
 
@@ -284,6 +297,21 @@ void QuickConfigMenu::cycleMainMenuItemPrev() {
       restageRemapsForOutput();
       rebuildVisibleAndClampSelection();
       break;
+
+#if ADAPT_POLICY_USB_BT_OUTPUT_SETTINGS
+    case QCI_OUTPUT_TRANSPORT:
+      temp_output_transport = static_cast<uint8_t>(
+          (temp_output_transport + MODERN2USB_OUTPUT_TRANSPORT_COUNT - 1) %
+          MODERN2USB_OUTPUT_TRANSPORT_COUNT);
+      rebuildVisibleAndClampSelection();
+      break;
+
+    case QCI_BT_OUTPUT_PERSONA:
+      temp_bt_output_persona = static_cast<uint8_t>(
+          (temp_bt_output_persona + ESP32_SPI_BT_OUTPUT_PERSONA_COUNT - 1) %
+          ESP32_SPI_BT_OUTPUT_PERSONA_COUNT);
+      break;
+#endif
 
     case QCI_WIN_OUTPUT:
       temp_win_output = (temp_win_output == 0) ? HOST_OUTPUT_PREFERENCE_MAX : temp_win_output - 1;
@@ -436,6 +464,18 @@ void QuickConfigMenu::cycleSettingValue() {
       break;
 #endif
 
+#if ADAPT_POLICY_USB_BT_OUTPUT_SETTINGS
+    case QCI_OUTPUT_TRANSPORT:
+      temp_output_transport = static_cast<uint8_t>(
+          (temp_output_transport + 1) % MODERN2USB_OUTPUT_TRANSPORT_COUNT);
+      break;
+
+    case QCI_BT_OUTPUT_PERSONA:
+      temp_bt_output_persona = static_cast<uint8_t>(
+          (temp_bt_output_persona + 1) % ESP32_SPI_BT_OUTPUT_PERSONA_COUNT);
+      break;
+#endif
+
     case QCI_WIN_OUTPUT:
       temp_win_output = (temp_win_output + 1) % (HOST_OUTPUT_PREFERENCE_MAX + 1);
       break;
@@ -575,6 +615,20 @@ void QuickConfigMenu::cycleSettingValueBack() {
       break;
 #endif
 
+#if ADAPT_POLICY_USB_BT_OUTPUT_SETTINGS
+    case QCI_OUTPUT_TRANSPORT:
+      temp_output_transport = static_cast<uint8_t>(
+          (temp_output_transport + MODERN2USB_OUTPUT_TRANSPORT_COUNT - 1) %
+          MODERN2USB_OUTPUT_TRANSPORT_COUNT);
+      break;
+
+    case QCI_BT_OUTPUT_PERSONA:
+      temp_bt_output_persona = static_cast<uint8_t>(
+          (temp_bt_output_persona + ESP32_SPI_BT_OUTPUT_PERSONA_COUNT - 1) %
+          ESP32_SPI_BT_OUTPUT_PERSONA_COUNT);
+      break;
+#endif
+
     case QCI_WIN_OUTPUT:
       temp_win_output = (temp_win_output == 0) ? HOST_OUTPUT_PREFERENCE_MAX : temp_win_output - 1;
       break;
@@ -698,6 +752,16 @@ void QuickConfigMenu::cycleSettingValueBack() {
 
 void QuickConfigMenu::select() {
   needs_redraw = true;
+#ifdef ADAPT_QUICK_JVS_DUAL_ROLE
+  if (state == QC_JVS_ROLE) {
+    const auto event = roleEditor.select();
+    if (event != jvs_dual_ui::Event::None) {
+      state = QC_MAIN_MENU;
+      if (event != jvs_dual_ui::Event::Cancel) jvsDualSaveRole(roleEditor.staged);
+    }
+    return;
+  }
+#endif
 #if ADAPT_POLICY_MIXED_RETRO_INPUT
   if (mixed_menu_session) {
     const uint8_t port = mixed_menu_port;
@@ -716,7 +780,7 @@ void QuickConfigMenu::select() {
       break;
     case QC_MAIN_MENU:
       if (on_bottom_row) {
-        if (bottom_index == 2) {
+        if (bottom_index == mainMenuLastBottomIndex()) {
           saveOrConfirmNsoSinglePlayer();
         } else if (bottom_index == 1) {
           state = QC_CONFIRM_DEFAULT;
@@ -906,6 +970,14 @@ bool QuickConfigMenu::saveOrConfirmNsoSinglePlayer() {
 }
 
 void QuickConfigMenu::openDefaultConfirmation() {
+#ifdef ADAPT_QUICK_JVS_DUAL_ROLE
+  if (state == QC_JVS_ROLE) {
+    roleEditor.staged = jvs_dual_ui::Choice::Auto;
+    roleEditor.cursor = 5;
+    needs_redraw = true;
+    return;
+  }
+#endif
 #if ADAPT_POLICY_MIXED_RETRO_INPUT
   if (mixed_menu_session) return;
 #endif
@@ -915,6 +987,9 @@ void QuickConfigMenu::openDefaultConfirmation() {
 }
 
 bool QuickConfigMenu::finishEditorForHold(bool save) {
+#ifdef ADAPT_QUICK_JVS_DUAL_ROLE
+  if (state == QC_JVS_ROLE && save) jvsDualSaveRole(roleEditor.staged);
+#endif
   if (!save) return true;  // The outer discard rolls back the whole transaction.
 
   switch (state) {
@@ -929,7 +1004,7 @@ bool QuickConfigMenu::finishEditorForHold(bool save) {
       confirmChoicePicker();
       break;
     case QC_TURBO_RATE:
-      if (turbo_rate_selection < TURBO_RATE_LAST) {
+      if (turbo_rate_selection < TURBO_RATE_MENU_COUNT) {
         const uint8_t button = getTurboButtonIndexForVisibleIndex(turbo_index);
         if (button != 0xFF) temp_rates[button] = getTurboRateForMenuIndex(turbo_rate_selection);
       }
@@ -942,6 +1017,13 @@ bool QuickConfigMenu::finishEditorForHold(bool save) {
 
 bool QuickConfigMenu::saveShortcut() {
   needs_redraw = true;
+#ifdef ADAPT_QUICK_JVS_DUAL_ROLE
+  if (state == QC_JVS_ROLE) {
+    jvsDualSaveRole(roleEditor.staged);
+    state = QC_MAIN_MENU;
+    return true;
+  }
+#endif
 
   switch (state) {
     case QC_MAIN_MENU:

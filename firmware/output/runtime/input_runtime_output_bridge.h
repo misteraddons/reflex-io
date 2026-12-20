@@ -66,6 +66,7 @@ struct bcd_device_version_t {
   uint8_t platform_sub = 0;
   uint8_t platform = 0;
   uint8_t revision = 0;
+  bool platform_assigned = false;
 };
 
 extern bcd_device_version_t bcd_device_version;

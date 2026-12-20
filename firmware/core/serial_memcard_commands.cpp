@@ -13,7 +13,6 @@
 #endif
 
 #include "device_runtime_state.h"
-#include "memcard_watchdog.h"
 #include "../input/runtime/input_module_runtime.h"
 #include "../input/mixed/Input_Mixed.h"
 #include "../input/mixed/input_mixed_runtime_state.h"
@@ -296,6 +295,7 @@ const char* psxMemoryCardBlockResultName(PSXMemoryCardBlockResult result) {
     case PSXMemoryCardBlockResult::CHECKSUM_ERROR: return "BAD_CHECKSUM";
     case PSXMemoryCardBlockResult::READ_ERROR: return "READ_ERROR";
     case PSXMemoryCardBlockResult::WRITE_ERROR: return "WRITE_ERROR";
+    case PSXMemoryCardBlockResult::CARD_CHANGED: return "CARD_CHANGED";
     default: return "UNKNOWN";
   }
 }
@@ -1115,7 +1115,6 @@ bool printCurrentCardSlots(Print& out, bool refresh) {
     {
       if (target.dreamcast == nullptr) break;
       for (uint8_t slot = 0; slot < 2; ++slot) {
-        feedWatchdogForMemcardBlock();
         printCardDreamcastSlot(out, *target.dreamcast, port, slot, refresh);
       }
       printed = true;
@@ -1126,7 +1125,6 @@ bool printCurrentCardSlots(Print& out, bool refresh) {
     case CardBackend::N64ControllerPak:
     {
       if (target.gc64 == nullptr) break;
-      feedWatchdogForMemcardBlock();
       printCardN64Slot(out, *target.gc64, port, refresh);
       printed = true;
       break;
@@ -1137,7 +1135,6 @@ bool printCurrentCardSlots(Print& out, bool refresh) {
     {
       if (target.psx == nullptr) break;
       for (uint8_t slot = 0; slot < PSX_MEMCARD_SLOTS_PER_PORT; ++slot) {
-        feedWatchdogForMemcardBlock();
         printCardPSXSlot(out, *target.psx, port, slot, refresh);
       }
       printed = true;
@@ -1153,7 +1150,6 @@ bool printCurrentCardSlots(Print& out, bool refresh) {
 
 bool cardReadBlock(CardBackend backend, uint8_t port, uint8_t slot, uint16_t block,
                    uint8_t* buffer, uint16_t* blockSize, const char** errorName) {
-  feedWatchdogForMemcardBlock();
   if (errorName != nullptr) {
     *errorName = "UNKNOWN";
   }
@@ -1232,7 +1228,6 @@ bool cardReadBlock(CardBackend backend, uint8_t port, uint8_t slot, uint16_t blo
 
 bool cardWriteBlock(CardBackend backend, uint8_t port, uint8_t slot, uint16_t block,
                     const uint8_t* buffer, const char** errorName) {
-  feedWatchdogForMemcardBlock();
   if (errorName != nullptr) {
     *errorName = "UNKNOWN";
   }
@@ -1913,8 +1908,6 @@ using mister_serial::SlotState;
 constexpr uint32_t kN64AccessoryStableMs = 100;
 // JoybusLib tries this many times to identify a Rumble Pak after each change.
 constexpr uint8_t kN64RumbleProbeLimit = 8;
-// psx-spx: FLAG bit 3 is set at power-up and cleared by a successful write.
-constexpr uint8_t kPsxFlagNewCard = 0x08;
 
 // Card access for MiSTer Main's request channel. Every call is at most one
 // card transaction, so the main loop polls pads between them.
@@ -1947,18 +1940,13 @@ class MisterRequestBackend final : public mister_serial::CardBackend {
   }
 
   uint8_t slotCount(uint8_t port) override {
+    const PortMode portMode = mode(port);
 #ifdef ENABLE_INPUT_PSX
-    if (mode(port) == PortMode::Psx) {
-      RZInputMixed* mixed = currentMixedInputModule();
-      RZInputPSX* psx = mixed != nullptr
-          ? static_cast<RZInputPSX*>(mixed->moduleForPhysicalPort(port))
-          : currentPsxInputModule();
-      // Without a multitap, slots B to D never answer and each costs a full
-      // ACK timeout, so only slot A is listed.
-      return psx != nullptr && psx->multitapOnPort(port) ? PSX_MEMCARD_SLOTS_PER_PORT : 1;
-    }
+    // An explicit scan tries every card address even when controller polling
+    // did not identify a multitap, such as in Mixed or memory-card-only mode.
+    if (portMode == PortMode::Psx) return PSX_MEMCARD_SLOTS_PER_PORT;
 #endif
-    return mode(port) == PortMode::N64 ? 1 : 0;
+    return portMode == PortMode::N64 ? 1 : 0;
   }
 
   SlotObservation observe(uint8_t port, uint8_t slot) override {
@@ -1994,15 +1982,16 @@ class MisterRequestBackend final : public mister_serial::CardBackend {
       uint8_t frame[PSX_MEMCARD_FRAME_SIZE] = {};
       uint8_t flag = 0;
       const PSXMemoryCardBlockResult result =
-          target.psx->readPSXMemoryCardFrame(port, slot, 0, frame, &flag);
-      psxMemoryCardBridgeNoteActivity(0);
-      // A card that answers is a card, formatted or not; Main judges content.
+          target.psx->readPSXMemoryCardFrame(port, slot, 0, frame, &flag, false);
+      // A valid frame can come from an unformatted card; Main judges content.
+      // For extra addresses, require a full frame before reporting a card.
       if (result == PSXMemoryCardBlockResult::NOT_PRESENT ||
           result == PSXMemoryCardBlockResult::NOT_PSX) {
         seen.state = SlotState::Empty;
-      } else {
+      } else if (slot == 0 || result == PSXMemoryCardBlockResult::SUCCESS) {
         seen.state = SlotState::Psx;
         seen.changed = psxFlagShowsNewCard(port, slot, flag);
+        psxMemoryCardBridgeNoteActivity(mister_serial::kPsxScanRecoveryMs, uint8_t{1} << port);
       }
       return seen;
     }
@@ -2048,8 +2037,10 @@ class MisterRequestBackend final : public mister_serial::CardBackend {
     if (type == CardType::Psx && target.backend == ::CardBackend::PSXMemoryCard && target.psx != nullptr) {
       uint8_t flag = 0;
       const PSXMemoryCardBlockResult result =
-          target.psx->readPSXMemoryCardFrame(port, slot, block, data, &flag);
-      psxMemoryCardBridgeNoteActivity(0);
+          target.psx->readPSXMemoryCardFrame(port, slot, block, data, &flag, false);
+      if (result == PSXMemoryCardBlockResult::NOT_PRESENT && psxFlags_[port][slot].armed) {
+        psxMemoryCardBridgeNoteActivity(mister_serial::kPsxWriteRecoveryMs, uint8_t{1} << port);
+      }
       return psxStatus(result, port, slot, flag, false, detail);
     }
 #endif
@@ -2078,8 +2069,11 @@ class MisterRequestBackend final : public mister_serial::CardBackend {
     if (type == CardType::Psx && target.backend == ::CardBackend::PSXMemoryCard && target.psx != nullptr) {
       uint8_t flag = 0;
       const PSXMemoryCardBlockResult result =
-          target.psx->writePSXMemoryCardFrame(port, slot, block, data, &flag);
-      psxMemoryCardBridgeNoteActivity(0);
+          target.psx->writePSXMemoryCardFrame(port, slot, block, data, &flag, false,
+                                              psxFlags_[port][slot].armed);
+      if (result == PSXMemoryCardBlockResult::SUCCESS) {
+        psxMemoryCardBridgeNoteActivity(mister_serial::kPsxWriteRecoveryMs, uint8_t{1} << port);
+      }
       return psxStatus(result, port, slot, flag, true, detail);
     }
 #endif
@@ -2223,7 +2217,7 @@ class MisterRequestBackend final : public mister_serial::CardBackend {
   // re-power, so a card that does not follow psx-spx never fails requests.
   bool psxFlagShowsNewCard(uint8_t port, uint8_t slot, uint8_t flag) {
     PsxFlagState& state = psxFlags_[port][slot];
-    const bool newCard = (flag & kPsxFlagNewCard) != 0;
+    const bool newCard = (flag & PSX_MEMCARD_FLAG_NEW_CARD) != 0;
     if (state.armed && newCard) {
       state = PsxFlagState{};
       return true;
@@ -2239,6 +2233,10 @@ class MisterRequestBackend final : public mister_serial::CardBackend {
     *detail = psxMemoryCardBlockResultName(result);
     if (result == PSXMemoryCardBlockResult::NOT_PRESENT || result == PSXMemoryCardBlockResult::NOT_PSX) {
       return BlockStatus::NoCard;
+    }
+    if (result == PSXMemoryCardBlockResult::CARD_CHANGED) {
+      psxFlags_[port][slot] = PsxFlagState{};
+      return BlockStatus::Changed;
     }
     if (psxFlagShowsNewCard(port, slot, flag)) {
       return BlockStatus::Changed;

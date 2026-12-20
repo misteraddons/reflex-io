@@ -123,9 +123,7 @@ PerModeSettingsRecord buildDefaultPerModeSettings(DeviceEnum mode) {
   for (uint8_t i = 0; i < PER_MODE_TURBO_SIZE; ++i) {
     settings.turbo_rates[i] = TURBO_OFF;
   }
-  for (uint8_t i = 0; i < PER_MODE_REMAP_SIZE; ++i) {
-    settings.remaps[i] = i;
-  }
+  fillDefaultRemaps(settings.remaps);
   sanitizePerModeSettings(mode, settings);
   return settings;
 }

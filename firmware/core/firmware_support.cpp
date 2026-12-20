@@ -123,7 +123,7 @@ void waitWithBuzzerUpdates(uint32_t durationMs) {
 
 void webhid_set_turbo_rate(uint8_t btn_index, uint8_t rate) {
   if (btn_index < TURBO_BTN_COUNT && rate < TURBO_RATE_LAST) {
-    turbo.setButtonRate((TurboButton)btn_index, (TurboRate)rate);
+    turbo.setButtonRate((TurboButton)btn_index, sanitizeTurboRate(rate));
   }
 }
 

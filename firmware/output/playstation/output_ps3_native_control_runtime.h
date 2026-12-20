@@ -5,9 +5,17 @@
 // reports. Only native feature control transfers bypass its Report-ID framing.
 alignas(4) static uint8_t ps3_native_control_buffer[64];
 
+#if defined(ADAPT_CAP_ESP32_CONTROLLER_BRIDGE) && defined(ADAPT_CAP_MULTI_SOURCE_CONTROLLER_INPUT)
+extern "C" void requestPs3ControllerPowerOff();
+static bool ps3_native_power_off_pending = false;
+#endif
+
 static void ps3NativeDriverInit() {}
 
 static void ps3NativeDriverReset(uint8_t) {
+#if defined(ADAPT_CAP_ESP32_CONTROLLER_BRIDGE) && defined(ADAPT_CAP_MULTI_SOURCE_CONTROLLER_INPUT)
+  ps3_native_power_off_pending = false;
+#endif
   ps3_native_usb.clearSession();
   rumbleRuntimeClearAllHostFeedback();
 }
@@ -25,6 +33,9 @@ static uint16_t ps3NativeDriverOpen(uint8_t rhport,
 static bool ps3NativeControlTransfer(uint8_t rhport, uint8_t stage,
                                      const tusb_control_request_t* request) {
   if (!ps3NativeRuntimeActive()) return false;
+#if defined(ADAPT_CAP_ESP32_CONTROLLER_BRIDGE) && defined(ADAPT_CAP_MULTI_SOURCE_CONTROLLER_INPUT)
+  if (stage == CONTROL_STAGE_SETUP) ps3_native_power_off_pending = false;
+#endif
   if (request->wIndex != 0) return false;
   if (request->bmRequestType_bit.type != TUSB_REQ_TYPE_CLASS ||
       request->bmRequestType_bit.recipient != TUSB_REQ_RCPT_INTERFACE ||
@@ -61,8 +72,31 @@ static bool ps3NativeControlTransfer(uint8_t rhport, uint8_t stage,
     return true;
   }
 
-  // Retain HID's no-op acknowledgment of other native feature writes (F4
-  // included). The native callback prevents them reaching Auto or WebHID.
+#if defined(ADAPT_CAP_ESP32_CONTROLLER_BRIDGE) && defined(ADAPT_CAP_MULTI_SOURCE_CONTROLLER_INPUT)
+  if (request->bmRequestType == 0x21 &&
+      request->bRequest == HID_REQ_CONTROL_SET_REPORT &&
+      id == 0xf4 && request->wLength == 4) {
+    if (stage == CONTROL_STAGE_SETUP) {
+      // TinyUSB reports DATA completion for short packets too. A missing
+      // byte must fail the match even though the setup length was four.
+      memset(ps3_native_control_buffer, 0xff, request->wLength);
+      return tud_control_xfer(rhport, request, ps3_native_control_buffer,
+                              request->wLength);
+    }
+    if (stage == CONTROL_STAGE_DATA) {
+      ps3_native_power_off_pending = Ps3NativeUsbState::isControllerPowerOff(
+          ps3_native_control_buffer, request->wLength);
+    }
+    if (stage == CONTROL_STAGE_ACK && ps3_native_power_off_pending) {
+      ps3_native_power_off_pending = false;
+      requestPs3ControllerPowerOff();
+    }
+    return true;
+  }
+#endif
+
+  // Retain HID's no-op acknowledgment of other native feature writes.
+  // The native callback prevents them reaching Auto or WebHID.
   return hidd_control_xfer_cb(rhport, stage, request);
 }
 

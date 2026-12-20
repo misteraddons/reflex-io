@@ -101,6 +101,33 @@ inline bool rotaryMousePortDrivesMouse(uint8_t port) {
   return count == 1 ? port == rotaryMouseSourcePort(0) : port < count;
 }
 
+inline bool rotaryMouseStickSelected(PointerMouseSource source) {
+  return source == POINTER_MOUSE_LEFT_STICK || source == POINTER_MOUSE_RIGHT_STICK;
+}
+
+// A regular gamepad supplies MAME keys until a pointer control is assigned.
+// Native mice and rotary input keep their pointer controls automatically.
+inline bool rotaryMouseUsesPointer(uint8_t port, const controller_state_t& frame,
+                                   const RotaryMouseSettings& settings,
+                                   PointerMouseSource source) {
+  if (!frame.connected || !rotaryMousePortDrivesMouse(port)) return false;
+  bool jaguarRotary = false;
+#ifdef ENABLE_INPUT_JAGUAR
+  jaguarRotary = jaguarRotaryActiveOnPort(port);
+#endif
+  if (rotaryMouseNativeFrame(frame) ||
+      rotaryInputKindForFrame(frame, jaguarRotary) != RotaryInputKind::None ||
+      peekRotaryMotion(port) != 0 ||
+      (rotaryMouseStickFrame(frame) && rotaryMouseStickSelected(source))) return true;
+  if (settings.wheel == ROTARY_MOUSE_WHEEL_DPAD ||
+      (settings.wheel == ROTARY_MOUSE_WHEEL_LEFT_STICK && frame.HAS_ANALOG_STICK_MAIN) ||
+      (settings.wheel == ROTARY_MOUSE_WHEEL_RIGHT_STICK && frame.HAS_ANALOG_STICK_AUX)) return true;
+  for (uint8_t button : settings.buttons) {
+    if (button >= ROTARY_MOUSE_BUTTON_SLOT_BASE) return true;
+  }
+  return false;
+}
+
 // One wheel step per ROTARY_MOUSE_STICK_WHEEL_STEP of summed stick motion,
 // the first as soon as the stick leaves its deadzone. Up scrolls up.
 inline int8_t rotaryMouseStickWheelSteps(RotaryMouseStickState& stick, int8_t delta) {
@@ -167,7 +194,7 @@ inline __attribute__((noinline)) void queueRotaryMouseStickMotion(outputMode_t o
       gainCode = rotaryMouseNativeGain(rotaryMouseActiveSettings(port), frame);
     }
     setClassicMouseGain(port, rotaryGainNumerator(gainCode), rotaryGainDenominator(gainCode));
-    if (!active || !rotaryMousePortDrivesMouse(port) || !frame.connected) {
+    if (!active || !rotaryMouseUsesPointer(port, frame, rotaryMouseActiveSettings(port), source)) {
       stick = {};
       resetClassicMouseMotion(port);
       if (output == OUTPUT_ROTARY_MOUSE) resetRotaryMotion(port);
@@ -187,14 +214,15 @@ inline __attribute__((noinline)) void queueRotaryMouseStickMotion(outputMode_t o
     int8_t steps = 0;
     if (rotaryMouseStickFrame(frame)) {
       const bool right = rotaryMouseUsesRightStick(frame, source);
-      stick.pending_x = static_cast<int16_t>(addBoundedPointerMouseDelta(
-          stick.pending_x, pointerMouseFrameStickDelta(frame, right ? frame.RX : frame.LX, speed)));
-      stick.pending_y = static_cast<int16_t>(addBoundedPointerMouseDelta(
-          stick.pending_y, pointerMouseFrameStickDelta(frame, right ? frame.RY : frame.LY, speed)));
+      const bool stickPointer = rotaryMouseStickSelected(source);
+      stick.pending_x = stickPointer ? static_cast<int16_t>(addBoundedPointerMouseDelta(
+          stick.pending_x, pointerMouseFrameStickDelta(frame, right ? frame.RX : frame.LX, speed))) : 0;
+      stick.pending_y = stickPointer ? static_cast<int16_t>(addBoundedPointerMouseDelta(
+          stick.pending_y, pointerMouseFrameStickDelta(frame, right ? frame.RY : frame.LY, speed))) : 0;
       const bool rightWheel = wheel == ROTARY_MOUSE_WHEEL_RIGHT_STICK &&
-                              frame.HAS_ANALOG_STICK_AUX && !right;
+                              frame.HAS_ANALOG_STICK_AUX && (!stickPointer || !right);
       const bool leftWheel = wheel == ROTARY_MOUSE_WHEEL_LEFT_STICK &&
-                             frame.HAS_ANALOG_STICK_MAIN && right;
+                             frame.HAS_ANALOG_STICK_MAIN && (!stickPointer || right);
       steps = rightWheel || leftWheel
           ? rotaryMouseStickWheelSteps(stick, pointerMouseFrameStickDelta(
                 frame, rightWheel ? frame.RY : frame.LY, POINTER_MOUSE_SPEED_MAX))
@@ -228,8 +256,9 @@ inline __attribute__((noinline)) void map_rotary_mouse_output(uint8_t port) {
   _rotary_mouse = {};
   rotaryMouseSentRotary = 0;
   rotaryMouseSentNative = false;
-  if (!frame.connected || !rotaryMousePortDrivesMouse(port) || menuOwnsControllerInput()) return;
   const RotaryMouseSettings& settings = rotaryMouseActiveSettings(port);
+  const PointerMouseSource source = pointerMouseConfigSource(adaptPointerMouseConfigValue());
+  if (menuOwnsControllerInput() || !rotaryMouseUsesPointer(port, frame, settings, source)) return;
   const DeviceEnum portMode = rotaryMousePortMode(port);
   const uint32_t modeButtons = getInputButtonMask(portMode);
   const bool keepFirst = rotaryMouseKeepsFirstLayout(portMode);
@@ -354,8 +383,8 @@ inline __attribute__((noinline)) void map_rotary_mouse_keyboard() {
     const controller_state_t& live = controllerFrameConst(port);
     if (!live.connected) continue;
     controller_state_t frame = live;
-    if (rotaryMousePortDrivesMouse(port)) {
-      const RotaryMouseSettings& settings = rotaryMouseActiveSettings(port);
+    const RotaryMouseSettings& settings = rotaryMouseActiveSettings(port);
+    if (rotaryMouseUsesPointer(port, live, settings, source)) {
       const DeviceEnum portMode = rotaryMousePortMode(port);
       const uint32_t modeButtons = getInputButtonMask(portMode);
       const bool keepFirst = rotaryMouseKeepsFirstLayout(portMode);

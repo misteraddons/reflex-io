@@ -91,9 +91,9 @@ void __not_in_flash_func(requestDeliveryWhenMenuOwnershipChanges)() {
 }
 
 bool __not_in_flash_func(outputFramePreparationRequired)() {
-#if defined(ENABLE_OUTPUT_DB15)
-  // Parallel lines remain live between USB reports. Reapply remaps, SOCD and
-  // timed turbo every pass, rather than sending the restored physical frame.
+#if defined(ENABLE_OUTPUT_DB15) || defined(ADAPT_FEATURE_POLL_DRIVEN_EGRESS)
+  // Console polls and parallel lines can use frames between USB reports. Apply
+  // remaps, SOCD and timed turbo even when input did not change.
   return true;
 #endif
   if (latencyTest.isEnabled() || outputMode == OUTPUT_PS3) {

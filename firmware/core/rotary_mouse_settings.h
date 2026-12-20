@@ -138,17 +138,6 @@ inline uint8_t rotaryMouseDefaultSlot(uint32_t modeButtons, bool keepFirstLayout
   return negcon || (modeButtons & (1UL << slot)) != 0 ? slot : ROTARY_MOUSE_NO_SLOT;
 }
 
-// Controllers whose buttons click by default: console mice, the rotary
-// controllers this output moves, and the Jaguar (its rotary has no name of
-// its own). On any other controller every button and the D-pad send MAME keys
-// until the Buttons or Wheel setting says otherwise (owner, 2026-11-28).
-inline bool rotaryMouseNativeFrame(const controller_state_t& frame);
-inline bool rotaryMouseClicksByDefault(const controller_state_t& frame) {
-  return rotaryMouseNativeFrame(frame) ||
-         rotaryOutputSupportsInput(rotaryInputKindForFrame(frame), OUTPUT_ROTARY_MOUSE) ||
-         strcmp(frame.controller_type_name, "Jaguar") == 0;
-}
-
 // The pointer's stick on Mouse output. A mouse-only device has nothing else
 // to move it, so Off (and Touchpad, which classic controllers lack) mean the
 // left stick; Right falls back to the left stick on a controller without
@@ -158,13 +147,11 @@ inline bool rotaryMouseUsesRightStick(const controller_state_t& frame, PointerMo
   return frame.HAS_ANALOG_STICK_AUX && source == POINTER_MOUSE_RIGHT_STICK;
 }
 
-// The wheel source a setting means for this controller: Default is Off on an
-// ordinary pad, the right stick of a clicking controller that has one free,
-// otherwise its D-pad.
+// The wheel source a setting means for this controller: Default is the right
+// stick when it is there and not moving the pointer, otherwise the D-pad.
 inline uint8_t rotaryMouseResolvedWheel(uint8_t wheel, const controller_state_t& frame,
                                         PointerMouseSource source) {
   if (wheel != ROTARY_MOUSE_WHEEL_DEFAULT) return wheel;
-  if (!rotaryMouseClicksByDefault(frame)) return ROTARY_MOUSE_WHEEL_OFF;
   const bool rightFree = rotaryMouseStickFrame(frame) && frame.HAS_ANALOG_STICK_AUX &&
                          !rotaryMouseUsesRightStick(frame, source);
   return rightFree ? ROTARY_MOUSE_WHEEL_RIGHT_STICK : ROTARY_MOUSE_WHEEL_DPAD;
@@ -209,9 +196,6 @@ inline uint8_t rotaryMouseButtonSlot(const RotaryMouseSettings& settings, uint32
       if (role == ROTARY_MOUSE_BUTTON4 && !extra) return ROTARY_MOUSE_NO_SLOT;
       if (role == ROTARY_MOUSE_BUTTON5 && strcmp(frame->controller_type_name, "PCE Mouse") == 0) return 11;
       return slots[role];
-    }
-    if (!negcon && !keepFirstLayout && !(frame && rotaryMouseClicksByDefault(*frame))) {
-      return ROTARY_MOUSE_NO_SLOT;
     }
     return rotaryMouseDefaultSlot(modeButtons, keepFirstLayout, negcon, role);
   }

@@ -60,7 +60,7 @@ constexpr uint8_t persistedInputModeId(DeviceEnum mode) {
 #ifdef ENABLE_INPUT_ESP32_SPI
     case RZORD_ESP32_SPI: return 2;
 #endif
-#ifdef ENABLE_INPUT_JVS
+#if defined(ENABLE_INPUT_JVS) && !defined(ADAPT_CAP_JVS_DUAL_ROLE)
     case RZORD_JVS: return (uint8_t)(1 + kJvsShift);
 #endif
 #ifdef ENABLE_INPUT_CUSTOM

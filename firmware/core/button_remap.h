@@ -63,10 +63,11 @@ const char* getRemapButtonNameForSlot(DeviceEnum mode, uint8_t button_slot);
 // Destination name for one remap row. Shared by the quick-config and system
 // remap screens so both print the same thing for the same stored value:
 // N64 output assignments, USB2DB15 combined/arcade bindings, then the plain
-// output button name with the Position button map applied.
+// output button name with the Position button map applied. A mixed port also
+// applies its family's DualShock placement (mixed_dualshock_placement.h).
 const char* remapTargetName(DeviceEnum mode, outputMode_t output, const uint8_t* remaps,
                             uint8_t index, uint8_t target_slot, uint8_t cstick_mode,
-                            bool native_n64, bool position_map);
+                            bool native_n64, bool position_map, bool mixed_port = false);
 inline bool isN64StoredAssignment(DeviceEnum mode, uint8_t slot, uint8_t value) {
 #ifdef ENABLE_INPUT_N64
   // An N64 D-pad direction assigned to an output button (never Off).
@@ -98,6 +99,9 @@ inline bool remapValueAllowed(DeviceEnum mode, uint8_t source, uint8_t value) {
   if (isN64StoredAssignment(mode, source, value)) return true;
 #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
   if ((usb2db15_bindings::allowedSources & (1u << source)) && usb2db15_bindings::isCombined(value)) return true;
+#endif
+#if defined(ADAPT_CAP_JVS_SLAVE_EGRESS)
+  if (!remapSlotIsDpad(source) && value == kJvsRemapOff) return true;
 #endif
   if (value >= REMAP_MAX_BUTTONS) return false;
   // No button becomes a direction and no direction becomes another one.
@@ -146,6 +150,7 @@ public:
 
   bool isOpen();
   bool isEditMode();
+  bool cyclesOutputTargets() const;
   void open(DeviceEnum mode);
   void close();
   void loadRemaps(const uint8_t* data);

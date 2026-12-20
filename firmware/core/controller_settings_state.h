@@ -7,6 +7,9 @@
 
 extern uint8_t deadzone_percent;
 extern uint8_t display_contrast;
+#if defined(ADAPT_FEATURE_BT_AUTO_SLEEP)
+extern uint8_t btAutoSleepMinutes;
+#endif
 extern uint8_t stick_invert;
 extern uint8_t screensaver_mode;
 extern uint8_t oled_inactive_mode;  // 0 = Screensaver, 1 = Blank OLED

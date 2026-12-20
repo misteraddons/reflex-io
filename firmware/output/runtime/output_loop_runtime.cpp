@@ -41,15 +41,19 @@
 #include "output_usb_interface_mapping.h"
 #endif
 
+#if defined(ENABLE_OUTPUT_JVS)
+#include "../jvs/out_jvs.h"
+#endif
+
 #if !defined(ADAPT_OUTPUT_USB_DEVICE)
   #ifdef ENABLE_OUTPUT_ESP32_BT
     #include "../out_esp32_bt.h"
-  #elif defined(ENABLE_OUTPUT_JVS)
-    #include "../jvs/out_jvs.h"
   #elif defined(ENABLE_OUTPUT_CONSOLE)
     #include "../classic/out_classic.h"
   #elif defined(ENABLE_OUTPUT_DB15)
     #include "../db15/out_db15.h"
+  #elif defined(ADAPT_FEATURE_MAPLE_DEVICE)
+    #include "../maple/maple_output.h"
   #endif
 #endif
 
@@ -97,34 +101,58 @@ void servicePs5UsbReconnect() {
 }
 #endif
 #ifdef ADAPT_OUTPUT_USB_DEVICE
+constexpr uint32_t kUsbWakeSuspendDelayUs = 5000;
+enum class UsbWakeState : uint8_t { Idle, Armed, Pending };
+UsbWakeState usbWakeState = UsbWakeState::Idle;
+uint32_t usbSuspendedAtUs = 0;
 uint32_t lastWakeButtons = 0;
 
-// PC output modes may wake a sleeping host. Console identities keep their own
-// wake behavior (XID already signals from its report path).
-bool outputModeAllowsRemoteWakeup(outputMode_t mode) {
+uint32_t outputModeRemoteWakeButtons(outputMode_t mode) {
   switch (canonicalizeOutputMode(mode)) {
     case OUTPUT_HID:
     case OUTPUT_MISTER:
     case OUTPUT_XINPUT:
     case OUTPUT_XINPUT2P:
     case OUTPUT_KEYBOARD:
-    case OUTPUT_ROTARY_MOUSE:
-      return true;
+      return UINT32_MAX;
+    case OUTPUT_PS3:
+    case OUTPUT_PS4:
+    case OUTPUT_PS5:
+    case OUTPUT_SWITCHPRO:
+    case OUTPUT_SWITCH2PRO:
+    case OUTPUT_XBOXONE:
+    case OUTPUT_XID:
+      return uint32_t{1} << NEUTRAL_BTN_HOME;
     default:
-      return false;
+      return 0;
   }
 }
 
-// A newly pressed button (not one held into suspend, and never stick motion)
-// asks a suspended host to resume.
-bool usbRemoteWakeupShouldSignal(bool suspended, outputMode_t mode,
-                                 uint32_t buttons, uint32_t previousButtons) {
-  return suspended && outputModeAllowsRemoteWakeup(mode) &&
-         (buttons & ~previousButtons) != 0;
+void serviceUsbRemoteWakeup(uint32_t buttons) {
+  const uint32_t newlyPressed = buttons & ~lastWakeButtons;
+  lastWakeButtons = buttons;
+  if (!tud_suspended()) return;
+
+  UsbDeviceLock usbLock;
+  if (!tud_suspended() || !tud_mounted()) return;
+  if (usbWakeState == UsbWakeState::Armed &&
+      (newlyPressed & outputModeRemoteWakeButtons(get_effective_output_mode()))) {
+    usbWakeState = UsbWakeState::Pending;
+  }
+  // USB requires at least 5 ms of idle before device-initiated resume. Keep a
+  // press during this window pending even if the button has already been released.
+  if (usbWakeState != UsbWakeState::Pending ||
+      micros() - usbSuspendedAtUs < kUsbWakeSuspendDelayUs) return;
+
+  usbWakeState = UsbWakeState::Idle;
+  if (tud_remote_wakeup()) usbDeviceDiag.remote_wakeup_count++;
 }
 
 uint8_t usbCurrentStateSourcePortForOutput(uint8_t outputPort,
                                            outputMode_t effectiveOutputMode) {
+#ifdef ENABLE_INPUT_USB_BT
+  if (usbBtSinglePlayerOutput()) return usbBtSinglePlayerSourcePort();
+#endif
   if (effectiveOutputMode == OUTPUT_REMOTE) return remote_output_source_port();
   if (effectiveOutputMode == OUTPUT_SWITCH2PRO) {
     return switch2pro_output_source_port();
@@ -195,6 +223,7 @@ int8_t outputUsbSourcePortForInterfaceNumber(uint8_t interfaceNumber) {
 #ifdef ADAPT_OUTPUT_USB_DEVICE
 extern "C" void tud_mount_cb(void) {
   usbDeviceDiag.mount_count++;
+  usbWakeState = UsbWakeState::Idle;
 #ifdef ENABLE_OUTPUT_PS5
   if (get_effective_output_mode() == OUTPUT_PS5) {
     ps_auth_dongle_ps5_usb_host_mounted();
@@ -212,17 +241,21 @@ extern "C" void tud_mount_cb(void) {
 extern "C" void tud_umount_cb(void) {
   tud_sof_cb_enable(false);
   usbDeviceDiag.umount_count++;
+  usbWakeState = UsbWakeState::Idle;
   rumbleRuntimeClearAllHostFeedback();
 }
 
 extern "C" void tud_suspend_cb(bool remote_wakeup_en) {
   usbDeviceDiag.remote_wakeup_armed = remote_wakeup_en ? 1 : 0;
   usbDeviceDiag.suspend_count++;
+  usbSuspendedAtUs = micros();
+  usbWakeState = remote_wakeup_en ? UsbWakeState::Armed : UsbWakeState::Idle;
   rumbleRuntimeClearAllHostFeedback();
 }
 
 extern "C" void tud_resume_cb(void) {
   usbDeviceDiag.resume_count++;
+  usbWakeState = UsbWakeState::Idle;
   requestFreshUsbCurrentStateDelivery();
 }
 #endif
@@ -251,6 +284,9 @@ void __not_in_flash_func(runOutputTransportSyncTasks)() {
 }
 
 void runOutputBackgroundTasks() {
+  #if defined(ADAPT_FEATURE_MAPLE_DEVICE)
+  mapleOutputBackgroundTask();
+  #endif
   #ifdef ADAPT_OUTPUT_USB_DEVICE
   runOutputTransportSyncTasks();
   if (productOutputTransportIsActive()) return;
@@ -263,13 +299,7 @@ void runOutputBackgroundTasks() {
   for (uint8_t i = 0; i < max_devices && i < MAX_USB_OUT; ++i) {
     wakeButtons |= neutralFrameButtonMask(controllerFrameConst(i));
   }
-  // tud_remote_wakeup() itself refuses unless the host armed remote wakeup.
-  if (usbRemoteWakeupShouldSignal(tud_suspended(), get_effective_output_mode(),
-                                  wakeButtons, lastWakeButtons) &&
-      tud_remote_wakeup()) {
-    usbDeviceDiag.remote_wakeup_count++;
-  }
-  lastWakeButtons = wakeButtons;
+  serviceUsbRemoteWakeup(wakeButtons);
 
   if (outputMode == OUTPUT_XINPUT || outputMode == OUTPUT_XINPUT2P) {
     xinput_auth_process();
@@ -305,6 +335,12 @@ void __not_in_flash_func(sendPreparedOutputFrame)() {
 #endif
   #ifdef ADAPT_OUTPUT_USB_DEVICE
   if (productOutputTransportSendPreparedFrame()) return;
+  #ifdef ENABLE_OUTPUT_JVS
+  if (outputMode == OUTPUT_JVS) {
+    jvsOutput.update();
+    return;
+  }
+  #endif
   {
     UsbDeviceLock usbLock;  // every persona's send claims an IN endpoint
     send_usb_report();
@@ -317,5 +353,7 @@ void __not_in_flash_func(sendPreparedOutputFrame)() {
   classic_output_update();
   #elif defined(ENABLE_OUTPUT_DB15)
   db15_output_update();
+  #elif defined(ADAPT_FEATURE_MAPLE_DEVICE)
+  mapleOutputPublish(controllerFrameConst(0));
   #endif
 }

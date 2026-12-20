@@ -308,11 +308,27 @@ bool RZInputDreamcast::supportsMixedController(const MapleDeviceInfo& info) {
          !dreamcastDeviceIsMissionStickController(info);
 }
 
+bool RZInputDreamcast::isFishingController(const MapleDeviceInfo& info) {
+  // Flycast advertises six channels. The 240p Test Suite HKT-8700 record
+  // instead lists zero equipment bits. Neither mask identifies a rod alone.
+  if (!(info.func & MAPLE_FUNC_CONTROLLER)) return false;
+  if (info.func_data[0] != 0x003F06FE && info.func_data[0] != 0) return false;
+  constexpr char expected[] = "DREAMCAST FISHING CONTROLLER";
+  const char* name = info.product_name;
+  for (uint8_t i = 0; i < sizeof(expected) - 1; ++i) {
+    if (dreamcastUpperAscii(*name++) != expected[i]) return false;
+  }
+  while (*name == ' ') ++name;
+  return *name == '\0';
+}
+
 const char* RZInputDreamcast::getControllerDeviceLabel(const MapleDeviceInfo& info, uint32_t accessoryMask) {
   const uint32_t func = info.func | accessoryMask;
   const bool hasController = (func & MAPLE_FUNC_CONTROLLER) != 0;
   const bool hasVMU = (func & (MAPLE_FUNC_MEMORY | MAPLE_FUNC_LCD | MAPLE_FUNC_CLOCK)) != 0;
   const bool hasRumble = (func & MAPLE_FUNC_PURUPURU) != 0;
+
+  if (isFishingController(info)) return "DC Fishing";
 
   if (hasController && dreamcastDeviceIsWheelController(info)) {
     if (hasVMU && hasRumble) return "Whl+Both";

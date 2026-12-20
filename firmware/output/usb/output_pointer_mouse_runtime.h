@@ -76,7 +76,9 @@ inline bool pointerMouseControllerHasTouchpad(const controller_state_t& frame) {
   return strcmp(frame.controller_type_name, "DualShock4") == 0 ||
          strcmp(frame.controller_type_name, "DualSense") == 0 ||
          strcmp(frame.controller_type_name, "OctaProPS4") == 0 ||
-         strcmp(frame.controller_type_name, "OctaProPS5") == 0;
+         strcmp(frame.controller_type_name, "OctaProPS5") == 0 ||
+         strcmp(frame.controller_type_name, "Wii Remote") == 0 ||
+         strcmp(frame.controller_type_name, "Steam Pad") == 0;
 }
 
 inline PointerMouseSource pointerMouseSource() {

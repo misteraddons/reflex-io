@@ -166,6 +166,21 @@ void rumbleRuntimeClearAllHostFeedback() {
   applyAllRumblePorts();
 }
 
+void rumbleRuntimeGetHostFeedback(uint8_t port, uint8_t& left, uint8_t& right) {
+  HostRumblePortState& state = hostRumble[port];
+  expireTimedHostFeedback(state);
+  expireShortLightPulse(state);
+  left = scaleRumble(state.effectiveLeft);
+  right = scaleRumble(state.effectiveRight);
+}
+
+bool rumbleRuntimeGetTestFeedback(uint8_t port, uint8_t& left, uint8_t& right) {
+  if (!testTargetsPort(port)) return false;
+  left = testRumble[port].left;
+  right = testRumble[port].right;
+  return true;
+}
+
 void rumbleRuntimeGetEffectiveFeedback(uint8_t port, uint8_t* left, uint8_t* right) {
   uint8_t effectiveLeft = 0;
   uint8_t effectiveRight = 0;

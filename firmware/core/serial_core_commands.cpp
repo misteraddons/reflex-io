@@ -181,6 +181,7 @@ const char* settingIdName(SettingId id) {
     case SettingId::MisterDisplay: return "MISTER_DISPLAY";
     case SettingId::HoldStartHotkey: return "HOLD_START_HOTKEY";
     case SettingId::StartHoldTime: return "START_HOLD_TIME";
+    case SettingId::BtAutoSleep: return "BT_AUTO_SLEEP";
     case SettingId::Count: break;
   }
   return "UNKNOWN";
@@ -652,6 +653,11 @@ bool applyStoredSettingToRuntime(SettingId id, DeviceEnum mode) {
     case SettingId::StartHoldTime:
       menu_start_hold_time = static_cast<uint8_t>(value);
       return true;
+#if defined(ADAPT_FEATURE_BT_AUTO_SLEEP)
+    case SettingId::BtAutoSleep:
+      btAutoSleepMinutes = static_cast<uint8_t>(value);
+      return true;
+#endif
     case SettingId::CaptureHotkey:
       menu_capture_hotkey = static_cast<uint8_t>(value);
       return true;
@@ -759,6 +765,9 @@ bool readRuntimeSettingValue(SettingId id, DeviceEnum mode, int32_t* value) {
     case SettingId::HomeHotkey: *value = menu_home_hotkey; break;
     case SettingId::HoldStartHotkey: *value = menu_hold_start_hotkey; break;
     case SettingId::StartHoldTime: *value = menu_start_hold_time; break;
+#if defined(ADAPT_FEATURE_BT_AUTO_SLEEP)
+    case SettingId::BtAutoSleep: *value = btAutoSleepMinutes; break;
+#endif
     case SettingId::CaptureHotkey: *value = menu_capture_hotkey; break;
     case SettingId::KioskMode: *value = menu_kiosk_mode; break;
     case SettingId::Usb2Db15MultiBind: *value = menu_usb2db15_multi_bind; break;

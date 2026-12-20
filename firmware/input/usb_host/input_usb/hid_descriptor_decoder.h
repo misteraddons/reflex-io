@@ -66,6 +66,13 @@ bool hidBuildAutomaticMappingProfile(const HidDescriptorLayout& layout,
                                      const HidDecodedState& state,
                                      const HidMappingProfileKey& key,
                                      HidMappingProfile& profile);
+bool hidDescriptorLooksLikeWheel(const HidDescriptorLayout& layout,
+                                 uint8_t report_id);
+bool hidBuildWheelMappingProfile(const HidDescriptorLayout& layout,
+                                 const HidMappingProfileKey& key,
+                                 bool invert_generic_pedals,
+                                 const HidDecodedState* rest_state,
+                                 HidMappingProfile& profile);
 void hidApplyMappingProfile(const HidDescriptorLayout& layout,
                             const HidDecodedState& state,
                             const HidMappingProfile& profile,

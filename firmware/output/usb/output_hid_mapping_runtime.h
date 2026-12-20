@@ -3,10 +3,12 @@
 #include <cstring>
 
 #include "../../core/button_map_mode.h"
+#include "../../core/controller_axis_roles.h"
 #include "../../core/negcon_input_modes.h"
 #include "../../core/rotary_settings.h"
 #include "../../core/rotary_motion_state.h"
 #include "../../menu/menu_runtime_state.h"
+#include "../mixed_dualshock_placement.h"
 
 // Internal HID-family mapping helpers. This stays header-only so it can reuse
 // the shared controller-state accessors, output reports, and runtime flags that
@@ -132,13 +134,19 @@ inline uint32_t applyPositionButtonMapToOutputButtons(uint32_t buttons) {
 }
 
 #if ADAPT_POLICY_MIXED_RETRO_INPUT
-inline uint32_t applyMixedPositionButtonMapToOutputButtons(const controller_state_t& frame,
-                                                          uint8_t port) {
+inline uint32_t mixedPortOutputButtons(const controller_state_t& frame, uint8_t port) {
   if (const auto* settings = mixedControllerSettings(port)) {
     // Mixed remaps already include the per-port Joybus output policy.
-    return applyNintendoPositionButtonMap(frame.digital_buttons, effectivePositionButtonMap(
-        mixedControllerMode(port), get_effective_output_mode(),
-        is_nso_special_active(), settings->button_map_mode));
+    const DeviceEnum family = mixedControllerMode(port);
+    const uint32_t buttons = applyNintendoPositionButtonMap(frame.digital_buttons,
+        effectivePositionButtonMap(family, get_effective_output_mode(),
+                                   is_nso_special_active(), settings->button_map_mode));
+    // Both ports report as one DualShock 2, so each family takes its own
+    // DualShock placement after its remaps and Name/Position choice.
+    if (!mixed_dualshock::appliesToController(frame.controller_type_name)) return buttons;
+    return mixed_dualshock::placeButtons(family, settings->n64_cstick_mode != N64CSTICK_AS_RS,
+                                         buttons, frame.ANALOG_L2, frame.ANALOG_R2,
+                                         TRIGGER_DIGITAL_THRESHOLD);
   }
   return applyPositionButtonMapToOutputButtons(applyZButtonOutputMode(frame.digital_buttons, frame));
 }
@@ -183,6 +191,11 @@ inline void __not_in_flash_func(map_hid_output)(uint8_t port) {
   const uint8_t stick_invert = mixedSettings ? mixedSettings->stick_invert : ::stick_invert;
 #endif
 #ifdef ENABLE_INPUT_DREAMCAST
+  // A detached rod loses its label before the release report. Preserve the
+  // per-port idle convention (centered Z, stopped reel) until the next pad.
+  static bool rodAxes[MAX_USB_OUT] = {};
+  if (frame.connected) rodAxes[port] = controllerIsDreamcastFishing(frame);
+  const bool fishing = rodAxes[port];
   const uint8_t dpad2Mode = deviceMode == RZORD_DREAMCAST &&
       output_is_generic_mister_hid_mode(effectiveOutputMode) &&
       controllerFrameIsDreamcastTwinStick(frame)
@@ -190,7 +203,7 @@ inline void __not_in_flash_func(map_hid_output)(uint8_t port) {
 #endif
   if ((effectiveOutputMode == OUTPUT_HID || effectiveOutputMode == OUTPUT_MISTER) &&
 #ifdef ENABLE_INPUT_DREAMCAST
-      dpad2Mode == DPAD_MODE_BUTTONS &&
+      !fishing && dpad2Mode == DPAD_MODE_BUTTONS &&
 #endif
       dpad_mode == DPAD_MODE_DPAD &&
       !frame.HAS_ANALOG_STICK_MAIN &&
@@ -199,7 +212,7 @@ inline void __not_in_flash_func(map_hid_output)(uint8_t port) {
       !frame.HAS_ANALOG_DPAD &&
       !frame.HAS_ANALOG_MAIN_BUTTONS) {
 #if ADAPT_POLICY_MIXED_RETRO_INPUT
-    const uint32_t buttons = applyMixedPositionButtonMapToOutputButtons(frame, port);
+    const uint32_t buttons = mixedPortOutputButtons(frame, port);
 #else
     const uint32_t buttons = applyPositionButtonMapToOutputButtons(
       applyZButtonOutputMode(frame.digital_buttons, frame));
@@ -253,12 +266,15 @@ inline void __not_in_flash_func(map_hid_output)(uint8_t port) {
     std::strcmp(frame.controller_type_name, "Fishing") == 0 ? uint8_t(0) : dpad_mode,
     frame.HAS_ANALOG_STICK_MAIN,
     frame.HAS_ANALOG_STICK_AUX);
+#ifdef ENABLE_INPUT_DREAMCAST
+  if (fishing) effective_dpad_mode = DPAD_MODE_DPAD;
+#endif
   if (dancePadDetected || dreamcastWheelDpadButtons) {
     effective_dpad_mode = DPAD_MODE_BUTTONS;
   }
 
 #if ADAPT_POLICY_MIXED_RETRO_INPUT
-  uint32_t outputButtons = applyMixedPositionButtonMapToOutputButtons(frame, port);
+  uint32_t outputButtons = mixedPortOutputButtons(frame, port);
 #else
   uint32_t outputButtons = applyPositionButtonMapToOutputButtons(
     applyZButtonOutputMode(frame.digital_buttons, frame));
@@ -325,7 +341,15 @@ inline void __not_in_flash_func(map_hid_output)(uint8_t port) {
   }
 #endif
   if (stick_invert & 0x01) ly = -ly;
-  if (stick_invert & 0x02) ry = -ry;
+  bool invertRightY = (stick_invert & 0x02) != 0;
+#ifdef ENABLE_INPUT_DREAMCAST
+  if (fishing) invertRightY = false;
+#endif
+#ifdef ENABLE_INPUT_PSX
+  if ((effectiveOutputMode == OUTPUT_HID || effectiveOutputMode == OUTPUT_MISTER) &&
+      controllerHasNotchedHandles(frame)) invertRightY = false;
+#endif
+  if (invertRightY) ry = -ry;
 
   _hidgp.x = lx + analog_mid;
   _hidgp.y = ly + analog_mid;
@@ -338,6 +362,13 @@ inline void __not_in_flash_func(map_hid_output)(uint8_t port) {
 
   _hidgp.ry = analog_mid;
   _hidgp.rz = analog_mid;
+#ifdef ENABLE_INPUT_DREAMCAST
+  if (sends_trigger_axes && fishing) {
+    _hidgp.ry = frame.connected ? analog_mid + frame.motion_z : analog_mid;
+    _hidgp.rz = frame.connected ? frame.reel_speed : 0;
+    return;
+  }
+#endif
   if (sends_trigger_axes && hid_output_negcon_pad_axes()) {
     const bool negconPressure = analog_trigger_mode &&
       std::strcmp(frame.controller_type_name, "neGcon") == 0;

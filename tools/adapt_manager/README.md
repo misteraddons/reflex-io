@@ -31,6 +31,28 @@ There is no separate Classic2USB updater or Legacy updater.
 | JVSIO2USB | Verified Reflex Adapt GitHub release descriptors and UF2 assets | None | Firmware, rollback, and recovery; settings are on the adapter's own menus |
 | Adapt V1 / Legacy | Exact-tag, size, and SHA256-verified assets from `Reflex-Adapt-Legacy` | Complete 346-file Legacy set | MPG or Legacy firmware selection plus MiSTer USB support |
 
+The development Manager also offers **Modern2USB local pair update** when a
+Modern2USB management port is connected. Choose a local directory containing
+`pair.json` and both files named by that manifest, or a published pair when one
+exists. With `--offline` only the local choice is offered. It validates hashes,
+versions, RP2040 stage-3/layout and ESP32 application identity, then uses the
+adapter's Web Config portal to install ESP32 first, then its USB management
+serial port to install RP2040. Open Web
+Config on the adapter and enter its displayed private IPv4 address and code;
+after the ESP32 restarts, open Web Config again and enter the new code. The
+Manager checks that both sessions report the same RP2040 UID, requires ESP32
+health confirmation, and confirms the RP2040's accepted size and CRC after
+restart. A staged image or failed check stops the process for inspection.
+
+This path uses the current unsigned development policy: pair hashes detect
+accidental mismatches but do not authenticate a package. It requires a local
+network connection and a running portal; it does not provide ESP32 UART recovery.
+The exact pair still needs hardware qualification. Published pairs use the
+separate `modern2usb-pair-release.json` descriptor and three separate assets;
+older Managers ignore this descriptor and continue using their existing catalog.
+Generate a candidate with `generate_modern_pair_descriptor.py <pair-directory>
+--tag <explicit-tag> --output <pair-directory>/modern2usb-pair-release.json`.
+
 Classic2USB and JVSIO2USB firmware becomes installable when its GitHub release
 includes the generated `adapt-manager-release.json` descriptor
 (`generate_release_descriptor.py --product`). Both products publish to the same
@@ -227,7 +249,7 @@ supports multiple firmware backends and product families.
 
 ## Adding Adapt Products
 
-JVSIO2USB and later products should extend this manager instead of
+MODERN2USB, JVSIO2USB, and later products should extend this manager instead of
 shipping additional updater scripts or Downloader databases. Each product adds:
 
 1. A stable product ID, USB detection identity, display name, and installer

@@ -7,6 +7,10 @@ struct PadButton;
 namespace menu_main_display_internal {
 
 bool didControllerNamesChange();
+uint8_t displayPlayerCount();
+#if defined(ADAPT_CAP_MULTI_SOURCE_CONTROLLER_INPUT)
+uint8_t collectMultiSourceHomePlayers(uint8_t* players);
+#endif
 bool shouldShowAutoDetectScanning(uint8_t connectedCount);
 bool shouldShowMultiControllerNameList();
 void renderAutoDetectScanningStatus();

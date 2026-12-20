@@ -83,7 +83,7 @@ void TurboController::resetTracking() {
     last_physical_buttons[i] = 0;
 #if !defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
     for (uint8_t button = 0; button < TURBO_BTN_COUNT; button++) {
-      press_start_ms[i][button] = 0;
+      press_start_us[i][button] = 0;
     }
 #endif
   }
@@ -119,8 +119,9 @@ const TurboButtonConfig& TurboController::getButtonConfig() {
 }
 
 void TurboController::setButtonRate(TurboButton btn, TurboRate rate) {
-  if (btn < TURBO_BTN_COUNT && button_rates[btn] != rate) {
-    button_rates[btn] = rate;
+  const TurboRate sanitized = sanitizeTurboRate(rate);
+  if (btn < TURBO_BTN_COUNT && button_rates[btn] != sanitized) {
+    button_rates[btn] = sanitized;
     refreshEnabledState();
     resetTracking();
   }
@@ -142,20 +143,26 @@ bool __not_in_flash_func(TurboController::hasAnyEnabled)() {
 // this player already holds, so a chord stays in step as it did on the old
 // shared clock; if those are in their off phase, they restart with it.
 uint32_t TurboController::startPressPhase(uint8_t device, TurboButton btn) {
-  const uint32_t now = millis();
-  const uint16_t interval = getTurboIntervalMs(button_rates[btn]);
-  if (interval == 0) return now;
+  const uint32_t now = micros();
+  const uint16_t togglesPerSecond =
+      turboToggleRateHz(static_cast<uint8_t>(getTurboBaseRate(button_rates[btn])));
+  if (togglesPerSecond == 0) return now;
   for (uint8_t pass = 0; pass < 2; pass++) {
     for (uint8_t j = 0; j < TURBO_BTN_COUNT; j++) {
       const uint32_t mask = getTurboButtonMask((TurboButton)j);
       if (j == btn || mask == 0 || (raw_held_buttons[device] & mask) == 0 ||
-          getTurboIntervalMs(button_rates[j]) != interval) {
+          turboToggleRateHz(static_cast<uint8_t>(getTurboBaseRate(button_rates[j]))) !=
+              togglesPerSecond) {
         continue;
       }
       if (pass == 1) {
-        press_start_ms[device][j] = now;
-      } else if ((((now - press_start_ms[device][j]) / interval) & 1u) == 0) {
-        return press_start_ms[device][j];
+        press_start_us[device][j] = now;
+      } else {
+        turboAdvanceEpochUs(press_start_us[device][j], now);
+        const uint32_t elapsedUs = now - press_start_us[device][j];
+        if ((turboToggleCountForElapsedUs(elapsedUs, togglesPerSecond) & 1u) == 0) {
+          return press_start_us[device][j];
+        }
       }
     }
   }
@@ -190,7 +197,7 @@ void TurboController::updateRawButtons(uint8_t device, uint32_t current_buttons)
         turbo_state[i] = true;
 #else
         if (latched_buttons[device] & mask) {
-          press_start_ms[device][i] = startPressPhase(device, (TurboButton)i);
+          press_start_us[device][i] = startPressPhase(device, (TurboButton)i);
         }
 #endif
       }
@@ -204,7 +211,7 @@ void TurboController::updateRawButtons(uint8_t device, uint32_t current_buttons)
 #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
         button_phase_start_us[i] = micros();
 #else
-        press_start_ms[device][i] = startPressPhase(device, (TurboButton)i);
+        press_start_us[device][i] = startPressPhase(device, (TurboButton)i);
 #endif
       }
       raw_held_buttons[device] |= mask;
@@ -253,11 +260,7 @@ uint16_t TurboController::getEnabledButtonsMask() {
 
 void TurboController::setAllRates(const uint8_t* rates) {
   for (uint8_t i = 0; i < TURBO_BTN_COUNT; i++) {
-    if (rates[i] < TURBO_RATE_LAST) {
-      button_rates[i] = (TurboRate)rates[i];
-    } else {
-      button_rates[i] = TURBO_OFF;
-    }
+    button_rates[i] = sanitizeTurboRate(rates[i]);
   }
   refreshEnabledState();
   resetTracking();
@@ -293,20 +296,22 @@ uint32_t TurboController::applyTurbo(uint8_t device, uint32_t current_buttons) {
     if (mask == 0) continue;
 
     if (raw_held_buttons[device] & mask) {
-#if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
       const uint16_t togglesPerSecond =
           turboToggleRateHz(static_cast<uint8_t>(getTurboBaseRate(button_rates[i])));
       if (togglesPerSecond != 0) {
-        const uint32_t elapsedUs = micros() - button_phase_start_us[i];
+        const uint32_t nowUs = micros();
+#if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
+        turboAdvanceEpochUs(button_phase_start_us[i], nowUs);
+        const uint32_t elapsedUs = nowUs - button_phase_start_us[i];
         turbo_state[i] = (turboToggleCountForElapsedUs(
             elapsedUs, togglesPerSecond) & 1u) == 0;
-      }
 #else
-      // On for one interval from this player's press, then off for one.
-      const uint16_t interval = getTurboIntervalMs(button_rates[i]);
-      const uint32_t elapsedMs = millis() - press_start_ms[device][i];
-      turbo_state[i] = interval == 0 || ((elapsedMs / interval) & 1u) == 0;
+        turboAdvanceEpochUs(press_start_us[device][i], nowUs);
+        const uint32_t elapsedUs = nowUs - press_start_us[device][i];
+        turbo_state[i] = (turboToggleCountForElapsedUs(
+            elapsedUs, togglesPerSecond) & 1u) == 0;
 #endif
+      }
       if (turbo_state[i]) {
         output_buttons |= mask;
       } else {

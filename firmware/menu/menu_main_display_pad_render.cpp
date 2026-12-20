@@ -52,10 +52,13 @@
 #ifdef ENABLE_INPUT_JVS
 #include "../input/jvs/jvs_host_runtime.h"
 #include "menu_jvs_driving_home.h"
-#if defined(ADAPT_CAP_JVS_INPUT_STATUS)
+#if defined(ADAPT_CAP_JVS_MASTER_INGRESS)
 #include "../input/jvs/jvs_analog_range_runtime.h"
 #include "../input/jvs/jvs_panel_map.h"
 #endif
+#endif
+#if defined(ADAPT_CAP_JVS_DUAL_ROLE)
+#include "../features/jvs_dual_role/jvs_dual_role_runtime.h"
 #endif
 
 #include <cstdio>
@@ -1747,8 +1750,16 @@ void drawPadLayoutPreview(const PadButton* layout, uint8_t layoutCount,
   drawPadLayoutState(layout, layoutCount, state, colOffset, rowOffset, false);
 }
 
-#if defined(ADAPT_CAP_JVS_INPUT_STATUS)
+#if defined(ADAPT_CAP_JVS_MASTER_INGRESS)
 namespace {
+
+bool jvsLiveAnalogBusActive() {
+#if defined(ADAPT_CAP_JVS_DUAL_ROLE)
+  return jvsDualRoleIsMaster();
+#else
+  return deviceMode == RZORD_JVS;
+#endif
+}
 
 uint8_t getJvsioVisiblePanelButtons() {
 #ifdef ENABLE_INPUT_JVS
@@ -1860,7 +1871,7 @@ bool jvsAnalogMovementDetected(const JvsHostState& state, const JvsBoardInfo& bo
   static uint8_t lastBits = 0;
   static uint16_t lastValues[kJvsMaxAnalogChannels] = {};
 
-  if (deviceMode != RZORD_JVS ||
+  if (!jvsLiveAnalogBusActive() ||
       !isJvsHostSyncedRecently(1500) ||
       state.analog_channels == 0) {
     initialized = false;
@@ -1929,7 +1940,11 @@ bool renderJvsLiveAnalogHome(bool forceRedraw, bool* forceNormalRedraw) {
        jvsAnalogConfigMatchesBoard(analogConfig, board.io_id,
                                   state.analog_channels, board.analog_bits));
   const bool analogOnBus =
-      deviceMode == RZORD_JVS &&
+#if defined(ADAPT_CAP_JVS_DUAL_ROLE)
+      jvsDualRoleIsMaster() &&
+#else
+      (deviceMode == RZORD_JVS) &&
+#endif
       isJvsHostSyncedRecently(1500) &&
       state.analog_channels != 0;
   // Without usable routes USB stays neutral, and the controls' own movement only
@@ -2093,6 +2108,12 @@ bool renderJvsLiveAnalogHome(bool forceRedraw, bool* forceNormalRedraw) {
   return true;
 }
 
+}  // namespace
+#endif
+
+#if defined(ADAPT_CAP_JVS_INPUT_STATUS)
+namespace {
+
 void renderJvsioNoCabinetHint(bool forceRedraw) {
   static bool hintShown = false;
   if (!forceRedraw && hintShown) return;
@@ -2226,7 +2247,7 @@ void renderJvsioHomeMapping(const PadButton* inputLayout,
 #ifdef ENABLE_INPUT_JVS
 bool renderJvsDebugPanel(bool force) {
   (void)force;
-#if defined(ADAPT_CAP_JVS_INPUT_STATUS)
+#if defined(ADAPT_CAP_JVS_MASTER_INGRESS)
   return false;
 #else
   if (deviceMode != RZORD_JVS) {
@@ -2278,10 +2299,27 @@ bool renderJvsDebugPanel(bool force) {
 bool didControllerNamesChange() {
   static char lastDisplayedControllerType[MAX_USB_OUT][16] = {};
   bool changed = false;
+#ifdef ENABLE_INPUT_USB_BT
+  static bool lastSinglePlayer = false;
+  static uint8_t lastActivePlayer = USB_BT_COMPOSITE_NO_SLOT;
+  const bool singlePlayer = usbBtSinglePlayerOutput();
+  const uint8_t activePlayer = singlePlayer ? usbBtActivePlayer() : USB_BT_COMPOSITE_NO_SLOT;
+  changed = singlePlayer != lastSinglePlayer || activePlayer != lastActivePlayer;
+  lastSinglePlayer = singlePlayer;
+  lastActivePlayer = activePlayer;
+#endif
+  const uint8_t playerCount = displayPlayerCount();
   for (uint8_t player = 0; player < MAX_USB_OUT; ++player) {
     const char* currentType = "";
-    if (player < homeVisiblePlayerCount() && controllerFrameConst(player).connected) {
+    if (player < playerCount && controllerFrameConst(player).connected
+#ifdef ENABLE_INPUT_USB_BT
+        && (!singlePlayer || player == activePlayer)
+#endif
+    ) {
       currentType = controllerFrameConst(player).controller_type_name;
+#ifdef ENABLE_INPUT_USB_BT
+      if (singlePlayer && currentType[0] == '\0') currentType = "Connected";
+#endif
     }
     if (std::strncmp(lastDisplayedControllerType[player], currentType,
                      sizeof(lastDisplayedControllerType[player])) != 0) {
@@ -2330,9 +2368,46 @@ void drawFishingIndicators(const controller_state_t& frame, const PadButton* lay
 }
 #endif
 
+#if defined(ENABLE_INPUT_DREAMCAST) && defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
+void drawDreamcastFishingIndicators(const controller_state_t& frame, const PadButton* layout,
+                                    uint8_t count, uint8_t colOffset) {
+  home_pad_geometry::Origin origin(layout, count, ReflexPad5x7);
+  const int z = 1 + (int(frame.motion_z) + 128) * 20 / 255;
+  const int fill = (int(frame.reel_speed) * 21 + 254) / 255;
+  const int stickX = int(frame.LX) * 3 / 127, stickY = int(frame.LY) * 3 / 127;
+  const int rodX = int(frame.RX) * 3 / 127, rodY = int(frame.RY) * 3 / 127;
+  for (int bar = 0; bar < 2; ++bar) {
+    display.setCursor(colOffset + bar * 37, kHomePadRowOffset);
+    for (int x = 0; x < 23; ++x) {
+      const bool ink = x == 0 || x == 22 || (bar == 0 ? x == z : x <= fill);
+      display.ssd1306WriteRamBuf(ink ? 0x3E : 0x22);
+    }
+  }
+  for (int page = 1; page < 4; ++page) {
+    display.setCursor(colOffset + 24, kHomePadRowOffset + page);
+    for (int x = -5; x <= 5; ++x) {
+      uint8_t bits = 0;
+      for (int bit = 0; bit < 8; ++bit) {
+        const int row = page * 8 + bit;
+        const bool stick = row < 20;
+        const int y = row - (stick ? 13 : 25);
+        const int radius2 = x*x + y*y;
+        const int dotX = stick ? stickX : rodX;
+        const int dotY = stick ? stickY : rodY;
+        if ((radius2 >= 20 && radius2 <= 29) ||
+            (x >= dotX-1 && x <= dotX+1 && y >= dotY-1 && y <= dotY+1)) {
+          bits |= uint8_t(1u << bit);
+        }
+      }
+      display.ssd1306WriteRamBuf(bits);
+    }
+  }
+}
+#endif
+
 void updateRealtimeButtons() {
   // KB+Mouse 1P still shows a connected port 2 (home_visible_players.h).
-  const uint8_t max_devices = homeVisiblePlayerCount();
+  const uint8_t max_devices = displayPlayerCount();
   static uint32_t lastButtonState[2] = { 0, 0 };
   static const PadButton* currentLayout[2] = { nullptr, nullptr };
   static uint8_t currentLayoutCount[2] = { 0, 0 };
@@ -2381,22 +2456,10 @@ void updateRealtimeButtons() {
     primaryPhysicalPlayer = 1;
   }
 #if defined(ADAPT_CAP_MULTI_SOURCE_CONTROLLER_INPUT)
-  uint8_t modern2usbVisiblePlayers[2] = { 0xFF, 0xFF };
-  for (uint8_t logical = 0;
-       logical < max_devices && logical < MAX_USB_OUT;
-       ++logical) {
-    if (!controllerFrameConst(logical).connected) {
-      continue;
-    }
-    if (modern2usbVisiblePlayers[0] == 0xFF) {
-      modern2usbVisiblePlayers[0] = logical;
-    } else {
-      modern2usbVisiblePlayers[1] = logical;
-      break;
-    }
-  }
-  const bool modern2usbPrimaryConnected = modern2usbVisiblePlayers[0] != 0xFF;
-  const bool modern2usbSecondaryConnected = modern2usbVisiblePlayers[1] != 0xFF;
+  uint8_t modern2usbVisiblePlayers[MAX_USB_OUT];
+  const uint8_t visiblePlayers = collectMultiSourceHomePlayers(modern2usbVisiblePlayers);
+  const bool modern2usbPrimaryConnected = visiblePlayers >= 1;
+  const bool modern2usbSecondaryConnected = visiblePlayers >= 2;
   if (modern2usbPrimaryConnected) {
     // Preserve host slot assignment while compacting whichever players are
     // present into the OLED's two physical-pad positions.
@@ -2419,9 +2482,8 @@ void updateRealtimeButtons() {
     shouldShowVirtualOutputPad(deviceMode, effectiveOutputMode) &&
     ((max_devices == 1) || !showPhysicalSecondPad);
 #if defined(ADAPT_CAP_MULTI_SOURCE_CONTROLLER_INPUT)
-  // MODERN2USB's home view represents stable logical players, not an input/output
-  // comparison. Center a lone controller and move it left when any second
-  // logical player is connected, including a mixed USB/BT slot above P2.
+  // Center one visible logical player. Multi-player modes can display a second
+  // pad from any USB or Bluetooth slot.
   showOutputVirtualPad = false;
   showPhysicalSecondPad = modern2usbPrimaryConnected && modern2usbSecondaryConnected;
 #endif
@@ -2439,6 +2501,9 @@ void updateRealtimeButtons() {
   const uint8_t primaryPadColOffset = showHomeAnalogGauge
     ? homeAnalogGaugePadColumnOffset(deviceMode,controllerFrameConst(primaryPhysicalPlayer))
     : (centerOutputVirtualPad ? kCenteredPadColOffset : 0);
+  // Even when centered, the primary layout comes from the physical player.
+  // Use the same direction artwork for the first paint and each input update.
+  const bool usePrimaryJoystick = shouldUseArcadeJoystickForPrimaryPad();
   bool showSecondPad = (showOutputVirtualPad && !centerOutputVirtualPad) || showPhysicalSecondPad;
   bool forceRedraw = padDisplayNeedsRedraw;
   if (forceRedraw) {
@@ -2493,7 +2558,19 @@ void updateRealtimeButtons() {
   if (xboxAuthOverlayExited) {
     forceRedraw = true;
   }
+#endif
 
+#if defined(ADAPT_CAP_JVS_MASTER_INGRESS)
+  bool jvsAnalogPanelExited = false;
+  if (renderJvsLiveAnalogHome(forceRedraw, &jvsAnalogPanelExited)) {
+    return;
+  }
+  if (jvsAnalogPanelExited) {
+    forceRedraw = true;
+  }
+#endif
+
+#if defined(ADAPT_CAP_MULTI_SOURCE_CONTROLLER_INPUT)
   if (!modern2usbPrimaryConnected &&
       renderModern2UsbNoControllerHint(forceRedraw)) {
     lastDeviceMode = deviceMode;
@@ -2544,14 +2621,6 @@ void updateRealtimeButtons() {
 #endif
 
 #if defined(ADAPT_CAP_JVS_INPUT_STATUS)
-  bool jvsAnalogPanelExited = false;
-  if (renderJvsLiveAnalogHome(forceRedraw, &jvsAnalogPanelExited)) {
-    return;
-  }
-  if (jvsAnalogPanelExited) {
-    forceRedraw = true;
-  }
-
   const bool jvsioBoardKnown = hasJvsioBoardIdentity();
   if (deviceMode == RZORD_JVS && !controllerFrameConst(0).connected && !jvsioBoardKnown) {
     renderJvsioNoCabinetHint(forceRedraw);
@@ -2761,9 +2830,7 @@ void updateRealtimeButtons() {
                            0,
                            primaryPadColOffset,
                            kHomePadRowOffset,
-                           centerOutputVirtualPad ?
-                             shouldUseArcadeJoystickForSecondaryPad(true, false, effectiveOutputMode) :
-                             shouldUseArcadeJoystickForPrimaryPad(),
+                           usePrimaryJoystick,
                            useCenteredLabels,
                            effectiveOutputMode,
                            max_devices > primaryPhysicalPlayer ? &controllerFrameConst(primaryPhysicalPlayer) : nullptr);
@@ -3006,6 +3073,9 @@ void updateRealtimeButtons() {
     if (homeLayoutNeedsRedraw) last = {};
     const bool canShowStick = twoPhysicalPads && frame && frame->connected &&
         frame->HAS_ANALOG_STICK_MAIN && currentLayout[slot] && !isDreamcastWheelFrame(frame)
+#ifdef ENABLE_INPUT_DREAMCAST
+        && currentLayout[slot] != fishing_pad_art::dreamcast
+#endif
 #ifdef ENABLE_INPUT_PSX
         && currentLayout[slot] != menu_pad_layouts_internal::padLayoutPSXJogcon
         && currentLayout[slot] != fishing_pad_art::layout && !isNeGconFrame(frame)
@@ -3040,6 +3110,26 @@ void updateRealtimeButtons() {
   } else {
     homeAnalogGaugeReset();
   }
+#if defined(ENABLE_INPUT_DREAMCAST) && defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
+  struct RodState { int16_t lx, ly, rx, ry; int8_t z; uint8_t reel; bool valid; };
+  static RodState rods[2] = {};
+  for (uint8_t slot = 0; slot < 2; ++slot) {
+    const auto* frame = slot == 0 ? primaryAnalogFrame : secondaryAnalogFrame;
+    auto& last = rods[slot];
+    if (currentLayout[slot] != fishing_pad_art::dreamcast || !frame || !frame->connected ||
+        (slot == 1 && !showPhysicalSecondPad)) {
+      last.valid = false;
+      continue;
+    }
+    if (homeLayoutNeedsRedraw || !last.valid || last.lx != frame->LX || last.ly != frame->LY ||
+        last.rx != frame->RX || last.ry != frame->RY || last.z != frame->motion_z ||
+        last.reel != frame->reel_speed) {
+      drawDreamcastFishingIndicators(*frame, currentLayout[slot], currentLayoutCount[slot],
+                                    slot == 0 ? primaryPadColOffset : kSecondPadColOffset);
+      last = {frame->LX, frame->LY, frame->RX, frame->RY, frame->motion_z, frame->reel_speed, true};
+    }
+  }
+#endif
 #if defined(ENABLE_INPUT_PSX) && defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
   struct FishingDrawState { int16_t x=0, y=0, speed=0; bool valid=false; };
   static FishingDrawState fishingDraw[2];
@@ -3176,7 +3266,6 @@ void updateRealtimeButtons() {
 
   display.setFont(ReflexPad5x7);
   const uint8_t primaryColOffset = primaryPadColOffset;
-  const bool usePrimaryJoystick = shouldUseArcadeJoystickForPrimaryPad();
   const bool usePrimaryLabels =
     centerOutputVirtualPad &&
     shouldUseCenteredOutputButtonLabels();

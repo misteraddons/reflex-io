@@ -12,28 +12,29 @@
 // cdi_uart_rx //
 // ----------- //
 
-#define cdi_uart_rx_wrap_target 0
-#define cdi_uart_rx_wrap 8
+#define cdi_uart_rx_wrap_target 1
+#define cdi_uart_rx_wrap 9
 #define cdi_uart_rx_pio_version 0
 
 static const uint16_t cdi_uart_rx_program_instructions[] = {
+    0x20a0, //  0: wait   1 pin, 0
             //     .wrap_target
-    0x2020, //  0: wait   0 pin, 0
-    0xea26, //  1: set    x, 6                   [10]
-    0x4001, //  2: in     pins, 1
-    0x0642, //  3: jmp    x--, 2                 [6]
-    0x00c8, //  4: jmp    pin, 8
-    0xc014, //  5: irq    nowait 4 rel
-    0x20a0, //  6: wait   1 pin, 0
-    0x0000, //  7: jmp    0
-    0x8020, //  8: push   block
+    0x2020, //  1: wait   0 pin, 0
+    0xea26, //  2: set    x, 6                   [10]
+    0x4001, //  3: in     pins, 1
+    0x0643, //  4: jmp    x--, 3                 [6]
+    0x00c9, //  5: jmp    pin, 9
+    0xc014, //  6: irq    nowait 4 rel
+    0x20a0, //  7: wait   1 pin, 0
+    0x0001, //  8: jmp    1
+    0x8020, //  9: push   block
             //     .wrap
 };
 
 #if !PICO_NO_HARDWARE
 static const struct pio_program cdi_uart_rx_program = {
     .instructions = cdi_uart_rx_program_instructions,
-    .length = 9,
+    .length = 10,
     .origin = -1,
     .pio_version = cdi_uart_rx_pio_version,
 #if PICO_PIO_VERSION > 0

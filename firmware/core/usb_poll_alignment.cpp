@@ -613,11 +613,127 @@ extern "C" void adapt_usb_input_xfer_complete(uint8_t output_slot,
 
 void usbPollAlignmentNoteRawReport(uint8_t, uint8_t) {}
 void usbPollAlignmentNoteInputObserved(uint8_t) {}
-void usbPollAlignmentNoteSubmit(uint8_t) {}
 void usbPollAlignmentNoteUpstreamSof(uint32_t) {}
-void usbPollAlignmentNoteUpstreamComplete(uint8_t, bool) {}
 bool usbPollAlignmentUsesSof() { return false; }
-bool usbPollAlignmentHandleSerialCommand(const char*, Print&) { return false; }
 extern "C" void adapt_usb_input_xfer_complete(uint8_t, bool) {}
+
+#if defined(ENABLE_PS4_USB_COMPLETION_BENCH)
+#include "../output/output_runtime_state.h"
+#include <hardware/sync.h>
+#include <cstring>
+
+namespace {
+// Core 0 owns submission and TinyUSB callbacks. The serial reader snapshots
+// both with its IRQ masked, then prints after restoring it.
+volatile uint32_t ps4UsbSubmissions = 0;
+volatile uint32_t ps4UsbCompletions = 0;
+volatile uint32_t ps4UsbFailures = 0;
+volatile uint32_t ps4UsbLastCompletionMs = 0;
+
+// PS4 gameplay report offsets include the report ID at byte zero.
+constexpr uint8_t kPs4ReportSize = 64;
+constexpr uint8_t kPs4DigitalR2Offset = 6;
+constexpr uint8_t kPs4DigitalR2Bit = 0x08;
+constexpr uint8_t kPs4AnalogR2Offset = 9;
+
+struct CompletedPs4Report {
+  uint32_t sequence;
+  uint32_t atMs;
+  uint8_t data[kPs4ReportSize];
+};
+
+CompletedPs4Report lastPs4Report{};
+CompletedPs4Report r2AssertedReport{};
+CompletedPs4Report r2ReleasedReport{};
+
+uint8_t ps4R2State(const uint8_t* report) {
+  return (report[kPs4DigitalR2Offset] & kPs4DigitalR2Bit) |
+      (report[kPs4AnalogR2Offset] != 0);
+}
+
+void printPs4CompletedReport(Print& out, const char* kind,
+                             const CompletedPs4Report& report) {
+  if (report.sequence == 0) return;
+  constexpr char hex[] = "0123456789ABCDEF";
+  char data[2 * kPs4ReportSize + 1];
+  for (uint8_t i = 0; i < kPs4ReportSize; ++i) {
+    data[2 * i] = hex[report.data[i] >> 4];
+    data[2 * i + 1] = hex[report.data[i] & 0x0f];
+  }
+  data[2 * kPs4ReportSize] = '\0';
+  out.print(F("PS4HID KIND="));
+  out.print(kind);
+  out.print(F(" CMP="));
+  out.print(report.sequence);
+  out.print(F(" MS="));
+  out.print(report.atMs);
+  out.print(F(" DATA="));
+  out.println(data);
+}
+}
+
+void usbPollAlignmentNoteSubmit(uint8_t) {
+  if (get_effective_output_mode() == OUTPUT_PS4) ++ps4UsbSubmissions;
+}
+
+void usbPollAlignmentNoteUpstreamComplete(uint8_t outputSlot, bool success) {
+  if (outputSlot != 0 || get_effective_output_mode() != OUTPUT_PS4) return;
+  if (success) {
+    ++ps4UsbCompletions;
+    ps4UsbLastCompletionMs = millis();
+  } else {
+    ++ps4UsbFailures;
+  }
+}
+
+void ps4UsbBenchCaptureComplete(uint8_t instance, const uint8_t* report, uint16_t size) {
+  if (instance != 0 || get_effective_output_mode() != OUTPUT_PS4 ||
+      size != kPs4ReportSize || report[0] != 0x01) return;
+
+  const uint8_t previousR2 = ps4R2State(lastPs4Report.data);
+  const uint8_t currentR2 = ps4R2State(report);
+  lastPs4Report.sequence = ps4UsbCompletions;
+  lastPs4Report.atMs = ps4UsbLastCompletionMs;
+  std::memcpy(lastPs4Report.data, report, sizeof(lastPs4Report.data));
+  if (previousR2 == currentR2) return;
+  if (currentR2) r2AssertedReport = lastPs4Report;
+  else r2ReleasedReport = lastPs4Report;
+}
+
+bool usbPollAlignmentHandleSerialCommand(const char* command, Print& out) {
+  if (serialTextEqualsExact(command, "USBOUT REPORTS")) {
+    const uint32_t irq = save_and_disable_interrupts();
+    const CompletedPs4Report last = lastPs4Report;
+    const CompletedPs4Report asserted = r2AssertedReport;
+    const CompletedPs4Report released = r2ReleasedReport;
+    restore_interrupts(irq);
+    printPs4CompletedReport(out, "LAST", last);
+    printPs4CompletedReport(out, "R2_ASSERT", asserted);
+    printPs4CompletedReport(out, "R2_RELEASE", released);
+    return true;
+  }
+  if (!serialTextEqualsExact(command, "USBOUT STATUS")) return false;
+  const uint32_t irq = save_and_disable_interrupts();
+  const uint32_t submissions = ps4UsbSubmissions;
+  const uint32_t completions = ps4UsbCompletions;
+  const uint32_t failures = ps4UsbFailures;
+  const uint32_t completionAgeMs = completions ? millis() - ps4UsbLastCompletionMs : 0;
+  restore_interrupts(irq);
+
+  out.print(F("USBOUT SUB="));
+  out.print(submissions);
+  out.print(F(" CMP="));
+  out.print(completions);
+  out.print(F(" FAIL="));
+  out.print(failures);
+  out.print(F(" CMP_AGE_MS="));
+  out.println(completionAgeMs);
+  return true;
+}
+#else
+void usbPollAlignmentNoteSubmit(uint8_t) {}
+void usbPollAlignmentNoteUpstreamComplete(uint8_t, bool) {}
+bool usbPollAlignmentHandleSerialCommand(const char*, Print&) { return false; }
+#endif
 
 #endif

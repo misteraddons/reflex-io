@@ -413,11 +413,12 @@ bool __not_in_flash_func(RZInputSnes::poll)() {
       setSnesPadDebugRaw(i, sc.currentState.id, sc.currentState.digital, sc.currentState.extended);
 
       // A mixed slot keeps its assigned pad type through a reconnect; an SNES
-      // slot also keeps a mouse its own reader identified.
+      // slot also keeps an NTT Data keypad and a mouse its own reader identified.
       const uint8_t internalMode = getInternalMode();
       if (singlePort &&
           ((internalMode == 1 && sc.deviceType() != SNES_DEVICE_NES) ||
            (internalMode == 2 && sc.deviceType() != SNES_DEVICE_PAD &&
+            sc.deviceType() != SNES_DEVICE_NTT &&
             !port_mouse_sample[port]) ||
            (internalMode == 3 && sc.deviceType() != SNES_DEVICE_VB))) {
         if (frame.connected && confirmDisconnect(i)) {

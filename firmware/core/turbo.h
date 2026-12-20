@@ -50,41 +50,46 @@ enum TurboButton : uint8_t {
 #define TURBO_ENUMS_DEFINED
 #endif
 
+inline constexpr TurboRate sanitizeTurboRate(uint8_t raw) {
+  if (raw == TURBO_ULTRA) return TURBO_MAX;
+  if (raw == TURBO_ULTRA_LATCHED) return TURBO_MAX_LATCHED;
+  if (raw >= TURBO_RATE_LAST) return TURBO_OFF;
+  return static_cast<TurboRate>(raw);
+}
+
 inline const char* getTurboRateName(TurboRate rate) {
-  switch (rate) {
+  switch (sanitizeTurboRate(rate)) {
     case TURBO_OFF:    return "Off";
     case TURBO_SLOW:   return "Slow";
     case TURBO_MEDIUM: return "Med";
     case TURBO_FAST:   return "Fast";
     case TURBO_MAX:    return "Max";
-    case TURBO_ULTRA:  return "Ultra";
     case TURBO_SLOW_LATCHED:   return "Slow Latched";
     case TURBO_MEDIUM_LATCHED: return "Med Latched";
     case TURBO_FAST_LATCHED:   return "Fast Latched";
     case TURBO_MAX_LATCHED:    return "Max Latched";
-    case TURBO_ULTRA_LATCHED:  return "Ultra Latched";
     default:           return "?";
   }
 }
 
 inline const char* getTurboRateFullName(TurboRate rate) {
-  switch (rate) {
+  switch (sanitizeTurboRate(rate)) {
     case TURBO_OFF:    return "Off";
     case TURBO_SLOW:   return "12.5Hz";
     case TURBO_MEDIUM: return "15Hz";
     case TURBO_FAST:   return "20Hz";
     case TURBO_MAX:    return "30Hz";
-    case TURBO_ULTRA:  return "60Hz";
     case TURBO_SLOW_LATCHED:   return "12.5Hz Latched";
     case TURBO_MEDIUM_LATCHED: return "15Hz Latched";
     case TURBO_FAST_LATCHED:   return "20Hz Latched";
     case TURBO_MAX_LATCHED:    return "30Hz Latched";
-    case TURBO_ULTRA_LATCHED:  return "60Hz Latched";
     default:           return "?";
   }
 }
 
-inline constexpr TurboRate turbo_rate_menu_order[TURBO_RATE_LAST] = {
+inline constexpr uint8_t TURBO_RATE_MENU_COUNT = 9;
+
+inline constexpr TurboRate turbo_rate_menu_order[TURBO_RATE_MENU_COUNT] = {
   TURBO_OFF,
   TURBO_SLOW,
   TURBO_SLOW_LATCHED,
@@ -93,18 +98,17 @@ inline constexpr TurboRate turbo_rate_menu_order[TURBO_RATE_LAST] = {
   TURBO_FAST,
   TURBO_FAST_LATCHED,
   TURBO_MAX,
-  TURBO_MAX_LATCHED,
-  TURBO_ULTRA,
-  TURBO_ULTRA_LATCHED
+  TURBO_MAX_LATCHED
 };
 
 inline TurboRate getTurboRateForMenuIndex(uint8_t index) {
-  return (index < TURBO_RATE_LAST) ? turbo_rate_menu_order[index] : TURBO_OFF;
+  return (index < TURBO_RATE_MENU_COUNT) ? turbo_rate_menu_order[index] : TURBO_OFF;
 }
 
 inline uint8_t getTurboMenuIndexForRate(TurboRate rate) {
-  for (uint8_t i = 0; i < TURBO_RATE_LAST; ++i) {
-    if (turbo_rate_menu_order[i] == rate) {
+  const TurboRate sanitized = sanitizeTurboRate(rate);
+  for (uint8_t i = 0; i < TURBO_RATE_MENU_COUNT; ++i) {
+    if (turbo_rate_menu_order[i] == sanitized) {
       return i;
     }
   }
@@ -120,23 +124,22 @@ inline bool isTurboRateLatched(TurboRate rate) {
 }
 
 inline TurboRate getTurboBaseRate(TurboRate rate) {
-  switch (rate) {
+  switch (sanitizeTurboRate(rate)) {
     case TURBO_SLOW_LATCHED:   return TURBO_SLOW;
     case TURBO_MEDIUM_LATCHED: return TURBO_MEDIUM;
     case TURBO_FAST_LATCHED:   return TURBO_FAST;
     case TURBO_MAX_LATCHED:    return TURBO_MAX;
-    case TURBO_ULTRA_LATCHED:  return TURBO_ULTRA;
-    default:                   return rate;
+    default:                   return sanitizeTurboRate(rate);
   }
 }
 
+// Nominal half-period (ms) per phase transition for visual/test consumers.
 inline uint16_t getTurboIntervalMs(TurboRate rate) {
   switch (getTurboBaseRate(rate)) {
-    case TURBO_SLOW:   return 5 * FRAME_MS;
-    case TURBO_MEDIUM: return 4 * FRAME_MS;
-    case TURBO_FAST:   return 3 * FRAME_MS;
-    case TURBO_MAX:    return 2 * FRAME_MS;
-    case TURBO_ULTRA:  return 1 * FRAME_MS;
+    case TURBO_SLOW:   return 40;  // 12.5 Hz = 80 ms cycle
+    case TURBO_MEDIUM: return 33;  // 15 Hz   = 66.67 ms cycle
+    case TURBO_FAST:   return 25;  // 20 Hz   = 50 ms cycle
+    case TURBO_MAX:    return 17;  // 30 Hz   = 33.33 ms cycle
     default:           return 0;
   }
 }
@@ -239,7 +242,7 @@ private:
   // When each player's turbo button began its pulses: at its press, or its
   // latch switching on, pressed, so a tap is never lost to an off phase.
   // Same-rate buttons held together share one start (startPressPhase()).
-  uint32_t press_start_ms[MAX_USB_OUT][TURBO_BTN_COUNT];
+  uint32_t press_start_us[MAX_USB_OUT][TURBO_BTN_COUNT];
   uint32_t startPressPhase(uint8_t device, TurboButton btn);
 #endif
 

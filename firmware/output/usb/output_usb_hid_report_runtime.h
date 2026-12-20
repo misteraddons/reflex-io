@@ -4,6 +4,7 @@
 // This stays header-only so it can reuse the existing output report state,
 // auth helpers, and autodetect hooks that still live in out_usb.h.
 
+#include "../auth/auth_status.h"
 #include "../auth/ps_auth_dongle_runtime.h"
 #include "output_usb_product_association.h"
 #if defined(ADAPT_FEATURE_HOST_CAPTURE)
@@ -49,9 +50,9 @@ uint16_t hid_device_get_report_callback(uint8_t itf, uint8_t report_id, hid_repo
   switch (effectiveOutputMode) {
     case OUTPUT_PS4:
       if (report_type == HID_REPORT_TYPE_FEATURE) {
-        const bool useStoredPs4Keys =
-          (effectiveOutputMode == OUTPUT_PS4) && ps4Auth.isReady();
-        if (!useStoredPs4Keys) {
+        const bool useStoredPs4Keys = ps4OutputAllowsStoredKeys() && ps4Auth.isReady();
+        // Hold the console's gamepad definition constant across bench runs.
+        if (!useStoredPs4Keys && (ps4OutputAllowsStoredKeys() || report_id != 0x03)) {
           const uint16_t dongleResponse =
             ps_auth_dongle_handle_get_report(report_id, buffer, reqlen);
           if (dongleResponse != 0) {
@@ -179,9 +180,7 @@ void hid_device_set_report_callback(uint8_t itf, uint8_t report_id, hid_report_t
       break;
     case OUTPUT_PS4:
       if (report_type == HID_REPORT_TYPE_FEATURE && report_id == 0xF0) {
-        const outputMode_t effectiveOutputMode = get_effective_output_mode();
-        const bool useStoredPs4Keys =
-          (effectiveOutputMode == OUTPUT_PS4) && ps4Auth.isReady();
+        const bool useStoredPs4Keys = ps4OutputAllowsStoredKeys() && ps4Auth.isReady();
         if (useStoredPs4Keys) {
           ps4Auth.receiveNoncePage(buffer, bufsize);
         } else {

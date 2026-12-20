@@ -649,7 +649,7 @@ bool RZInputPSX::poll() {
       // The receiver can remain in 61-only mode across a warm restart.
       // Probe at a bounded cadence after normal-address acquisition fails.
       if (!singlePort && !found && psx[i] != nullptr && psxControllerDriver[i] != nullptr &&
-          static_cast<int32_t>(millis() - nextIrProbeMs[i]) >= 0) {
+          static_cast<uint32_t>(nextIrProbeMs[i] - millis() - 1u) >= 100u) {
         nextIrProbeMs[i] = millis() + 100;
         found = psx[i]->detectIR();
       }
@@ -985,6 +985,30 @@ bool RZInputPSX::poll() {
       applyGuitarFreaksMapping(i);
     }
 
+    if (!singlePort && haveController[i] && !isMouse[i] && !isCrazyHit[i] &&
+        specialDpadMask[i] == 0 && isReadSuccess) {
+      const uint16_t rawWord = psx[i]->getButtonWord();
+      isDenshaDeGo[i] = psx_densha::updateDetection(
+          denshaState[i],
+          psx[i]->getProtocol() == PSPROTO_DIGITAL,
+          explicitDancePadMode(),
+          dpadHeldSinceConnect[i],
+          rawWord);
+      if (isDenshaDeGo[i]) {
+        isDancePad[i] = false;
+        dancePadComboSinceMs[i] = 0;
+        frame.HAS_ANALOG_STICK_MAIN = 0;
+        frame.HAS_ANALOG_STICK_AUX = 1;
+        frame.LX = 0;
+        frame.LY = 0;
+        int16_t rx = 0;
+        int16_t ry = 0;
+        psx_densha::updateAxes(denshaState[i], rawWord, rx, ry);
+        frame.RX = rx;
+        frame.RY = ry;
+      }
+    }
+
     // Dance pad detection: U + D held together (impossible on regular d-pad)
     // Pop'n holds L+R+D, Guitar Freaks holds L+R - exclude those cases
     // The pair must stay held for DANCE_PAD_ARM_HOLD_MS: a leverless pad
@@ -994,7 +1018,9 @@ bool RZInputPSX::poll() {
     // Note: Auto-detection may not be reliable; a dance pad that never holds
     // the pair that long needs D-pad set to Buttons by hand
     // Once detected, stays detected until controller disconnects
-    if (!singlePort && haveController[i] && !isMouse[i] && !isDancePad[i] && !isCrazyHit[i] && specialDpadMask[i] == 0) {
+    if (!singlePort && haveController[i] && !isMouse[i] && !isDancePad[i] && !isDenshaDeGo[i] &&
+        !isCrazyHit[i] && specialDpadMask[i] == 0 &&
+        (dpadHeldSinceConnect[i] & psx_densha::kSignatureMask) != psx_densha::kSignatureMask) {
       const bool upDown = isReadSuccess && frame.PAD_U && frame.PAD_D;
       const bool leftRight = frame.PAD_L && frame.PAD_R;
       if (upDown && !leftRight) {
@@ -1017,6 +1043,8 @@ bool RZInputPSX::poll() {
     if (haveController[i]) {
       if (isMouse[i]) {
         setPsxControllerTypeName(frame, "PSX Mouse");
+      } else if (isDenshaDeGo[i]) {
+        setPsxControllerTypeName(frame, "Densha de Go");
       } else if (isDancePad[i]) {
         setPsxControllerTypeName(frame, "Dance Pad");
       } else if (isNeGcon && lastProto[i] == PSPROTO_NEGCON) {
@@ -1091,9 +1119,15 @@ bool RZInputPSX::poll() {
   if (isAnyDualShock2PressureActive())
     pollInterval = 1000;
 
-  //todo check all ports for special mask
-  if (specialDpadMask[0] == SPECIALMASK_JET)
-    pollInterval = 1000; // 1ms
+  for (uint8_t port = 0; port < input_ports && port < logical_slots; ++port) {
+    if (specialDpadMask[port] == SPECIALMASK_JET && pollInterval < 1000) {
+      pollInterval = 1000; // 1ms
+    }
+    if (haveController[port] && isDenshaDeGo[port] &&
+        pollInterval < psx_densha::kMinPollIntervalUs) {
+      pollInterval = psx_densha::kMinPollIntervalUs;
+    }
+  }
 
   // On Auto, DualShock pads wait 2 ms between commands; pace the polls to match
   // so the driver does not spin waiting out the gap. A chosen gap paces itself.

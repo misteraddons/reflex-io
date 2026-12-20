@@ -20,10 +20,6 @@ bool inputModeAvailableInMenu(DeviceEnum mode) {
     case RZORD_PSX_JOG:           // Hidden - auto-detected within PSX mode
       return false;
     #endif
-    #ifdef ENABLE_INPUT_CDI
-    case RZORD_CDI:               // Hidden pending controller motion validation
-      return false;
-    #endif
     default:
       return true;
   }

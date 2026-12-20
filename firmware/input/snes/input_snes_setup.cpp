@@ -205,7 +205,7 @@ void RZInputSnes::requestSafeSnesPoll(uint8_t port, uint32_t now_ms) {
 bool RZInputSnes::snesSafePollActive(uint32_t now_ms) const {
   for (uint8_t port = 0; port < input_ports; ++port) {
     if (safe_poll_until_ms[port] != 0 &&
-        (int32_t)(safe_poll_until_ms[port] - now_ms) > 0) {
+        static_cast<uint32_t>(safe_poll_until_ms[port] - now_ms - 1u) < SNES_SAFE_POLL_HOLD_MS) {
       return true;
     }
   }

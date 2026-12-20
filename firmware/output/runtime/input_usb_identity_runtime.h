@@ -114,6 +114,7 @@ inline bool applyInputModeBcdDeviceVersion(DeviceEnum mode) {
   }
   bcd_device_version.platform = platform;
   bcd_device_version.platform_sub = platformSub;
+  bcd_device_version.platform_assigned = true;
   return true;
 }
 
@@ -123,6 +124,7 @@ inline bool inputModeNeedsBcdDeviceReenumeration(DeviceEnum mode) {
   if (!inputModeBcdPlatform(mode, platform, platformSub)) {
     return false;
   }
-  return bcd_device_version.platform != platform ||
+  return !bcd_device_version.platform_assigned ||
+         bcd_device_version.platform != platform ||
          bcd_device_version.platform_sub != platformSub;
 }

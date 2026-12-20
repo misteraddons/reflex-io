@@ -66,7 +66,7 @@ bool isAxisUsage(uint16_t page, uint16_t usage) {
   }
   if (page == kUsagePageSimulation) {
     return usage == 0xBA || usage == 0xBB || usage == 0xC4 ||
-           usage == 0xC5 || usage == 0xC8 || usage == 0xC9;
+           usage == 0xC5 || usage == 0xC6 || usage == 0xC8 || usage == 0xC9;
   }
   return false;
 }
@@ -469,9 +469,187 @@ uint8_t hidPreferredGamepadReportId(const HidDescriptorLayout& layout) {
   return preferred;
 }
 
+bool hidDescriptorLooksLikeWheel(const HidDescriptorLayout& layout,
+                                 uint8_t reportId) {
+  if (!layout.valid) return false;
+  constexpr uint32_t kAppAutomobileSim = 0x00020002u;
+  for (uint8_t i = 0; i < layout.axis_count; ++i) {
+    const HidDecodedField& field = layout.axes[i];
+    if (field.report_id != reportId) continue;
+    if (field.application == kAppAutomobileSim) return true;
+    if (field.usage_page == kUsagePageSimulation &&
+        (field.usage == 0xC8 || field.usage == 0xC4 || field.usage == 0xC5)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+namespace {
+
+void configureWheelPedalDestination(const HidDecodedField& field,
+                                    uint8_t source,
+                                    bool invertGenericPedals,
+                                    const HidDecodedState* restState,
+                                    uint8_t destination,
+                                    HidMappingProfile& profile) {
+  profile.axis_source[destination] = source;
+  bool invert = false;
+  if (restState != nullptr && (restState->axis_valid_mask & (1u << source))) {
+    const int64_t midpoint =
+        static_cast<int64_t>(field.logical_min) +
+        (static_cast<int64_t>(field.logical_max) - field.logical_min) / 2;
+    invert = restState->axes[source] > midpoint;
+    profile.axis_center[destination] =
+        static_cast<uint16_t>(invert ? field.logical_max : field.logical_min);
+  } else {
+    invert = field.usage_page != kUsagePageSimulation && invertGenericPedals;
+    profile.axis_center[destination] =
+        static_cast<uint16_t>(invert ? field.logical_max : field.logical_min);
+  }
+  profile.axis_flags[destination] = static_cast<uint8_t>(
+      HID_MAPPING_AXIS_TRIGGER | (invert ? HID_MAPPING_AXIS_INVERT : 0));
+}
+
+}  // namespace
+
+bool hidBuildWheelMappingProfile(const HidDescriptorLayout& layout,
+                                 const HidMappingProfileKey& key,
+                                 bool invertGenericPedals,
+                                 const HidDecodedState* restState,
+                                 HidMappingProfile& profile) {
+  hidMappingProfileInitialize(profile, key);
+  if (!layout.valid ||
+      (restState != nullptr && restState->report_id != key.report_id)) {
+    return false;
+  }
+
+  uint8_t buttonDest = 0;
+  for (uint8_t source = 0;
+       source < layout.button_count && buttonDest < 14;
+       ++source) {
+    if (layout.buttons[source].report_id != key.report_id) continue;
+    if (restState != nullptr &&
+        !(restState->button_valid_mask & (1u << source))) {
+      continue;
+    }
+    profile.button_source[buttonDest++] = source;
+  }
+
+  uint8_t steeringSource = HID_MAPPING_SOURCE_NONE;
+  uint8_t gasSource = HID_MAPPING_SOURCE_NONE;
+  uint8_t brakeSource = HID_MAPPING_SOURCE_NONE;
+  uint8_t firstDesktopX = HID_MAPPING_SOURCE_NONE;
+  uint8_t firstReportAxis = HID_MAPPING_SOURCE_NONE;
+
+  for (uint8_t source = 0; source < layout.axis_count; ++source) {
+    const HidDecodedField& field = layout.axes[source];
+    if (field.report_id != key.report_id) continue;
+    if (restState != nullptr && !(restState->axis_valid_mask & (1u << source))) {
+      continue;
+    }
+    if (firstReportAxis == HID_MAPPING_SOURCE_NONE) firstReportAxis = source;
+    if (field.usage_page == kUsagePageSimulation) {
+      if (field.usage == 0xC8 && steeringSource == HID_MAPPING_SOURCE_NONE) {
+        steeringSource = source;
+      } else if (field.usage == 0xC4 && gasSource == HID_MAPPING_SOURCE_NONE) {
+        gasSource = source;
+      } else if (field.usage == 0xC5 && brakeSource == HID_MAPPING_SOURCE_NONE) {
+        brakeSource = source;
+      }
+    } else if (field.usage_page == kUsagePageGenericDesktop &&
+               field.usage == 0x30 &&
+               firstDesktopX == HID_MAPPING_SOURCE_NONE) {
+      firstDesktopX = source;
+    }
+  }
+
+  if (steeringSource == HID_MAPPING_SOURCE_NONE) {
+    steeringSource = firstDesktopX != HID_MAPPING_SOURCE_NONE
+        ? firstDesktopX : firstReportAxis;
+  }
+  if (steeringSource == HID_MAPPING_SOURCE_NONE) {
+    return false;
+  }
+
+  // Fallback for Generic Desktop DInput wheels: collect non-steering pedal
+  // axes (typically Y/Z for accelerator and Rz/Z for brake) when at least two
+  // non-steering axes exist so a single combined pedal axis is not misread as
+  // half-held gas.
+  if (gasSource == HID_MAPPING_SOURCE_NONE ||
+      brakeSource == HID_MAPPING_SOURCE_NONE) {
+    uint8_t extraAxes[4] = {
+        HID_MAPPING_SOURCE_NONE, HID_MAPPING_SOURCE_NONE,
+        HID_MAPPING_SOURCE_NONE, HID_MAPPING_SOURCE_NONE};
+    uint8_t extraCount = 0;
+    for (uint8_t source = 0;
+         source < layout.axis_count && extraCount < 4;
+         ++source) {
+      const HidDecodedField& field = layout.axes[source];
+      if (source == steeringSource || field.report_id != key.report_id) continue;
+      if (restState != nullptr &&
+          !(restState->axis_valid_mask & (1u << source))) {
+        continue;
+      }
+      if (source == gasSource || source == brakeSource) continue;
+      // Skip explicit clutch (0x02:0xC6) when picking gas/brake fallbacks.
+      if (field.usage_page == kUsagePageSimulation && field.usage == 0xC6) {
+        continue;
+      }
+      extraAxes[extraCount++] = source;
+    }
+    if (gasSource == HID_MAPPING_SOURCE_NONE &&
+        brakeSource == HID_MAPPING_SOURCE_NONE) {
+      if (extraCount >= 2) {
+        gasSource = extraAxes[0];
+        brakeSource = extraAxes[1];
+      }
+    } else if (gasSource == HID_MAPPING_SOURCE_NONE && extraCount >= 1) {
+      gasSource = extraAxes[0];
+    } else if (brakeSource == HID_MAPPING_SOURCE_NONE && extraCount >= 1) {
+      brakeSource = extraAxes[0];
+    }
+  }
+
+  const HidDecodedField& steerField = layout.axes[steeringSource];
+  profile.axis_source[0] = steeringSource;
+  const int32_t defaultSteerCenter =
+      steerField.logical_min +
+      (steerField.logical_max - steerField.logical_min) / 2;
+  profile.axis_center[0] = static_cast<uint16_t>(
+      restState != nullptr ? restState->axes[steeringSource]
+                           : defaultSteerCenter);
+
+  const bool hasAnalogPedalPair =
+      gasSource != HID_MAPPING_SOURCE_NONE &&
+      brakeSource != HID_MAPPING_SOURCE_NONE;
+  if (hasAnalogPedalPair) {
+    configureWheelPedalDestination(layout.axes[brakeSource], brakeSource,
+                                   invertGenericPedals, restState, 4, profile);
+    configureWheelPedalDestination(layout.axes[gasSource], gasSource,
+                                   invertGenericPedals, restState, 5, profile);
+  }
+
+  profile.hat_source =
+      (layout.has_hat && layout.hat.report_id == key.report_id &&
+       (restState == nullptr || restState->hat_present))
+          ? 0 : HID_MAPPING_SOURCE_NONE;
+  profile.layout = static_cast<uint8_t>(
+      HID_MAPPING_LAYOUT_RACING_WHEEL | HID_MAPPING_LAYOUT_HAS_SHOULDERS |
+      (hasAnalogPedalPair ? HID_MAPPING_LAYOUT_TRIGGER_ANALOG
+                          : HID_MAPPING_LAYOUT_TRIGGER_DIGITAL));
+  profile.flags = HID_MAPPING_PROFILE_VALID |
+                  HID_MAPPING_PROFILE_LAYOUT_CLASSIFIED;
+  return true;
+}
+
 void hidBuildDefaultMappingProfile(const HidDescriptorLayout& layout,
                                    const HidMappingProfileKey& key,
                                    HidMappingProfile& profile) {
+  if (hidDescriptorLooksLikeWheel(layout, key.report_id) &&
+      hidBuildWheelMappingProfile(layout, key, false, nullptr, profile)) {
+    return;
+  }
   hidMappingProfileInitialize(profile, key);
   uint8_t destination = 0;
   for (uint8_t source = 0;
@@ -511,6 +689,10 @@ bool hidBuildAutomaticMappingProfile(const HidDescriptorLayout& layout,
                                      const HidDecodedState& state,
                                      const HidMappingProfileKey& key,
                                      HidMappingProfile& profile) {
+  if (hidDescriptorLooksLikeWheel(layout, key.report_id) &&
+      hidBuildWheelMappingProfile(layout, key, false, &state, profile)) {
+    return true;
+  }
   hidMappingProfileInitialize(profile, key);
   if (!layout.valid || state.report_id != key.report_id) {
     return false;
@@ -589,7 +771,10 @@ void hidApplyMappingProfile(const HidDescriptorLayout& layout,
                                             HID_MAPPING_PROFILE_AXIS_DPAD)) != 0;
   if (!taughtDpad && state.hat_present &&
       profile.hat_source != HID_MAPPING_SOURCE_NONE) {
-    const uint8_t hat = state.hat;
+    const bool fourWay = (layout.hat.logical_max - layout.hat.logical_min) == 3;
+    const uint8_t hat = fourWay
+        ? (state.hat <= 3 ? static_cast<uint8_t>(state.hat * 2u) : 8u)
+        : state.hat;
     out.PAD_U = hat == 0 || hat == 1 || hat == 7;
     out.PAD_R = hat == 1 || hat == 2 || hat == 3;
     out.PAD_D = hat == 3 || hat == 4 || hat == 5;

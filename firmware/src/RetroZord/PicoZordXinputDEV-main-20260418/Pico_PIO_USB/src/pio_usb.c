@@ -136,8 +136,13 @@ uint8_t __no_inline_not_in_flash_func(pio_usb_bus_wait_handshake)(pio_port_t* pp
   }
 
   if (t > 0) {
-    while ((pp->pio_usb_rx->irq & IRQ_RX_COMP_MASK) == 0) {
+    uint32_t rx_guard = 32768u;
+    while ((pp->pio_usb_rx->irq & IRQ_RX_COMP_MASK) == 0 && --rx_guard) {
       continue;
+    }
+    if (rx_guard == 0) {
+      pio_sm_set_enabled(pp->pio_usb_rx, pp->sm_rx, false);
+      return 0;
     }
   }
 
@@ -170,7 +175,8 @@ int __no_inline_not_in_flash_func(pio_usb_bus_receive_packet_and_handshake)(
   // timing critical start
   if (t > 0) {
     if (handshake == USB_PID_ACK) {
-      while ((pp->pio_usb_rx->irq & IRQ_RX_COMP_MASK) == 0) {
+      uint32_t rx_guard = 32768u;
+      while ((pp->pio_usb_rx->irq & IRQ_RX_COMP_MASK) == 0 && --rx_guard) {
         if (pio_sm_get_rx_fifo_level(pp->pio_usb_rx, pp->sm_rx)) {
           uint8_t data = pio_sm_get(pp->pio_usb_rx, pp->sm_rx) >> 24;
           crc_prev2 = crc_prev;
@@ -193,6 +199,9 @@ int __no_inline_not_in_flash_func(pio_usb_bus_receive_packet_and_handshake)(
         }
       }
 
+      if (rx_guard == 0) {
+        return -1;
+      }
       if (idx >= 4 && idx <= sizeof(pp->usb_rx_buffer) && crc_match) {
         pio_usb_bus_send_handshake(pp, USB_PID_ACK);
         // timing critical end
@@ -200,12 +209,15 @@ int __no_inline_not_in_flash_func(pio_usb_bus_receive_packet_and_handshake)(
       }
     } else {
       // just discard received data since we NAK/STALL anyway
-      while ((pp->pio_usb_rx->irq & IRQ_RX_COMP_MASK) == 0) {
+      uint32_t rx_guard = 32768u;
+      while ((pp->pio_usb_rx->irq & IRQ_RX_COMP_MASK) == 0 && --rx_guard) {
         continue;
       }
       pio_sm_clear_fifos(pp->pio_usb_rx, pp->sm_rx);
 
-      pio_usb_bus_send_handshake(pp, handshake);
+      if (rx_guard > 0) {
+        pio_usb_bus_send_handshake(pp, handshake);
+      }
     }
   }
 

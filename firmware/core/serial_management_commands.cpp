@@ -8,7 +8,11 @@
 #include <stdlib.h>
 
 #include "button_remap.h"
+#ifdef ADAPT_CAP_JVS_SLAVE_EGRESS
+#include "../output/jvs/jvs_button_labels.h"
+#endif
 #include "remap_pairs.h"
+#include "usb_device_mapping_profiles.h"
 #include "controller_frame_state.h"
 #include "controller_selection_state.h"
 #include "device_runtime_state.h"
@@ -31,7 +35,6 @@
 #endif
 #include "../output/autodetect/output_autodetect_diagnostics.h"
 #include "../output/output_runtime_state.h"
-#include "../output/output_persona_availability.h"
 #include "../platform/runtime/platform_menu_runtime.h"
 #include "../platform/webhid_runtime.h"
 #include "../features/output_trial/output_trial.h"
@@ -144,15 +147,18 @@ bool parseInputMode(const char* text, DeviceEnum* mode) {
 
 bool parseOutputMode(const char* text, outputMode_t* mode) {
   if (text == nullptr || mode == nullptr) return false;
+  // The old keyboard ID remains a valid request on products that alias it.
+  const auto selectableMode = [](outputMode_t candidate) {
+    return candidate == OUTPUT_KEYBOARD ? canonicalizeOutputMode(candidate) : candidate;
+  };
   char* mutableText = const_cast<char*>(text);
   long numeric = -1;
   if (parseSingleLong(mutableText, &numeric)) {
-    if (numeric >= 0 && numeric < OUTPUT_LAST &&
-        !should_hide_output_mode(static_cast<outputMode_t>(numeric))) {
-      *mode = canonicalizeOutputMode(static_cast<outputMode_t>(numeric));
-      return true;
-    }
-    return false;
+    if (numeric < 0 || numeric >= OUTPUT_LAST) return false;
+    const outputMode_t candidate = selectableMode(static_cast<outputMode_t>(numeric));
+    if (should_hide_output_mode(candidate)) return false;
+    *mode = canonicalizeOutputMode(candidate);
+    return true;
   }
 
   for (uint8_t raw = 0; raw < static_cast<uint8_t>(OUTPUT_LAST); ++raw) {
@@ -177,17 +183,16 @@ bool parseOutputMode(const char* text, outputMode_t* mode) {
       {"XBOXOG", OUTPUT_XID}, {"XBOXONE", OUTPUT_XBOXONE},
       {"XBONE", OUTPUT_XBOXONE}, {"SWITCH", OUTPUT_SWITCHPRO},
       {"SWITCHPRO", OUTPUT_SWITCHPRO}, {"GC", OUTPUT_GCWIIU},
-      {"GCWIIU", OUTPUT_GCWIIU}, {"KBD", foldUnbuiltOutputPersona(OUTPUT_KEYBOARD)},
-      // Classic2USB's Keyboard output is part of KB+Mouse; elsewhere it stays.
-      {"KEYBOARD", foldUnbuiltOutputPersona(OUTPUT_KEYBOARD)},
-      {"KEYBOARD (MAME)", foldUnbuiltOutputPersona(OUTPUT_KEYBOARD)},
+      {"GCWIIU", OUTPUT_GCWIIU}, {"KBD", OUTPUT_KEYBOARD},
+      {"KEYBOARD", OUTPUT_KEYBOARD}, {"MAME", OUTPUT_KEYBOARD},
       // The output was called Mouse until it gained its keyboard.
       {"MOUSE", OUTPUT_ROTARY_MOUSE},
   };
   for (const Alias& alias : aliases) {
+    const outputMode_t candidate = selectableMode(alias.mode);
     if (normalizedNameEquals(text, alias.name) &&
-        alias.mode < OUTPUT_LAST && !should_hide_output_mode(alias.mode)) {
-      *mode = canonicalizeOutputMode(alias.mode);
+        candidate < OUTPUT_LAST && !should_hide_output_mode(candidate)) {
+      *mode = canonicalizeOutputMode(candidate);
       return true;
     }
   }
@@ -636,7 +641,7 @@ bool parseTurboRate(const char* text, TurboRate* rate) {
   long numeric = -1;
   if (parseSingleLong(mutableText, &numeric)) {
     if (numeric >= 0 && numeric < TURBO_RATE_LAST) {
-      *rate = static_cast<TurboRate>(numeric);
+      *rate = sanitizeTurboRate(static_cast<uint8_t>(numeric));
       return true;
     }
     return false;
@@ -647,7 +652,7 @@ bool parseTurboRate(const char* text, TurboRate* rate) {
       "MAX_LATCHED", "ULTRA_LATCHED"};
   for (uint8_t raw = 0; raw < TURBO_RATE_LAST; ++raw) {
     if (normalizedNameEquals(text, names[raw])) {
-      *rate = static_cast<TurboRate>(raw);
+      *rate = sanitizeTurboRate(raw);
       return true;
     }
   }
@@ -761,11 +766,24 @@ bool parseRemapButton(DeviceEnum mode, const char* text, uint8_t* slot) {
   }
   const uint8_t count = getRemapButtonCount(mode);
   for (uint8_t display = 0; display < count; ++display) {
+    const uint8_t source = getRemapButtonSlot(mode, display);
     if (normalizedNameEquals(text, getRemapButtonName(mode, display))) {
-      *slot = getRemapButtonSlot(mode, display);
+      *slot = source;
       return *slot < REMAP_MAX_BUTTONS;
     }
   }
+#ifdef ADAPT_CAP_JVS_SLAVE_EGRESS
+  if (get_effective_output_mode() == OUTPUT_JVS) {
+    // Nintendo prints different letters on the neutral positions. Prefer every
+    // attached pad label before considering a generic slot alias such as L1.
+    for (uint8_t source = 0; source < REMAP_MAX_BUTTONS; ++source) {
+      if (normalizedNameEquals(text, remap_button_names[source])) {
+        *slot = source;
+        return true;
+      }
+    }
+  }
+#endif
   struct Alias {
     const char* name;
     uint8_t slot;
@@ -783,12 +801,56 @@ bool parseRemapButton(DeviceEnum mode, const char* text, uint8_t* slot) {
   return false;
 }
 
-void printRemapList(Print& out) {
-  // Remaps belong to the current input+output pair.
+bool parseRemapDestination(DeviceEnum mode, const char* text, uint8_t* slot) {
+#ifdef ADAPT_CAP_JVS_SLAVE_EGRESS
+  if (get_effective_output_mode() == OUTPUT_JVS) {
+    for (uint8_t target = 0; target <= kJvsRemapOff; ++target) {
+      if (normalizedNameEquals(text, jvsRemapTargetName(target))) {
+        *slot = target;
+        return true;
+      }
+    }
+  }
+#endif
+  return parseRemapButton(mode, text, slot);
+}
+
+void printRemapListForPort(Print& out, uint8_t port, bool forceGlobal = false) {
+  // Remaps belong to the current input+output pair, overridden per connected
+  // USB/Bluetooth controller when ADAPT_CAP_PER_DEVICE_OUTPUT_REMAPS is active.
   uint8_t remaps[REMAP_MAX_BUTTONS];
+#ifdef ADAPT_BRIDGE_USB_TO_JVS
+  (void)port;
+  (void)forceGlobal;
+  // The live map includes edits made since the last deferred settings write.
+  memcpy(remaps, active_remaps, sizeof(remaps));
+#else
   readRemapsForPair(deviceMode, configuredOutputMode, remaps);
+#endif
+  bool perDevice = false;
+  uint16_t devVid = 0, devPid = 0;
+  uint32_t devFp = 0;
+#if defined(ADAPT_CAP_PER_DEVICE_OUTPUT_REMAPS)
+  if (!forceGlobal && deviceMode == RZORD_USB &&
+      usbDeviceMappingIdentityForPlayer(port, devVid, devPid, devFp)) {
+    perDevice = true;
+    (void)usbDeviceMappingReadForPlayer(port, configuredOutputMode, remaps);
+  }
+#else
+  (void)port;
+  (void)forceGlobal;
+#endif
   out.print(F("REMAP OUTPUT="));
-  out.println(getOutputShortName(remapPairOutputFor(configuredOutputMode)));
+  out.print(getOutputShortName(remapPairOutputFor(configuredOutputMode)));
+  if (perDevice) {
+    out.print(F(" PORT="));
+    out.print((int)port + 1);
+    out.print(F(" VID="));
+    out.print(devVid, HEX);
+    out.print(F(" PID="));
+    out.print(devPid, HEX);
+  }
+  out.println();
   const uint8_t count = getRemapButtonCount(deviceMode);
   for (uint8_t display = 0; display < count; ++display) {
     const uint8_t source = getRemapButtonSlot(deviceMode, display);
@@ -800,16 +862,40 @@ void printRemapList(Print& out) {
     out.print(F(" DST="));
     out.print((int)destination);
     out.print(F(" DST_NAME="));
+#ifdef ADAPT_CAP_JVS_SLAVE_EGRESS
+    if (get_effective_output_mode() == OUTPUT_JVS) {
+      out.println(jvsRemapTargetName(destination));
+    } else {
+      out.println(getRemapButtonNameForSlot(deviceMode, destination));
+    }
+#else
     out.println(getRemapButtonNameForSlot(deviceMode, destination));
+#endif
   }
   out.println(F("OK:REMAP_LIST"));
 }
 
 bool handleRemapCommand(char* text, Print& out) {
   text = serialSkipSpaces(text);
+  bool forceGlobal = false;
+  uint8_t targetPort = selectedControllerPlayer();
+  char* prefixRest = nullptr;
+  if (serialCommandStartsWith(text, "GLOBAL", &prefixRest)) {
+    forceGlobal = true;
+    text = serialSkipSpaces(prefixRest);
+  } else if (serialCommandStartsWith(text, "PORT", &prefixRest)) {
+    long parsedPort = -1;
+    if (!parseStrictLong(prefixRest, &parsedPort) ||
+        parsedPort < 1 || parsedPort > MAX_USB_OUT) {
+      out.println(F("ERR:BAD_REMAP_PORT"));
+      return true;
+    }
+    targetPort = static_cast<uint8_t>(parsedPort - 1);
+    text = serialSkipSpaces(prefixRest);
+  }
   if (*text == '\0' || serialTextEqualsExact(text, "STATUS") ||
       serialTextEqualsExact(text, "LIST")) {
-    printRemapList(out);
+    printRemapListForPort(out, targetPort, forceGlobal);
     return true;
   }
   char* clearRemainder = nullptr;
@@ -820,9 +906,21 @@ bool handleRemapCommand(char* text, Print& out) {
       return true;
     }
     uint8_t remaps[REMAP_MAX_BUTTONS];
-    for (uint8_t index = 0; index < REMAP_MAX_BUTTONS; ++index) remaps[index] = index;
+    fillDefaultRemapsForOutput(remapPairOutputFor(configuredOutputMode), remaps);
 #ifdef ENABLE_INPUT_DREAMCAST
     applyConnectedDreamcastTwinStickDefaults(deviceMode, configuredOutputMode, remaps);
+#endif
+#if defined(ADAPT_CAP_PER_DEVICE_OUTPUT_REMAPS)
+    if (!forceGlobal && deviceMode == RZORD_USB &&
+        usbDeviceMappingHasIdentityForPlayer(targetPort)) {
+      if (!usbDeviceMappingWriteForPlayer(targetPort, configuredOutputMode,
+                                          remaps)) {
+        out.println(F("ERR:REMAP_STORE_FULL"));
+        return true;
+      }
+      out.println(F("OK:REMAP_CLEAR"));
+      return true;
+    }
 #endif
     if (!writeRemapsForPair(deviceMode, configuredOutputMode, remaps)) {
       out.println(F("ERR:REMAP_STORE_FULL"));
@@ -848,20 +946,47 @@ bool handleRemapCommand(char* text, Print& out) {
   uint8_t source = 0;
   uint8_t destination = 0;
   if (!parseRemapButton(deviceMode, sourceToken, &source) ||
-      !parseRemapButton(deviceMode, destinationToken, &destination) ||
+      !parseRemapDestination(deviceMode, destinationToken, &destination) ||
       !remapValueAllowed(deviceMode, source, destination)) {
     out.println(F("ERR:BAD_REMAP_ARGS"));
     return true;
   }
   uint8_t remaps[REMAP_MAX_BUTTONS];
+#if defined(ADAPT_CAP_PER_DEVICE_OUTPUT_REMAPS)
+  if (!forceGlobal && deviceMode == RZORD_USB &&
+      usbDeviceMappingHasIdentityForPlayer(targetPort)) {
+    readRemapsForPair(deviceMode, configuredOutputMode, remaps);
+    (void)usbDeviceMappingReadForPlayer(targetPort, configuredOutputMode,
+                                        remaps);
+    remaps[source] = destination;
+    if (!usbDeviceMappingWriteForPlayer(targetPort, configuredOutputMode,
+                                        remaps)) {
+      out.println(F("ERR:REMAP_STORE_FULL"));
+      return true;
+    }
+    out.print(F("OK:REMAP_SET SRC="));
+    out.print((int)source);
+    out.print(F(" DST="));
+    out.println((int)destination);
+    return true;
+  }
+#endif
   memcpy(remaps, active_remaps, REMAP_MAX_BUTTONS);
   remaps[source] = destination;
-  if (!remapsFitForPair(deviceMode, configuredOutputMode, remaps)) {
+#ifdef PRODUCT_MODERN2JVS_BENCH
+  // Bench saves are RAM-only. Publish the edit before another menu can reload it.
+  const bool saved = writeRemapsForPair(deviceMode, configuredOutputMode, remaps);
+#else
+  const bool saved = remapsFitForPair(deviceMode, configuredOutputMode, remaps);
+#endif
+  if (!saved) {
     out.println(F("ERR:REMAP_STORE_FULL"));
     return true;
   }
   active_remaps[source] = destination;
+#ifndef PRODUCT_MODERN2JVS_BENCH
   requestDeferredRemapSave();
+#endif
   out.print(F("OK:REMAP_SET SRC="));
   out.print((int)source);
   out.print(F(" DST="));

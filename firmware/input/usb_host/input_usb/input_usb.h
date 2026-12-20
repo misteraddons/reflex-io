@@ -352,6 +352,7 @@ bool inputusb_copy_device_report(uint8_t device_index,
                                  usb_input_report_t* report,
                                  uint32_t* mapping_revision);
 const char* inputusb_device_display_name(uint8_t device_index);
+bool inputusb_device_is_wheel(uint8_t device_index);
 bool inputusb_device_identity(uint8_t device_index,
                               usb_input_device_identity_t* identity);
 // Read the live normalized digital buttons directly from the USB-host decoder.

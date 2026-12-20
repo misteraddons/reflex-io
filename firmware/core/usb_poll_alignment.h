@@ -10,6 +10,9 @@ void usbPollAlignmentNoteInputObserved(uint8_t player);
 void usbPollAlignmentNoteSubmit(uint8_t sourcePlayer);
 void usbPollAlignmentNoteUpstreamSof(uint32_t frameCount);
 void usbPollAlignmentNoteUpstreamComplete(uint8_t outputSlot, bool success);
+#if defined(ENABLE_PS4_USB_COMPLETION_BENCH)
+void ps4UsbBenchCaptureComplete(uint8_t instance, const uint8_t* report, uint16_t size);
+#endif
 bool usbPollAlignmentUsesSof();
 bool usbPollAlignmentHandleSerialCommand(const char* command, Print& out);
 

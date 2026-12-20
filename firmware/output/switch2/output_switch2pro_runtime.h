@@ -31,7 +31,13 @@ inline bool send_switch2pro_report(uint8_t sourcePort) {
   buttons |= switch2_pro::buttonsFromNeutralExtras(
       controllerFrameConst(sourcePort).EXTRA);
 #endif
-  if (!_switch2pro->sendInputReport(sourcePort, buttons, _switch2pro_report.lstick,
+  uint8_t rumblePort = sourcePort;
+#ifdef ENABLE_INPUT_USB_BT
+  // All one-player host feedback arrives on host slot 0. The composite
+  // resolves that slot back to the current owner, independently of report data.
+  if (usbBtSinglePlayerOutput()) rumblePort = 0;
+#endif
+  if (!_switch2pro->sendInputReport(rumblePort, buttons, _switch2pro_report.lstick,
                                     _switch2pro_report.rstick)) {
     return false;
   }

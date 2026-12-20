@@ -13,11 +13,13 @@ const char* const jogcon_mode_names[] = { "Spinner", "Paddle", "Wheel", "Fake Sp
 const char* const jogcon_digital_names[] = { "Left/Right", "L3/R3", "L/R", "Up/Down" };
 const char* const jogcon_wheel_axis_names[] = { "X", "Y" };
 const char* const latency_host_names[] = { "Internal", "PC", "MiSTer" };
+const char* const win_output_names[] = { "DInput", "XInput",
 #if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
-const char* const win_output_names[] = { "DInput", "XInput", "KB+Mouse", "Xbox One", "PS3", "PS4", "PS5", "Switch Pro" };
+  "KB+Mouse",
 #else
-const char* const win_output_names[] = { "DInput", "XInput", "Keyboard", "Xbox One", "PS3", "PS4", "PS5", "Switch Pro" };
+  "Keyboard",
 #endif
+  "Xbox One", "PS3", "PS4", "PS5", "Switch Pro" };
 const char* const switch2_output_names[] = { "Switch Pro", "Switch 2 Pro" };
 const char* const ps2_remote_output_names[] = { "Gamepad", "Remote" };
 const char* const mister_display_names[] = { "Artwork", "Inputs" };

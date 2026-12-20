@@ -275,7 +275,9 @@ public:
   // Get the last poll status
   MapleBusStatus getStatus() const { return status; }
 
-  // Get controller state
+  // Identification can succeed before the first GET_CONDITION. The layout
+  // counter resets on identification and saturates after sampling starts.
+  bool hasControllerCondition() const { return condition_layout_samples != 0; }
   const DreamcastControllerCondition& getController() const { return controller; }
 
   const DreamcastMouseCondition& getMouseCondition() const { return mouse; }

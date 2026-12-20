@@ -58,7 +58,7 @@ inline bool output_is_generic_mister_hid_mode(outputMode_t mode) {
 }
 
 // Outputs mixed ports (one input family per port) can run on: the generic
-// DInput/MiSTer pad, whose shared ReflexMixed report carries both ports, and
+// DInput/MiSTer pad, whose shared ReflexMixedDS2 report carries both ports, and
 // KB+Mouse (owner, 2026-11-28), whose mice and keys are per physical port.
 inline bool output_supports_mixed_retro_input(outputMode_t mode) {
   return output_is_generic_mister_hid_mode(mode) ||
@@ -122,6 +122,11 @@ inline bool output_allows_management_cdc(outputMode_t effectiveMode) {
   (void)effectiveMode;
   return false;
 #else
+#if defined(ADAPT_CAP_JVS_DUAL_ROLE) && defined(ENABLE_OUTPUT_JVS)
+  if (effectiveMode == OUTPUT_JVS) {
+    return true;
+  }
+#endif
   return output_allows_management_usb_endpoints(effectiveMode) ||
          output_is_specialized_mister_psx_mode(effectiveMode);
 #endif

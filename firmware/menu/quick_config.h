@@ -32,6 +32,10 @@
 #include "menu_working_state.h"
 #include "quick_stored_value.h"
 #include "rumble_capabilities.h"
+#if ADAPT_POLICY_USB_BT_OUTPUT_SETTINGS
+#include "../input/esp32_spi/esp32_spi_protocol.h"
+#include "../output/bluetooth/modern2usb_bt_output.h"
+#endif
 #include "../output/output_mode.h"
 #include "../output/output_runtime_state.h"
 #include "../core/turbo.h"
@@ -41,6 +45,14 @@
 #include "../core/controller_selection_state.h"
 #include "analog_stick_trace.h"
 #include "analog_diagnostic.h"
+#if defined(ENABLE_JVS_DUAL_BENCH) || defined(ADAPT_CAP_JVS_DUAL_ROLE)
+#define ADAPT_QUICK_JVS_DUAL_ROLE 1
+#include "../output/jvs/jvs_controls_profile.h"
+#include "../output/jvs/jvs_role_control.h"
+#endif
+#ifdef ENABLE_JVS_DUAL_BENCH
+#include "../targets/jvs_dual_bench.h"
+#endif
 
 // Quick config menu states
 enum QuickConfigState : uint8_t {
@@ -66,6 +78,9 @@ enum QuickConfigState : uint8_t {
 #endif
   QC_MODE_PICKER,     // Manual input/output choices; staged only on confirm
   QC_CHOICE_PICKER,   // One setting's values as a list; staged only on confirm
+#ifdef ADAPT_QUICK_JVS_DUAL_ROLE
+  QC_JVS_ROLE,
+#endif
 };
 
 // Mode menu items - all possible items
@@ -73,6 +88,10 @@ enum QuickConfigItem : uint8_t {
   QCI_PLAYER = 0,
   QCI_INPUT_MODE,
   QCI_OUTPUT_MODE,
+#if ADAPT_POLICY_USB_BT_OUTPUT_SETTINGS
+  QCI_OUTPUT_TRANSPORT,
+  QCI_BT_OUTPUT_PERSONA,
+#endif
   QCI_WIN_OUTPUT,
   QCI_MOUSE_SOURCE,
   QCI_TOUCHPAD_MOUSE,
@@ -151,7 +170,13 @@ enum QuickConfigItem : uint8_t {
   QCI_MIXED_PORT_1,
   QCI_MIXED_PORT_2,
   QCI_MIXED_BACK,
-  QCI_MIXED_SAVE,
+#endif
+#ifdef ADAPT_CAP_JVS_SLAVE_EGRESS
+  QCI_JVS_TEST,
+#ifdef ADAPT_QUICK_JVS_DUAL_ROLE
+  QCI_JVS_ROLE,
+  QCI_JVS_PROFILE,
+#endif
 #endif
   QCI_COUNT
 };
@@ -178,6 +203,10 @@ enum RumbleMenuItem : uint8_t {
 };
 
 class QuickConfigMenu {
+#ifdef ADAPT_QUICK_JVS_DUAL_ROLE
+  jvs_dual_ui::RoleEditor roleEditor;
+  JvsControlsProfile tempJvsProfile = JvsControlsProfile::Sticks;
+#endif
 private:
   QuickConfigState state;
   uint8_t selected_index;    // Index in visible items
@@ -214,6 +243,10 @@ private:
   TurboRate temp_rates[TURBO_BTN_COUNT];
   DeviceEnum temp_input_mode;
   outputMode_t temp_output_mode;
+#if ADAPT_POLICY_USB_BT_OUTPUT_SETTINGS
+  uint8_t temp_output_transport;
+  uint8_t temp_bt_output_persona;
+#endif
   uint8_t temp_win_output;
   uint8_t temp_ps2_remote_output;
   uint8_t temp_pointer_source;
@@ -283,7 +316,7 @@ private:
   uint32_t range_last_draw_ms;
   bool on_bottom_row;             // True if selection is on bottom row
   bool bottom_right;              // Legacy mirror: true when [Save] is selected
-  uint8_t bottom_index;           // 0=[Cancel], 1=[Default], 2=[Save]
+  uint8_t bottom_index;           // Cancel, optional Default, Save
   uint8_t default_confirm_index;  // 0=[Cancel], 1=[Default]
   uint8_t dinput_reset_confirm_index; // 0=[Cancel], 1=[Reset]
   uint8_t nso_1p_confirm_index; // 0=[Cancel], 1=[Enable]
@@ -318,11 +351,13 @@ private:
   uint8_t mixed_menu_port = kNoMixedPort;
   MixedPortDraft mixed_port_drafts[2] = {};
 
+  bool mixedMenuRoot() const { return mixed_menu_session && mixed_menu_port == kNoMixedPort; }
   void openMixedMenu();
   void buildMixedMenuItems();
   void refreshMixedMenuPorts();
   void openMixedPort(uint8_t port);
   void leaveMixedPort();
+  void returnToMixedMenu(uint8_t port);
   void stageMixedPort();
   void restageMixedRemapsForOutput();
   const char* mixedPortLabel(uint8_t port) const;
@@ -453,6 +488,12 @@ private:
   void buildAnalogItems();
   void buildHotkeyItems();
   bool renderMarqueeTick(SSD1306AsciiWire& display);
+  uint8_t mainMenuLastBottomIndex() const {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+    if (mixedMenuRoot()) return 1;
+#endif
+    return 2;
+  }
   void addVisibleItem(QuickConfigItem item) {
     if (visible_count < QCI_COUNT) {
       visible_items[visible_count++] = item;
@@ -483,6 +524,9 @@ private:
   }
 
   bool isSubmenu(QuickConfigItem item) {
+#if defined(ADAPT_CAP_JVS_SLAVE_EGRESS) && defined(ADAPT_QUICK_JVS_DUAL_ROLE)
+    if (item == QCI_JVS_ROLE || item == QCI_JVS_PROFILE) return true;
+#endif
 #if ADAPT_POLICY_MIXED_RETRO_INPUT
     if (item == QCI_MIXED_PORT_1 || item == QCI_MIXED_PORT_2) return true;
 #endif
@@ -531,6 +575,10 @@ public:
       needs_redraw(true), visible_count(0),
       analog_count(0), hotkey_count(0),
       temp_input_mode(defaultInputMode()), temp_output_mode(OUTPUT_MISTER),
+#if ADAPT_POLICY_USB_BT_OUTPUT_SETTINGS
+      temp_output_transport(MODERN2USB_OUTPUT_TRANSPORT_AUTO),
+      temp_bt_output_persona(ESP32_SPI_BT_OUTPUT_PERSONA_REFLEX),
+#endif
       temp_win_output(0), temp_ps2_remote_output(0),
       temp_pointer_source(POINTER_MOUSE_OFF),
       temp_touchpad_mouse(POINTER_MOUSE_SPEED_DEFAULT),
@@ -575,6 +623,14 @@ public:
   }
 
   void open();
+#ifdef ADAPT_QUICK_JVS_DUAL_ROLE
+  void openRoleEditor() {
+    roleEditor.begin(jvsDualRolePreference());
+    state = QC_JVS_ROLE;
+    needs_redraw = true;
+  }
+  bool roleEditorOpen() const { return state == QC_JVS_ROLE; }
+#endif
   // Open with a screen already selected, e.g. the turbo list as the last
   // USB2DB15 setup step. Everything open() prepares is prepared first.
   void openAt(QuickConfigState initial);
@@ -704,7 +760,7 @@ public:
   // Render the menu (called when display is available)
   void render(SSD1306AsciiWire& display);
 
-#if defined(ADAPT_CAP_JVS_INPUT_STATUS)
+#if defined(ADAPT_CAP_JVS_MASTER_INGRESS)
   // Analog Setup may change the axis mapping while this Quick session stays open.
   // Rebuild rows without sanitizing or discarding other staged settings.
   void refreshJvsCabinet() {

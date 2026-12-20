@@ -1812,10 +1812,10 @@
         <div class="svc-row firmware-update-actions">
           <input id="firmware-file-input" class="hidden" type="file" accept=".signed,.bin,application/octet-stream" aria-label="Updater file">
           <!-- other-products:begin -->
-          <input id="modern-pair-input" class="hidden" type="file" multiple accept=".json,.bin" aria-label="Pair manifest and both updater files">
+          <input id="modern-pair-input" class="hidden" type="file" multiple accept=".zip,.json,.bin" aria-label="Adapt Modern firmware bundle (.zip) or pair manifest and both updater files">
           <button id="modern-pair-check" class="btn btn-secondary hidden" type="button">Verify local pair</button>
           <!-- other-products:end -->
-          <input id="firmware-uf2-input" class="hidden" type="file" accept=".uf2" aria-label="Firmware UF2 file">
+          <input id="firmware-uf2-input" class="hidden" type="file" accept=".zip,.uf2" aria-label="Firmware .zip or UF2 file">
           <button id="firmware-check-update-btn" class="btn btn-secondary" disabled>Check Update</button>
           <a id="firmware-download-link" class="btn btn-secondary firmware-download-link hidden" rel="noopener">Download UF2</a>
           <button id="firmware-choose-uf2-btn" class="btn btn-secondary hidden" type="button">Choose UF2 File</button>
@@ -2510,7 +2510,7 @@
             <select id="settings-win-output" class="select">
               <option value="0">DInput</option>
               <option value="1">XInput</option>
-              <option value="2">KB+Mouse</option>
+              <option value="2">Keyboard</option>
               <option value="3">Xbox One</option>
               <option value="4">PS3</option>
               <option value="5">PS4</option>
@@ -2526,7 +2526,7 @@
             <select id="settings-mister-output" class="select">
               <option value="0">DInput</option>
               <option value="1">XInput</option>
-              <option value="2">KB+Mouse</option>
+              <option value="2">Keyboard</option>
               <option value="3">Xbox One</option>
               <option value="4">PS3</option>
               <option value="5">PS4</option>
@@ -2742,6 +2742,7 @@
         </div>
 
         <h4 style="margin: 18px 0 10px;">Controller LEDs</h4>
+        <p class="svc-meta" id="modern2usb-host-light-status" hidden>Host player lights follow the active pad where supported.</p>
         <div class="wide-config-grid">
           <div class="form-group">
             <label class="form-label">Mode</label>
@@ -2881,10 +2882,10 @@
       // other-products:end
       Classic2USB: Object.freeze({
         id: 'Classic2USB',
-        displayName: 'Reflex Adapt Classic2USB',
-        shortName: 'Classic2USB',
-        firmwareAssetPattern: /^ReflexClassic2USB_v?([0-9][0-9A-Za-z.\-]*)\.uf2$/i,
-        firmwareManualAsset: 'Classic2USB-Manual.pdf',
+        displayName: 'Adapt Classic',
+        shortName: 'Adapt Classic',
+        firmwareAssetPattern: /^(?:Adapt-?Classic|ReflexClassic2USB)[_-](?:FW)?v?([0-9][0-9A-Za-z.\-]*)\.(?:zip|uf2)$/i,
+        firmwareManualAsset: 'Adapt-Classic-Manual.pdf',
         firmwareBootselHint: 'hold its Left button while you plug it in',
         // Firmware is offered only on a positive match of all of these. Many
         // products share 16D0:1460, so VID:PID alone never identifies one.
@@ -2903,17 +2904,32 @@
       // other-products:begin
       MODERN2USB: Object.freeze({
         id: 'MODERN2USB',
-        displayName: 'Reflex Adapt Modern2USB',
-        shortName: 'Modern2USB',
-        firmwareAssetPattern: null,
+        displayName: 'Adapt Modern',
+        shortName: 'Adapt Modern',
+        firmwareAssetPattern: /^Adapt-?Modern[_-](?:FW)?v([0-9]+\.[0-9]+\.[0-9]+)\.zip$/i,
+        firmwareReleaseTagPrefix: 'v',
+        firmwareManualAsset: 'Adapt-Modern-Manual.pdf',
+        firmwarePairZip: true,
+        firmwareBootselHint: 'hold its Left button while you plug it in',
+        firmwareIdentity: Object.freeze({
+          managementProduct: 'MODERN2USB',
+          managementTargets: Object.freeze(['MODERN2USB_RP2040']),
+          deviceInfoId: 'Modern2USB',
+          usbVendorId: 0x16D0,
+          usbProductIds: Object.freeze([0x1460]),
+          baseProductId: 0x1460,
+          releaseFamily: 'modern2usb',
+        }),
         rumbleTools: true, dualMerge: false, oledSettings: true, buzzerSettings: true,
       }),
       JVSIO2USB: Object.freeze({
         id: 'JVSIO2USB',
-        displayName: 'Reflex Adapt JVSIO2USB',
-        shortName: 'JVSIO2USB',
-        firmwareAssetPattern: null,
-        firmwareLocalOnly: true,
+        displayName: 'Adapt JVS',
+        shortName: 'Adapt JVS',
+        firmwareAssetPattern: /^(?:Adapt-?JVS|ReflexJVSIO2USB)[_-](?:FW)?v([0-9]+\.[0-9]+\.[0-9]+)\.(?:zip|uf2)$/,
+        firmwareReleaseTagPrefix: 'v',
+        firmwareRequiresImageRecord: true,
+        firmwareManualAsset: 'Adapt-JVS-Manual.pdf',
         firmwareBootselHint: 'hold its Left button while you plug it in',
         firmwareFlashLimit: 0x101F7000,
         firmwareIdentity: Object.freeze({
@@ -2928,6 +2944,13 @@
         id: 'JVSIOMODERN2USB',
         displayName: 'Reflex Adapt JVSIO MODERN2USB',
         shortName: 'JVSIO MODERN2USB',
+        firmwareAssetPattern: null,
+        rumbleTools: true, dualMerge: false, oledSettings: true, buzzerSettings: true,
+      }),
+      JVSIO2USB_MODERN: Object.freeze({
+        id: 'JVSIO2USB_MODERN',
+        displayName: 'Reflex Adapt JVSIO2USB Modern',
+        shortName: 'JVS Modern',
         firmwareAssetPattern: null,
         rumbleTools: true, dualMerge: false, oledSettings: true, buzzerSettings: true,
       }),
@@ -3042,9 +3065,10 @@
       { id: DEVICE_SETTING.drivingEnds, label: 'Ends', scope: 'mode', options: [[0, 'Stop'], [1, 'Wrap']] },
       { id: DEVICE_SETTING.usbDrive, label: 'USB Drive', scope: 'system', options: [[0, 'Off'], [1, 'On']],
         note: 'Takes effect after the adapter restarts.', restart: true },
-      // Which controller buttons confirm and go back in the adapter's menus.
-      { id: DEVICE_SETTING.menuOkBack, label: 'OK/Back', scope: 'system',
-        options: [[0, 'X / A'], [1, 'East'], [2, 'South']] },
+      // Which controller buttons confirm and go back in the adapter's OLED menus.
+      { id: DEVICE_SETTING.menuOkBack, label: 'OLED OK/Back', scope: 'system',
+        options: [[0, 'X / A'], [1, 'East'], [2, 'South']],
+        note: 'Controls only the adapter OLED menu (does not remap MiSTer or game buttons).' },
     ];
 
     // Fixed-report controls and the SettingId whose Quick Menu row they mirror.
@@ -4249,10 +4273,14 @@
       "REFLEX_ENCODE_V10": ["Reflex Encode v1.0", "encodeV1"],
       "REFLEX_ENCODE_V11": ["Reflex Encode v1.1", "encode"],
       "REFLEX_ENCODE_V12": ["Reflex Encode v1.2", "encode"],
+      // other-products:begin
       "REFLEX_ENCODE_V13": ["Reflex Encode v1.3", "encode"],
+      // other-products:end
       "REFLEX_ENCODE_V20": ["Reflex Encode v2.0", "encode"],
+      // other-products:begin
       "REFLEX_ENCODE_V201": ["Reflex Encode v2.01", "encode"],
       "REFLEX_ENCODE_V30": ["Reflex Encode v3.0", "encode"]
+      // other-products:end
     };
     const DIRECT_REMAP_SLOTS = Object.freeze({ A: 0, B: 1, X: 2, Y: 3, L1: 4, R1: 5, L2: 6, R2: 7, L3: 8, R3: 9, START: 10, SELECT: 11, HOME: 12, CAPTURE: 13 });
     const DIRECT_TURBO_SLOTS = Object.freeze({ A: 0, B: 1, X: 2, Y: 3, L1: 4, R1: 5, L2: 6, R2: 7, START: 8, SELECT: 9, L3: 10, R3: 11 });
@@ -5130,6 +5158,7 @@
           this.espRunningVersion = status.espRunningVersion || '';
           this.espRollbackSupported = !!status.espRollbackSupported;
           applyPortalEsp32HealthStatus(this, status);
+          applyPortalRp2040HealthStatus(this, status);
           this.opened = true;
         },
         async close() {
@@ -5329,6 +5358,9 @@
     let selectedPortalFirmwareFile = null;
     let selectedPortalFirmwareTarget = null;
     let firmwareUpdateInProgress = false;
+    // other-products:begin
+    let modernUsbUpdateStage = 0;
+    // other-products:end
     let firmwareCheckInProgress = false;
     // Last release list and its ETag; an unchanged list costs no rate limit.
     let firmwareReleaseCache = null;
@@ -7246,9 +7278,13 @@ document.getElementById('authorize-serial').addEventListener('click', function (
       }
       if (controlSerialPort === port && !controlSerialClosing) {
         memoryLog(`Serial read stopped: ${lost}`);
-        log(`Control serial lost: ${lost}`, 'error');
+        if (firmwareUpdateInProgress) {
+          log('Control serial closed during firmware restart.');
+        } else {
+          log(`Control serial lost: ${lost}`, 'error');
+        }
         await disconnectMemorySerial();
-        await probeWebHidAfterControlSerialLoss(lost);
+        if (!firmwareUpdateInProgress) await probeWebHidAfterControlSerialLoss(lost);
       }
     }
 
@@ -7541,7 +7577,7 @@ document.getElementById('authorize-serial').addEventListener('click', function (
         memoryLog('Control serial auto-connect paused after manual disconnect');
         return false;
       }
-      if (!('serial' in navigator) || controlSerialPort) return false;
+      if (!('serial' in navigator) || controlSerialPort || firmwareUpdateInProgress) return false;
       try {
         const connected = await ensureControlSerialConnected(reason);
         if (connected) {
@@ -11927,7 +11963,7 @@ document.getElementById('authorize-serial').addEventListener('click', function (
         CLASSIC2USB: 'Classic2USB',
         // other-products:begin
         MODERN2USB: 'MODERN2USB', JVSIO2USB: 'JVSIO2USB',
-        JVSIOMODERN2USB: 'JVSIOMODERN2USB', USB2JVS: 'USB2JVS', REFLEXENCODE: 'ReflexEncode', REFLEXCTRL: 'ReflexCTRL',
+        JVSIOMODERN2USB: 'JVSIOMODERN2USB', JVSIO2USBMODERN: 'JVSIO2USB_MODERN', USB2JVS: 'USB2JVS', REFLEXENCODE: 'ReflexEncode', REFLEXCTRL: 'ReflexCTRL',
         REFLEXNOVA: 'Nova', MISTERCADEV2: 'MiSTercadeV2', MISTERCADE2P: 'MiSTercade2P', MISTERCADE2PSIMPLE: 'MiSTercade2P',
         // other-products:end
       };
@@ -11970,7 +12006,7 @@ document.getElementById('authorize-serial').addEventListener('click', function (
         tab.classList.toggle('hidden', !['MISTERCADE_V2', 'MISTERCADE_2P', 'ReflexEncode', 'ReflexCTRL'].includes(nextProduct.id));
       });
       document.querySelectorAll('.modern2usb-management-tab').forEach((tab) => {
-        tab.classList.toggle('hidden', nextProduct.id !== 'MODERN2USB');
+        tab.classList.toggle('hidden', !['MODERN2USB', 'JVSIO2USB_MODERN'].includes(nextProduct.id));
       });
       // other-products:end
       const winOutputLabel = document.getElementById('settings-win-output-label');
@@ -11978,10 +12014,11 @@ document.getElementById('authorize-serial').addEventListener('click', function (
       const pcModeProducts = [
         'Classic2USB',
         // other-products:begin
-        'MODERN2USB', 'JVSIO2USB', 'JVSIOMODERN2USB', 'REFLEX_NOVA',
+        'MODERN2USB', 'JVSIO2USB', 'JVSIOMODERN2USB', 'JVSIO2USB_MODERN', 'REFLEX_NOVA',
         // other-products:end
       ];
       if (winOutputLabel) winOutputLabel.textContent = pcModeProducts.includes(nextProduct.id) ? 'PC Mode' : 'Win Mode';
+      updateKeyboardHostOutputLabels();
       // other-products:begin
       // Arcade sticks and cabinets call the D-pad the lever.
       const dpadLabel = document.querySelector('label[for="settings-dpad"]');
@@ -12048,12 +12085,15 @@ document.getElementById('authorize-serial').addEventListener('click', function (
     // Highest-versioned published (not draft or pre-release) release that
     // carries this product's UF2. GitHub lists by date, so a 1.0.1 backport
     // published after 1.1.0 comes first there and must not win.
-    function pickProductRelease(releases, pattern = activeAdaptProduct.firmwareAssetPattern) {
+    function pickProductRelease(releases, pattern = activeAdaptProduct.firmwareAssetPattern, tagPrefix = '') {
       if (!Array.isArray(releases) || !pattern) return null;
       let best = null;
       for (const release of releases) {
         if (!release || release.draft || release.prerelease) continue;
-        const asset = (release.assets || []).find(item => pattern.test(item?.name || ''));
+        const asset = (release.assets || []).find(item => {
+          const match = String(item?.name || '').match(pattern);
+          return match && (!tagPrefix || release.tag_name === tagPrefix + match[1]);
+        });
         if (!asset) continue;
         const version = firmwareVersionFromRelease(release, asset, pattern);
         if (!best || compareFirmwareVersions(version, best.version) > 0) best = { release, asset, version };
@@ -12077,7 +12117,7 @@ document.getElementById('authorize-serial').addEventListener('click', function (
     // not. Unknown or partially identified devices never get a UF2 offer.
     function firmwareUpdateIdentityProblem() {
       const expected = activeAdaptProduct.firmwareIdentity;
-      if ((!activeAdaptProduct.firmwareAssetPattern && !activeAdaptProduct.firmwareLocalOnly) || !expected) {
+      if (!activeAdaptProduct.firmwareAssetPattern || !expected) {
         return `${activeAdaptProduct.shortName} firmware updates are not offered here.`;
       }
       if (!device || device.transport === 'esp32-portal') return 'No USB HID device is connected.';
@@ -12088,7 +12128,7 @@ document.getElementById('authorize-serial').addEventListener('click', function (
       const reported = deviceReportedIdentity?.device === device ? deviceReportedIdentity : null;
       if (!reported) return 'Device identity has not been read from this device.';
       const management = activeManagementDevice === device ? activeManagementIdentity : null;
-      if (activeAdaptProduct.firmwareLocalOnly && !management) return 'Management identity has not been read from this device.';
+      if (activeAdaptProduct.firmwareRequiresImageRecord && !management) return 'Management identity has not been read from this device.';
       if (management) {
         if (management.product !== expected.managementProduct) {
           return `Device reports product ${management.product}, not ${expected.managementProduct}.`;
@@ -12241,8 +12281,12 @@ document.getElementById('authorize-serial').addEventListener('click', function (
     function firmwareFileReleaseProblem(file, releaseState) {
       const asset = releaseState?.asset;
       if (!file || !asset) return '';
+      // A local JVS bench image has its own build record and can be installed
+      // even after checking a published release with a different filename.
+      if (activeAdaptProduct.firmwareRequiresImageRecord && file.name !== asset.name) return '';
+      if (file.isLoosePair) return '';
       const mismatch = `${file.name} does not match the published ${asset.name}. Download it again.`;
-      if (asset.size != null && Number(asset.size) !== file.bytes.length) return mismatch;
+      if (asset.size != null && Number(asset.size) !== (file.fileBytesLength ?? file.bytes.length)) return mismatch;
       const expected = firmwareAssetSha256(asset);
       return expected && expected !== file.sha256 ? mismatch : '';
     }
@@ -12334,23 +12378,26 @@ document.getElementById('authorize-serial').addEventListener('click', function (
       const installed = lastDeviceFirmwareVersion;
       const chosen = selectedFirmwareUf2;
       if (chosen) {
-        if (activeAdaptProduct.firmwareLocalOnly)
-          return `Selected ${chosen.name}, version ${chosen.version}. No published hash was checked.`;
         const hash = firmwareFileHashChecked(chosen, latestFirmwareRelease)
           ? 'It matches the published hash.'
           : 'No published hash was checked.';
         return `${firmwareStatusMessage(status, installed, chosen.version)} ${chosen.name} is ready. ${hash}`;
       }
       const latest = latestFirmwareRelease?.latestVersion;
+      const fileKind = (activeAdaptProduct.firmwarePairZip || /\.zip$/i.test(latestFirmwareRelease?.asset?.name || ''))
+        ? 'firmware .zip' : 'UF2';
       const next = status === 'update'
-        ? 'Download the UF2, then choose it.'
-        : 'To install this release anyway, download the UF2 and choose it.';
+        ? `Download the ${fileKind}, then choose it.`
+        : `To install this release anyway, download the ${fileKind} and choose it.`;
       return `${firmwareStatusMessage(status, installed, latest)} ${next}`;
     }
 
     // Index into the panel's steps; 5 means every step is done.
     function firmwareUpdateStep() {
       if (firmwareUpdateNotice?.done) return 5;
+      // other-products:begin
+      if (typeof modernUsbUpdateStage !== 'undefined' && modernUsbUpdateStage) return modernUsbUpdateStage;
+      // other-products:end
       if (pendingFirmwareVerification) return 4;
       if (pendingFirmwareWrite) return 3;
       if (selectedFirmwareUf2) return 2;
@@ -12361,7 +12408,11 @@ document.getElementById('authorize-serial').addEventListener('click', function (
       if (!firmwareStepsEl) return;
       firmwareStepsEl.classList.toggle('hidden', !visible);
       const step = firmwareUpdateStep();
+      const labels = activeAdaptProduct?.firmwarePairZip
+        ? ['Check', 'Get the file', 'Update ESP32', 'Update RP2040', 'Confirm']
+        : ['Check', 'Get the file', 'Enter bootloader', 'Write', 'Confirm'];
       Array.from(firmwareStepsEl.children).forEach((item, index) => {
+        if (labels[index] && item.textContent !== labels[index]) item.textContent = labels[index];
         item.dataset.state = index < step ? 'done' : index === step ? 'active' : '';
         if (index === step) item.setAttribute('aria-current', 'step');
         else item.removeAttribute('aria-current');
@@ -12376,7 +12427,7 @@ document.getElementById('authorize-serial').addEventListener('click', function (
       firmwareReleaseLink.href = release?.html_url || GITHUB_RELEASES_PAGE;
       firmwareReleaseLink.textContent = release?.html_url ? 'Full release notes' : 'All releases';
       const manual = (release?.assets || []).find(item => item?.name === activeAdaptProduct.firmwareManualAsset);
-      firmwareManualLink.href = manual?.browser_download_url || GITHUB_RELEASES_PAGE;
+      firmwareManualLink.href = manual?.browser_download_url || 'https://docs.misteraddons.com/products/reflex-adapt/';
     }
 
     function firmwareBuildSummary() {
@@ -12440,6 +12491,12 @@ document.getElementById('authorize-serial').addEventListener('click', function (
       renderFirmwareWriteStep();
 
       if (!connected) {
+        if (firmwareUpdateInProgress) {
+          if (firmwareCheckUpdateBtn) firmwareCheckUpdateBtn.disabled = true;
+          if (firmwareChooseUf2Btn) firmwareChooseUf2Btn.disabled = true;
+          if (firmwareUpdateBtn) firmwareUpdateBtn.disabled = true;
+          return;
+        }
         lastDeviceFirmwareVersion = null;
         latestFirmwareRelease = null;
         selectedFirmwareUf2 = null;
@@ -12449,7 +12506,7 @@ document.getElementById('authorize-serial').addEventListener('click', function (
         if (firmwareUf2Input) firmwareUf2Input.value = '';
         // other-products:begin
         if (pendingFirmwareWrite && firmwareUpdateNotice &&
-            ADAPT_PRODUCT_PROFILES[pendingFirmwareWrite.verification.productId]?.firmwareLocalOnly) {
+            ADAPT_PRODUCT_PROFILES[pendingFirmwareWrite.verification.productId]?.firmwareRequiresImageRecord) {
           setFirmwareUpdateStatus(firmwareUpdateNotice.text, firmwareUpdateNotice.color);
         } else
         // other-products:end
@@ -12525,7 +12582,7 @@ document.getElementById('authorize-serial').addEventListener('click', function (
         return;
       }
 
-      if (!activeAdaptProduct.firmwareAssetPattern && !activeAdaptProduct.firmwareLocalOnly) {
+      if (!activeAdaptProduct.firmwareAssetPattern) {
         setFirmwareUpdateStatus(
           firmwareUpdateNotice?.text || `${activeAdaptProduct.shortName} development firmware updates are not published yet.`,
           firmwareUpdateNotice?.color
@@ -12555,15 +12612,18 @@ document.getElementById('authorize-serial').addEventListener('click', function (
       }
 
       renderFirmwareSteps(true);
-      renderFirmwareLinks(!activeAdaptProduct.firmwareLocalOnly);
-      if (activeAdaptProduct.firmwareLocalOnly && firmwareCheckUpdateBtn) firmwareCheckUpdateBtn.disabled = true;
+      renderFirmwareLinks(true);
       const release = latestFirmwareRelease;
       const asset = release?.asset || null;
+      const isPairZip = !!activeAdaptProduct.firmwarePairZip;
+      const isZipAsset = isPairZip || /\.zip$/i.test(asset?.name || '');
       if (firmwareDownloadLink) {
+        firmwareDownloadLink.textContent = isZipAsset ? 'Download Firmware (.zip)' : 'Download UF2';
         firmwareDownloadLink.classList.toggle('hidden', !asset?.browser_download_url);
         if (asset?.browser_download_url) firmwareDownloadLink.href = asset.browser_download_url;
       }
       if (firmwareChooseUf2Btn) {
+        firmwareChooseUf2Btn.textContent = isPairZip ? 'Choose Firmware (.zip)' : 'Choose Firmware (.zip / .uf2)';
         firmwareChooseUf2Btn.classList.remove('hidden');
         firmwareChooseUf2Btn.disabled = busy;
       }
@@ -12577,23 +12637,21 @@ document.getElementById('authorize-serial').addEventListener('click', function (
       // These two own the status line while they run.
       if (busy) return;
 
+      const fileKind = isPairZip ? 'firmware .zip' : 'UF2 file';
       if (firmwareUpdateNotice) {
         setFirmwareUpdateStatus(firmwareUpdateNotice.text, firmwareUpdateNotice.color);
       } else if (selectedFirmwareUf2) {
         const checked = firmwareFileHashChecked(selectedFirmwareUf2, release);
         setFirmwareUpdateStatus(firmwareOfferText(status), checked ? 'var(--text-secondary)' : 'var(--warning)');
       } else if (!release) {
-        setFirmwareUpdateStatus(
-          activeAdaptProduct.firmwareLocalOnly
-            ? `Installed: ${lastDeviceFirmwareVersion}. Choose a ${activeAdaptProduct.shortName} UF2 file.`
-            : `Installed: ${lastDeviceFirmwareVersion}. Click Check Update, or choose a UF2 file you already have.`);
+        setFirmwareUpdateStatus(`Installed: ${lastDeviceFirmwareVersion}. Click Check Update, or choose a ${fileKind} you already have.`);
       } else if (release.error) {
         setFirmwareUpdateStatus(
-          `Release check unavailable: ${release.error} You can still choose a UF2 file, or get one from the releases page.`,
+          `Release check unavailable: ${release.error} You can still choose a ${fileKind}, or get one from the releases page.`,
           'var(--error-text)');
       } else if (!asset) {
         setFirmwareUpdateStatus(
-          `No published release includes a ${activeAdaptProduct.shortName} UF2. You can still choose a UF2 file you already have.`,
+          `No published release includes a ${activeAdaptProduct.shortName} ${isPairZip ? 'firmware .zip' : 'UF2'}. You can still choose a ${fileKind} you already have.`,
           'var(--warning)'
         );
       } else {
@@ -12663,14 +12721,17 @@ document.getElementById('authorize-serial').addEventListener('click', function (
       }
 
       const checkedDevice = device;
+      const checkedProduct = activeAdaptProduct;
       firmwareCheckInProgress = true;
       firmwareUpdateNotice = null;
       updateFirmwareUpdateUi();
       setFirmwareUpdateStatus('Checking GitHub releases...');
 
       try {
-        const picked = pickProductRelease(await fetchFirmwareReleases());
-        if (device !== checkedDevice) return null;  // The answer was for another unit.
+        const releases = await fetchFirmwareReleases();
+        if (device !== checkedDevice || activeAdaptProduct !== checkedProduct) return null;
+        const picked = pickProductRelease(releases, checkedProduct.firmwareAssetPattern,
+                                          checkedProduct.firmwareReleaseTagPrefix);
         const release = picked?.release || null;
         const asset = picked?.asset || null;
         latestFirmwareRelease = {
@@ -12685,7 +12746,7 @@ document.getElementById('authorize-serial').addEventListener('click', function (
           : `No published release includes a ${activeAdaptProduct.shortName} UF2`, release ? 'success' : 'warning');
         return latestFirmwareRelease;
       } catch (error) {
-        if (device !== checkedDevice) return null;
+        if (device !== checkedDevice || activeAdaptProduct !== checkedProduct) return null;
         const message = error instanceof TypeError ? 'Could not reach GitHub.' : error.message || String(error);
         latestFirmwareRelease = { error: message };
         log(`Firmware update check failed: ${message}`, 'error');
@@ -12699,8 +12760,127 @@ document.getElementById('authorize-serial').addEventListener('click', function (
     function clearSelectedFirmwareUf2(problem) {
       selectedFirmwareUf2 = null;
       if (firmwareUf2Input) firmwareUf2Input.value = '';
+      const pairInput = document.getElementById('modern-pair-input');
+      if (pairInput) pairInput.value = '';
       setFirmwareUpdateNotice(problem, 'var(--error-text)');
       log(problem, 'error');
+    }
+
+    function firmwareZipCrc32(bytes) {
+      let crc = 0xffffffff;
+      for (let i = 0; i < bytes.length; i++) {
+        crc ^= bytes[i];
+        for (let bit = 0; bit < 8; bit++) {
+          crc = (crc & 1) ? ((crc >>> 1) ^ 0xedb88320) : (crc >>> 1);
+        }
+      }
+      return (crc ^ 0xffffffff) >>> 0;
+    }
+
+    async function inflateRawZipBytes(compBytes) {
+      if (typeof DecompressionStream !== 'function') {
+        throw new Error('This browser cannot unpack compressed .zip files. Extract the .zip and select the firmware file directly.');
+      }
+      const ds = new DecompressionStream('deflate-raw');
+      const writer = ds.writable.getWriter();
+      const writePromise = writer.write(compBytes).then(() => writer.close());
+      const reader = ds.readable.getReader();
+      const chunks = [];
+      let total = 0;
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          total += value.length;
+          if (total > 4 * 1024 * 1024) throw new Error('ZIP entry exceeds maximum firmware size.');
+          chunks.push(value);
+        }
+        await writePromise;
+      } finally {
+        reader.releaseLock();
+      }
+      const out = new Uint8Array(total);
+      let pos = 0;
+      for (const chunk of chunks) { out.set(chunk, pos); pos += chunk.length; }
+      return out;
+    }
+
+    async function extractFirmwareZip(bytes) {
+      if (!(bytes instanceof Uint8Array) || bytes.length < 22 || bytes.length > 8 * 1024 * 1024) {
+        throw new Error('Firmware .zip file size is invalid.');
+      }
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      let eocd = -1;
+      const minEocd = Math.max(0, bytes.length - 65557);
+      for (let pos = bytes.length - 22; pos >= minEocd; pos--) {
+        if (view.getUint32(pos, true) === 0x06054b50 &&
+            view.getUint16(pos + 20, true) === bytes.length - pos - 22) {
+          eocd = pos;
+          break;
+        }
+      }
+      if (eocd < 0) throw new Error('Selected file is not a valid .zip archive.');
+      const diskNum = view.getUint16(eocd + 4, true);
+      const cdDisk = view.getUint16(eocd + 6, true);
+      const entryCount = view.getUint16(eocd + 10, true);
+      const cdSize = view.getUint32(eocd + 12, true);
+      const cdOffset = view.getUint32(eocd + 16, true);
+      if (diskNum !== 0 || cdDisk !== 0 || entryCount === 0 || entryCount > 24 || cdOffset + cdSize > eocd) {
+        throw new Error('Firmware .zip directory is unsupported or corrupt.');
+      }
+      const decoder = new TextDecoder();
+      const extracted = [];
+      const seen = new Set();
+      let at = cdOffset;
+      for (let i = 0; i < entryCount; i++) {
+        if (at + 46 > cdOffset + cdSize || view.getUint32(at, true) !== 0x02014b50) {
+          throw new Error('Firmware .zip central directory is corrupt.');
+        }
+        const flags = view.getUint16(at + 8, true);
+        const method = view.getUint16(at + 10, true);
+        const expectedCrc = view.getUint32(at + 16, true);
+        const compSize = view.getUint32(at + 20, true);
+        const uncompSize = view.getUint32(at + 24, true);
+        const nameLen = view.getUint16(at + 28, true);
+        const extraLen = view.getUint16(at + 30, true);
+        const commentLen = view.getUint16(at + 32, true);
+        const localOffset = view.getUint32(at + 42, true);
+        const rawName = decoder.decode(bytes.subarray(at + 46, at + 46 + nameLen));
+        at += 46 + nameLen + extraLen + commentLen;
+        if (flags & 1) throw new Error('Encrypted firmware .zip archives are not supported.');
+        if (rawName.includes('..') || rawName.startsWith('/') || rawName.includes('\\')) {
+          throw new Error('Firmware .zip contains an unsafe path.');
+        }
+        if (rawName.endsWith('/') || rawName.startsWith('__MACOSX/')) continue;
+        const baseName = rawName.split('/').pop();
+        if (!baseName || baseName.startsWith('._')) continue;
+        if (seen.has(baseName.toLowerCase())) throw new Error(`Duplicate file in firmware .zip: ${baseName}`);
+        seen.add(baseName.toLowerCase());
+        if (uncompSize > 4 * 1024 * 1024) throw new Error(`ZIP entry ${baseName} is oversized.`);
+        if (localOffset + 30 > eocd || view.getUint32(localOffset, true) !== 0x04034b50) {
+          throw new Error(`Firmware .zip entry header is corrupt for ${baseName}.`);
+        }
+        const lhNameLen = view.getUint16(localOffset + 26, true);
+        const lhExtraLen = view.getUint16(localOffset + 28, true);
+        const dataStart = localOffset + 30 + lhNameLen + lhExtraLen;
+        if (dataStart + compSize > eocd) throw new Error(`Firmware .zip entry is truncated: ${baseName}`);
+        const comp = bytes.subarray(dataStart, dataStart + compSize);
+        let raw;
+        if (method === 0) raw = comp.slice();
+        else if (method === 8) raw = await inflateRawZipBytes(comp);
+        else throw new Error(`Unsupported .zip compression method (${method}) for ${baseName}.`);
+        if (raw.length !== uncompSize || firmwareZipCrc32(raw) !== expectedCrc) {
+          throw new Error(`Firmware .zip entry failed CRC check: ${baseName}.`);
+        }
+        const entryBytes = raw;
+        extracted.push({
+          name: baseName,
+          size: entryBytes.length,
+          text: async () => new TextDecoder().decode(entryBytes),
+          arrayBuffer: async () => entryBytes.buffer.slice(entryBytes.byteOffset, entryBytes.byteOffset + entryBytes.byteLength),
+        });
+      }
+      return extracted;
     }
 
     // Every check here also runs offline. The release digest applies when a
@@ -12710,32 +12890,49 @@ document.getElementById('authorize-serial').addEventListener('click', function (
       const identity = activeAdaptProduct.firmwareIdentity;
       const identityProblem = firmwareUpdateIdentityProblem();
       if (identityProblem) throw new Error(identityProblem);
-      // Browsers save a repeat download as "name (1).uf2".
-      const name = String(file?.name || '').replace(/ \(\d+\)(?=\.uf2$)/i, '');
-      const match = pattern ? name.match(pattern) : (/\.uf2$/i.test(name) ? [name, ''] : null);
-      if (!match) {
+      // Browsers save a repeat download as "name (1).uf2" or "name (1).zip".
+      const name = String(file?.name || '').replace(/ \(\d+\)(?=\.(?:zip|uf2)$)/i, '');
+      const match = name.match(pattern);
+      if (!match && !(activeAdaptProduct.firmwareRequiresImageRecord && /\.(?:zip|uf2)$/i.test(name))) {
         throw new Error(`${file?.name || 'That file'} is not a ${activeAdaptProduct.shortName} firmware file.`);
       }
-      const bytes = new Uint8Array(await file.arrayBuffer());
+      const rawBytes = new Uint8Array(await file.arrayBuffer());
+      const fileSha256 = (await sha256Hex(rawBytes)).toLowerCase();
+      let bytes = rawBytes;
+      let writeName = name;
+      if (/\.zip$/i.test(name)) {
+        const entries = await extractFirmwareZip(rawBytes);
+        const uf2Entries = entries.filter(entry => /\.uf2$/i.test(entry.name));
+        if (uf2Entries.length !== 1) {
+          throw new Error(`${name} must contain exactly one .uf2 firmware image.`);
+        }
+        writeName = uf2Entries[0].name;
+        bytes = new Uint8Array(await uf2Entries[0].arrayBuffer());
+      }
       validateRp2040Uf2(bytes, activeAdaptProduct.firmwareFlashLimit);
       let localVersion = '';
       // other-products:begin
       let expectedBuild = '';
-      if (activeAdaptProduct.firmwareLocalOnly) {
+      if (activeAdaptProduct.firmwareRequiresImageRecord) {
         const localIdentity = jvsFirmwareImageIdentity(bytes);
+        if (match && match[1] !== localIdentity.version) {
+          throw new Error(`${name} contains firmware version ${localIdentity.version}.`);
+        }
         localVersion = localIdentity.version;
         expectedBuild = localIdentity.build;
       }
       // other-products:end
-      if (!activeAdaptProduct.firmwareLocalOnly && !identity.managementTargets.some(target => firmwareUf2HasText(bytes, target))) {
+      if (!activeAdaptProduct.firmwareRequiresImageRecord && !identity.managementTargets.some(target => firmwareUf2HasText(bytes, target))) {
         throw new Error(`${name} was not built for this ${activeAdaptProduct.shortName} hardware.`);
       }
       const build = activeManagementDevice === device ? activeManagementIdentity?.build : '';
       const chosen = {
         name,
+        writeName,
         bytes,
-        sha256: (await sha256Hex(bytes)).toLowerCase(),
-        version: localVersion || firmwareVersionLabel(match[1]),
+        fileBytesLength: rawBytes.length,
+        sha256: fileSha256,
+        version: localVersion || firmwareVersionLabel(match?.[1]),
         hasInstalledBuild: build ? firmwareUf2HasText(bytes, build) : null,
       };
       // other-products:begin
@@ -12921,7 +13118,7 @@ document.getElementById('authorize-serial').addEventListener('click', function (
       endFirmwareVerification();
       const version = lastDeviceFirmwareVersion || '';
       // other-products:begin
-      if (activeAdaptProduct.firmwareLocalOnly && (!pending.expectedBuild || identity?.build !== pending.expectedBuild)) {
+      if (activeAdaptProduct.firmwareRequiresImageRecord && (!pending.expectedBuild || identity?.build !== pending.expectedBuild)) {
         const detail = pending.expectedBuild
           ? `the adapter reports build ${identity?.build || 'unknown'}, expected ${pending.expectedBuild}.`
           : 'the update record is missing the selected file’s build ID.';
@@ -13019,6 +13216,7 @@ document.getElementById('authorize-serial').addEventListener('click', function (
       const header = new Uint8Array(
         await firmware.slice(0, headerLength).arrayBuffer());
 
+      // other-products:begin
       if (payloadSize > ESP32_UPDATE_APP_DESCRIPTOR_BYTES + 32 &&
           payloadSize <= ESP32_UPDATE_MAX_PACKAGE_BYTES &&
           header.length >= 0x50 + 32 &&
@@ -13035,6 +13233,7 @@ document.getElementById('authorize-serial').addEventListener('click', function (
           return 'esp32';
         }
       }
+      // other-products:end
 
       if (payloadSize > RP2040_UPDATE_STAGE3_BYTES &&
           firmware.size <= RP2040_UPDATE_MAX_PACKAGE_BYTES) {
@@ -13104,20 +13303,174 @@ document.getElementById('authorize-serial').addEventListener('click', function (
       return [...h].map(value => value.toString(16).padStart(8, '0')).join('');
     }
 
+    function modernMd5Hex(bytes) {
+      const len = bytes.length;
+      const padded = new Uint8Array(Math.ceil((len + 9) / 64) * 64);
+      padded.set(bytes);
+      padded[len] = 0x80;
+      const view = new DataView(padded.buffer);
+      view.setUint32(padded.length - 8, (len * 8) >>> 0, true);
+      view.setUint32(padded.length - 4, Math.floor(len / 0x20000000) >>> 0, true);
+      const S = [7,12,17,22, 5,9,14,20, 4,11,16,23, 6,10,15,21];
+      const K = new Uint32Array(64);
+      for (let i = 0; i < 64; i++) K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 0x100000000) >>> 0;
+      let a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476;
+      const M = new Uint32Array(16);
+      for (let at = 0; at < padded.length; at += 64) {
+        for (let i = 0; i < 16; i++) M[i] = view.getUint32(at + i * 4, true);
+        let A = a0, B = b0, C = c0, D = d0;
+        for (let i = 0; i < 64; i++) {
+          let F, g;
+          if (i < 16) { F = (B & C) | (~B & D); g = i; }
+          else if (i < 32) { F = (D & B) | (~D & C); g = (5 * i + 1) & 15; }
+          else if (i < 48) { F = B ^ C ^ D; g = (3 * i + 5) & 15; }
+          else { F = C ^ (B | ~D); g = (7 * i) & 15; }
+          const shift = S[(i >> 4) * 4 + (i & 3)];
+          const sum = (A + F + K[i] + M[g]) >>> 0;
+          A = D; D = C; C = B;
+          B = (B + ((sum << shift) | (sum >>> (32 - shift)))) >>> 0;
+        }
+        a0 = (a0 + A) >>> 0; b0 = (b0 + B) >>> 0; c0 = (c0 + C) >>> 0; d0 = (d0 + D) >>> 0;
+      }
+      const out = new Uint8Array(16);
+      const ov = new DataView(out.buffer);
+      ov.setUint32(0, a0, true); ov.setUint32(4, b0, true);
+      ov.setUint32(8, c0, true); ov.setUint32(12, d0, true);
+      return [...out].map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    async function inflateModernRawZipBytes(compBytes) {
+      if (typeof DecompressionStream !== 'function') {
+        throw new Error('This browser cannot unpack compressed .zip files. Extract the .zip and select the 3 files together.');
+      }
+      const ds = new DecompressionStream('deflate-raw');
+      const writer = ds.writable.getWriter();
+      const writePromise = writer.write(compBytes).then(() => writer.close());
+      const reader = ds.readable.getReader();
+      const chunks = [];
+      let total = 0;
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          total += value.length;
+          if (total > 4 * 1024 * 1024) throw new Error('ZIP entry exceeds maximum firmware size.');
+          chunks.push(value);
+        }
+        await writePromise;
+      } finally {
+        reader.releaseLock();
+      }
+      const out = new Uint8Array(total);
+      let pos = 0;
+      for (const chunk of chunks) { out.set(chunk, pos); pos += chunk.length; }
+      return out;
+    }
+
+    async function extractModernPairZip(bytes) {
+      if (typeof extractFirmwareZip === 'function') return extractFirmwareZip(bytes);
+      if (!(bytes instanceof Uint8Array) || bytes.length < 22 || bytes.length > 8 * 1024 * 1024) {
+        throw new Error('Firmware .zip file size is invalid.');
+      }
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      let eocd = -1;
+      const minEocd = Math.max(0, bytes.length - 65557);
+      for (let pos = bytes.length - 22; pos >= minEocd; pos--) {
+        if (view.getUint32(pos, true) === 0x06054b50 &&
+            view.getUint16(pos + 20, true) === bytes.length - pos - 22) {
+          eocd = pos;
+          break;
+        }
+      }
+      if (eocd < 0) throw new Error('Selected file is not a valid .zip archive.');
+      const diskNum = view.getUint16(eocd + 4, true);
+      const cdDisk = view.getUint16(eocd + 6, true);
+      const entryCount = view.getUint16(eocd + 10, true);
+      const cdSize = view.getUint32(eocd + 12, true);
+      const cdOffset = view.getUint32(eocd + 16, true);
+      if (diskNum !== 0 || cdDisk !== 0 || entryCount === 0 || entryCount > 24 || cdOffset + cdSize > eocd) {
+        throw new Error('Firmware .zip directory is unsupported or corrupt.');
+      }
+      const decoder = new TextDecoder();
+      const extracted = [];
+      const seen = new Set();
+      let at = cdOffset;
+      for (let i = 0; i < entryCount; i++) {
+        if (at + 46 > cdOffset + cdSize || view.getUint32(at, true) !== 0x02014b50) {
+          throw new Error('Firmware .zip central directory is corrupt.');
+        }
+        const flags = view.getUint16(at + 8, true);
+        const method = view.getUint16(at + 10, true);
+        const expectedCrc = view.getUint32(at + 16, true);
+        const compSize = view.getUint32(at + 20, true);
+        const uncompSize = view.getUint32(at + 24, true);
+        const nameLen = view.getUint16(at + 28, true);
+        const extraLen = view.getUint16(at + 30, true);
+        const commentLen = view.getUint16(at + 32, true);
+        const localOffset = view.getUint32(at + 42, true);
+        const rawName = decoder.decode(bytes.subarray(at + 46, at + 46 + nameLen));
+        at += 46 + nameLen + extraLen + commentLen;
+        if (flags & 1) throw new Error('Encrypted firmware .zip archives are not supported.');
+        if (rawName.includes('..') || rawName.startsWith('/') || rawName.includes('\\')) {
+          throw new Error('Firmware .zip contains an unsafe path.');
+        }
+        if (rawName.endsWith('/') || rawName.startsWith('__MACOSX/')) continue;
+        const baseName = rawName.split('/').pop();
+        if (!baseName || baseName.startsWith('._')) continue;
+        if (seen.has(baseName.toLowerCase())) throw new Error(`Duplicate file in firmware .zip: ${baseName}`);
+        seen.add(baseName.toLowerCase());
+        if (uncompSize > 4 * 1024 * 1024) throw new Error(`ZIP entry ${baseName} is oversized.`);
+        if (localOffset + 30 > eocd || view.getUint32(localOffset, true) !== 0x04034b50) {
+          throw new Error(`Firmware .zip entry header is corrupt for ${baseName}.`);
+        }
+        const lhNameLen = view.getUint16(localOffset + 26, true);
+        const lhExtraLen = view.getUint16(localOffset + 28, true);
+        const dataStart = localOffset + 30 + lhNameLen + lhExtraLen;
+        if (dataStart + compSize > eocd) throw new Error(`Firmware .zip entry is truncated: ${baseName}`);
+        const comp = bytes.subarray(dataStart, dataStart + compSize);
+        let raw;
+        if (method === 0) raw = comp.slice();
+        else if (method === 8) raw = await inflateModernRawZipBytes(comp);
+        else throw new Error(`Unsupported .zip compression method (${method}) for ${baseName}.`);
+        if (raw.length !== uncompSize || modernCrc32(raw) !== expectedCrc) {
+          throw new Error(`Firmware .zip entry failed CRC check: ${baseName}.`);
+        }
+        const entryBytes = raw;
+        extracted.push({
+          name: baseName,
+          size: entryBytes.length,
+          text: async () => new TextDecoder().decode(entryBytes),
+          arrayBuffer: async () => entryBytes.buffer.slice(entryBytes.byteOffset, entryBytes.byteOffset + entryBytes.byteLength),
+        });
+      }
+      return extracted;
+    }
+
     async function verifyModernPairFiles(files) {
-      const list = [...files];
-      const manifestFile = list.find(file => file.name === 'pair.json');
-      if (list.length !== 3 || !manifestFile) throw new Error('Choose pair.json and both updater files together.');
+      let list = [...files];
+      let zipName = '';
+      let zipBytes = null;
+      let zipSha256 = '';
+      if (list.length === 1 && /\.zip$/i.test(String(list[0]?.name || ''))) {
+        zipName = String(list[0].name).replace(/ \(\d+\)(?=\.zip$)/i, '');
+        zipBytes = new Uint8Array(await list[0].arrayBuffer());
+        zipSha256 = (await modernPairSha256(zipBytes)).toLowerCase();
+        // Product .zip bundles also include the PDF manual and recovery .uf2; ignore those for dual-chip OTA.
+        const unpacked = await extractModernPairZip(zipBytes);
+        list = unpacked.filter(file => !/\.(?:pdf|uf2)$/i.test(file.name));
+      }
+      const manifestFile = list.find(file => /^(?:Adapt-Modern-(?:FWv\d+\.\d+\.\d+-)?Pair|pair)\.json$/i.test(file.name));
+      if (list.length !== 3 || !manifestFile) throw new Error('Choose Adapt-Modern-FWv*.zip, or the Pair JSON and both updater files together.');
       const manifest = JSON.parse(await manifestFile.text());
       const version = manifest.pair_version;
       if (manifest.schema !== 1 || manifest.product !== 'MODERN2USB' ||
           manifest.update_signatures !== 'off' || manifest.trust_key_sha256 !== null ||
-          manifest.update_floor !== '1.1.0' || JSON.stringify(manifest.install_order) !== '["esp32","rp2040"]' ||
+          manifest.update_floor !== '1.0.0' || JSON.stringify(manifest.install_order) !== '["esp32","rp2040"]' ||
           !/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(version || '')) {
         throw new Error('Unsupported pair manifest or update policy.');
       }
       const numbers = version.split('.').map(Number);
-      if (numbers.some(n => n > 255) || compareFirmwareVersions(version, '1.1.0') < 0) {
+      if (numbers.some(n => n > 255) || compareFirmwareVersions(version, '1.0.0') < 0) {
         throw new Error('Pair version is outside the supported update floor.');
       }
       const images = {};
@@ -13163,7 +13516,374 @@ document.getElementById('authorize-serial').addEventListener('click', function (
           (await modernPairSha256(esp.subarray(0, -32))).toLowerCase() !== [...esp.subarray(-32)].map(n => n.toString(16).padStart(2, '0')).join('')) {
         throw new Error('ESP32 identity or image hash does not match this pair.');
       }
-      return { version, manifest, files: list };
+      return {
+        version, manifest, files: list,
+        esp32Bytes: esp, rp2040Bytes: rp, esp32Version: espVersion,
+        zipName, zipBytes, zipSha256,
+      };
+    }
+
+    function modernBytesToBase64(bytes) {
+      if (typeof btoa === 'function') {
+        let binary = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) {
+          binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        }
+        return btoa(binary);
+      }
+      return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64');
+    }
+
+    function modernBytesToHex(bytes) {
+      let out = '';
+      for (let i = 0; i < bytes.length; i++) out += bytes[i].toString(16).padStart(2, '0');
+      return out;
+    }
+
+    function parseModernEsp32OtaStatus(line) {
+      const match = String(line || '').trim().match(
+        /^OK:ESP32_OTA STATUS STATE=(\S+) ROLLBACK_SUP=([01]) ROLLBACK_PEND=([01]) ROLLBACK_NOTICE=([01]) RUN_VER=(\S+) RUN_PART=(\S+) TGT_VER=(\S+) TGT_PART=(\S+) BYTES=(\d+)\/(\d+) ERR=(\d+) SHA256=([0-9A-Fa-f]{64}) DETAIL=(.+)$/
+      );
+      if (!match) throw new Error(`Unexpected ESP32 OTA status: ${line}`);
+      return {
+        state: match[1],
+        rollbackSupported: match[2] === '1',
+        rollbackPending: match[3] === '1',
+        rollbackNotice: match[4] === '1',
+        runningVersion: match[5] === '-' ? '' : match[5],
+        runningPartition: match[6] === '-' ? '' : match[6],
+        targetVersion: match[7] === '-' ? '' : match[7],
+        targetPartition: match[8] === '-' ? '' : match[8],
+        bytesReceived: Number(match[9]),
+        packageSize: Number(match[10]),
+        error: Number(match[11]),
+        sha256: match[12].toLowerCase(),
+        detail: match[13] === '-' ? '' : match[13].trim(),
+      };
+    }
+
+    function parseModernSerialIdentityAndRollback(identityLine, rollbackLine) {
+      const idMatch = String(identityLine || '').match(/\bPRODUCT=MODERN2USB TARGET=MODERN2USB_RP2040 MCU=RP2040 UID=([0-9A-F]{16})\b/);
+      if (!idMatch) throw new Error('Serial port did not identify as Adapt Modern.');
+      const rbMatch = String(rollbackLine || '').match(/\bROLLBACK=([A-Z_]+)\b.*\bACCEPT_GEN=(\d+)\b.*\bACCEPT_SIZE=(\d+)\b.*\bACCEPT_CRC=([0-9A-Fa-f]+)\b/);
+      if (!rbMatch) throw new Error('RP2040 rollback diagnostics unavailable on this firmware.');
+      return {
+        uid: idMatch[1],
+        rollback: rbMatch[1],
+        acceptGen: Number(rbMatch[2]) >>> 0,
+        acceptSize: Number(rbMatch[3]) >>> 0,
+        acceptCrc: parseInt(rbMatch[4], 16) >>> 0,
+      };
+    }
+
+    async function runModernUsbPairProtocol(pair, expectedUid, transport, hooks = {}) {
+      const onStatus = hooks.onStatus || (() => {});
+      const onLog = hooks.onLog || (() => {});
+      const onStage = hooks.onStage || (() => {});
+      const delay = transport.delay || (ms => new Promise(resolve => setTimeout(resolve, ms)));
+      const now = transport.now || (() => Date.now());
+      const espPollIntervalMs = transport.espPollIntervalMs ?? 1000;
+      const espInitialDelayMs = transport.espInitialDelayMs ?? 2000;
+      const espHealthTimeoutMs = transport.espHealthTimeoutMs ?? 90000;
+      const rpReconnectDelayMs = transport.rpReconnectDelayMs ?? 2000;
+      const rpReconnectTimeoutMs = transport.rpReconnectTimeoutMs ?? 45000;
+      const rpHealthTimeoutMs = transport.rpHealthTimeoutMs ?? 45000;
+
+      const ask = async (cmd, prefix, timeoutMs, label) => {
+        const lines = await transport.sendCommand(
+          cmd,
+          item => item.startsWith(prefix) || item.startsWith('ERR:'),
+          timeoutMs,
+          label || cmd.split(' ')[0]
+        );
+        const last = String(lines[lines.length - 1] || '').trim();
+        if (last.startsWith('ERR:')) throw new Error(last);
+        if (!last.startsWith(prefix)) throw new Error(`Unexpected response for ${label || cmd}: ${last}`);
+        return last;
+      };
+
+      const readState = async () => {
+        const idLine = await ask('IDENTITY2', 'IDENTITY SCHEMA=2 ', 4000, 'IDENTITY2');
+        const rbLine = await ask('FWUPDATE ROLLBACK DIAG', 'FWUPDATE ROLLBACK=', 4000, 'FWUPDATE ROLLBACK DIAG');
+        return parseModernSerialIdentityAndRollback(idLine, rbLine);
+      };
+
+      const esp = pair.esp32Bytes;
+      const rp = pair.rp2040Bytes;
+      const espExpectedSha = (await modernPairSha256(esp)).toLowerCase();
+
+      // Step 1/2: ESP32 OTA via RP2040 UART bridge.
+      onStage(2);
+      onStatus('Step 1/2: Verifying Adapt Modern over USB...', 'var(--warning)');
+      const initial = await readState();
+      if (initial.uid !== expectedUid) throw new Error('Connected USB serial port belongs to a different Adapt Modern.');
+      if (initial.rollback !== 'IDLE') throw new Error(`RP2040 rollback state is ${initial.rollback}; wait for health check to finish before updating.`);
+
+      const beforeEsp = parseModernEsp32OtaStatus(await ask('ESP32 OTA STATUS', 'OK:ESP32_OTA STATUS ', 10000, 'ESP32 OTA STATUS'));
+      if (beforeEsp.state !== 'empty' || !beforeEsp.rollbackSupported || beforeEsp.rollbackPending ||
+          (beforeEsp.runningPartition !== 'ota_0' && beforeEsp.runningPartition !== 'ota_1')) {
+        throw new Error('ESP32 updater is not idle or bootloader rollback is unavailable.');
+      }
+
+      let targetPartition = '';
+      let espApplied = false;
+      try {
+        const ready = await ask(`ESP32 OTA BEGIN ${esp.length}`, 'OK:ESP32_OTA READY ', 12000, 'ESP32 OTA BEGIN');
+        const beginMatch = ready.match(/^OK:ESP32_OTA READY MAX=(\d+) TGT_PART=(\S+) RUN_PART=(\S+)$/);
+        if (!beginMatch) throw new Error(`Unexpected ESP32 OTA begin response: ${ready}`);
+        const chunkSize = Math.min(768, Number(beginMatch[1]));
+        targetPartition = beginMatch[2];
+        const runningPartition = beginMatch[3];
+        if (chunkSize <= 0 ||
+            (targetPartition !== 'ota_0' && targetPartition !== 'ota_1') ||
+            (runningPartition !== 'ota_0' && runningPartition !== 'ota_1') ||
+            targetPartition === runningPartition) {
+          throw new Error('ESP32 updater reported an invalid chunk size or active partition.');
+        }
+
+        const espTotalKiB = Math.ceil(esp.length / 1024);
+        let lastPct = -1;
+        onLog(`Streaming ESP32 ${pair.esp32Version} (${espTotalKiB} KiB) to ${targetPartition}...`);
+        for (let offset = 0; offset < esp.length; offset += chunkSize) {
+          const chunk = esp.subarray(offset, Math.min(offset + chunkSize, esp.length));
+          const ack = await ask(`ESP32 OTA DATA ${offset} ${modernBytesToBase64(chunk)}`, 'OK:ESP32_OTA DATA ', 12000, 'ESP32 OTA DATA');
+          const nextOffset = offset + chunk.length;
+          if (ack !== `OK:ESP32_OTA DATA OFFSET=${nextOffset}`) {
+            throw new Error(`ESP32 transfer acknowledgement mismatch: ${ack}`);
+          }
+          const pct = Math.floor((nextOffset * 100) / esp.length);
+          if (pct !== lastPct && (pct === 100 || pct - lastPct >= 2)) {
+            lastPct = pct;
+            onStatus(`Step 1/2: Updating ESP32 (${pct}%, ${Math.ceil(nextOffset / 1024)} / ${espTotalKiB} KiB)... Keep USB connected.`, 'var(--warning)');
+          }
+        }
+
+        onStatus('Step 1/2: Verifying ESP32 image on device...', 'var(--warning)');
+        const stagedLine = await ask('ESP32 OTA END', 'OK:ESP32_OTA STAGED ', 15000, 'ESP32 OTA END');
+        const staged = stagedLine.match(/^OK:ESP32_OTA STAGED VER=(\S+) TGT_PART=(\S+) RUN_PART=(\S+) SIZE=(\d+) SHA256=([0-9A-Fa-f]{64})$/);
+        if (!staged || staged[1] !== pair.esp32Version || staged[2] !== targetPartition ||
+            (staged[3] !== 'ota_0' && staged[3] !== 'ota_1') || staged[2] === staged[3] ||
+            Number(staged[4]) !== esp.length || staged[5].toLowerCase() !== espExpectedSha) {
+          throw new Error('ESP32 staged image or partition verification failed.');
+        }
+        const preApply = await readState();
+        if (preApply.uid !== expectedUid || preApply.rollback !== 'IDLE') {
+          throw new Error('RP2040 identity changed before ESP32 apply.');
+        }
+        const applying = await ask('ESP32 OTA APPLY', 'OK:ESP32_OTA APPLYING ', 12000, 'ESP32 OTA APPLY');
+        if (!applying.startsWith(`OK:ESP32_OTA APPLYING TGT_PART=${targetPartition} VER=${pair.esp32Version}`)) {
+          throw new Error(`ESP32 did not enter its update trial: ${applying}`);
+        }
+        espApplied = true;
+      } catch (error) {
+        if (!espApplied) {
+          try { await ask('ESP32 OTA ABORT', 'OK:ESP32_OTA ', 4000, 'ESP32 OTA ABORT'); } catch (_) {}
+        }
+        throw error;
+      }
+
+      // Wait for ESP32 reboot + startup health confirmation before touching RP2040.
+      onStatus('Step 1/2: ESP32 restarting to verify health...', 'var(--warning)');
+      onLog('ESP32 applying update; waiting for health check...');
+      if (espInitialDelayMs > 0) await delay(espInitialDelayMs);
+      const espDeadline = now() + espHealthTimeoutMs;
+      let espConfirmed = false;
+      while (now() < espDeadline) {
+        let health = null;
+        try {
+          const checkId = await readState();
+          if (checkId.uid !== expectedUid) throw new Error('Serial port belongs to a different Adapt Modern.');
+          health = parseModernEsp32OtaStatus(await ask('ESP32 OTA STATUS', 'OK:ESP32_OTA STATUS ', 5000, 'ESP32 OTA STATUS'));
+        } catch (error) {
+          if (String(error?.message || '').includes('different Adapt Modern')) throw error;
+          await delay(espPollIntervalMs);
+          continue;
+        }
+        if (health.rollbackNotice && !health.rollbackPending && health.runningPartition !== targetPartition) {
+          throw new Error('ESP32 update rolled back; RP2040 was not touched.');
+        }
+        if (health.state === 'empty' && health.rollbackSupported && !health.rollbackPending &&
+            health.runningPartition === targetPartition && health.runningVersion === pair.esp32Version &&
+            health.detail === 'ESP32 image health confirmed') {
+          espConfirmed = true;
+          break;
+        }
+        await delay(espPollIntervalMs);
+      }
+      if (!espConfirmed) {
+        throw new Error('ESP32 update did not pass health check in time; RP2040 was not touched.');
+      }
+      onLog(`ESP32 ${pair.esp32Version} health-confirmed on ${targetPartition}.`, 'success');
+
+      // Step 2/2: RP2040 OTA over USB-CDC.
+      onStage(3);
+      onStatus('Step 2/2: ESP32 confirmed. Starting RP2040 update...', 'var(--warning)');
+      const beforeRp = await readState();
+      if (beforeRp.uid !== expectedUid || beforeRp.rollback !== 'IDLE') {
+        throw new Error('RP2040 identity changed or rollback is not idle.');
+      }
+      const priorGen = beforeRp.acceptGen;
+      const cdcStatus = await ask('FWUPDATE CDC STATUS', 'FWUPDATE CDC ', 4000, 'FWUPDATE CDC STATUS');
+      const cdcFields = cdcStatus.match(/ACTIVE=([01]) OFFSET=(\d+) TOTAL=(\d+) ERROR=(\d+) MAX=(\d+)/);
+      if (!cdcFields || cdcFields[1] !== '0' || cdcFields[4] !== '0') {
+        throw new Error('RP2040 USB updater is not idle.');
+      }
+      const statusMax = Number(cdcFields[5]);
+      const rpMd5 = modernMd5Hex(rp);
+      const rpCrc = modernCrc32(rp);
+      let rpEndSent = false;
+      try {
+        const ready = await ask(`FWUPDATE CDC BEGIN ${rp.length} ${rpMd5}`, 'OK:FWUPDATE_CDC READY ', 15000, 'FWUPDATE CDC BEGIN');
+        const limitMatch = ready.match(/\bMAX=(\d+)\b/);
+        const chunkSize = Math.min(448, statusMax, limitMatch ? Number(limitMatch[1]) : 0);
+        if (chunkSize <= 0) throw new Error('RP2040 reported an invalid CDC chunk size.');
+
+        const rpTotalKiB = Math.ceil(rp.length / 1024);
+        let lastPct = -1;
+        onLog(`Streaming RP2040 ${pair.version} (${rpTotalKiB} KiB)...`);
+        for (let offset = 0; offset < rp.length; offset += chunkSize) {
+          const chunk = rp.subarray(offset, Math.min(offset + chunkSize, rp.length));
+          const ack = await ask(`FWUPDATE CDC DATA ${offset} ${modernBytesToHex(chunk)}`, 'OK:FWUPDATE_CDC DATA ', 5000, 'FWUPDATE CDC DATA');
+          const nextOffset = offset + chunk.length;
+          if (ack !== `OK:FWUPDATE_CDC DATA OFFSET=${nextOffset}`) {
+            throw new Error(`RP2040 transfer acknowledgement mismatch: ${ack}`);
+          }
+          const pct = Math.floor((nextOffset * 100) / rp.length);
+          if (pct !== lastPct && (pct === 100 || pct - lastPct >= 2)) {
+            lastPct = pct;
+            onStatus(`Step 2/2: Updating RP2040 (${pct}%, ${Math.ceil(nextOffset / 1024)} / ${rpTotalKiB} KiB)... Keep USB connected.`, 'var(--warning)');
+          }
+        }
+
+        rpEndSent = true;
+        onStatus('Step 2/2: Finalizing RP2040 update...', 'var(--warning)');
+        try {
+          await ask('FWUPDATE CDC END', 'OK:FWUPDATE_CDC ', 15000, 'FWUPDATE CDC END');
+        } catch (error) {
+          // RP2040 can reboot before sending the final ACK; acceptance is confirmed below.
+          if (String(error?.message || '').startsWith('ERR:')) throw error;
+        }
+      } catch (error) {
+        if (!rpEndSent) {
+          try { await ask('FWUPDATE CDC ABORT', 'OK:FWUPDATE_CDC ', 3000, 'FWUPDATE CDC ABORT'); } catch (_) {}
+        }
+        throw error;
+      }
+
+      // Wait for RP2040 reboot, reconnect serial, and confirm trial acceptance.
+      onStage(4);
+      onStatus('Step 2/2: RP2040 restarting to verify health...', 'var(--warning)');
+      onLog('RP2040 applying update; waiting for USB reconnect and health check...');
+      if (rpReconnectDelayMs > 0) await delay(rpReconnectDelayMs);
+      await transport.reconnect(rpReconnectTimeoutMs);
+
+      const rpDeadline = now() + rpHealthTimeoutMs;
+      while (now() < rpDeadline) {
+        let after = null;
+        try {
+          after = await readState();
+        } catch (_) {
+          await delay(espPollIntervalMs);
+          continue;
+        }
+        if (after.uid !== expectedUid) throw new Error('Reconnected serial port belongs to a different Adapt Modern.');
+        if (after.rollback === 'TRIAL' || after.rollback === 'PENDING') {
+          onStatus('Step 2/2: RP2040 running startup health check...', 'var(--warning)');
+          await delay(espPollIntervalMs);
+          continue;
+        }
+        if (after.rollback === 'ROLLED_BACK') {
+          throw new Error('RP2040 update rolled back after failing its startup health check.');
+        }
+        if (after.rollback === 'IDLE') {
+          const delta = ((after.acceptGen >>> 0) - (priorGen >>> 0)) >>> 0;
+          const genAdvanced = delta > 0 && delta < 0x80000000;
+          if (!genAdvanced || after.acceptSize !== rp.length || after.acceptCrc !== rpCrc) {
+            throw new Error(
+              `RP2040 update not confirmed (gen ${after.acceptGen} vs prior ${priorGen}, size ${after.acceptSize}/${rp.length}, crc 0x${after.acceptCrc.toString(16)}).`
+            );
+          }
+          return {
+            version: pair.version,
+            esp32Version: pair.esp32Version,
+            acceptGen: after.acceptGen,
+            acceptCrc: after.acceptCrc,
+          };
+        }
+        throw new Error(`RP2040 ended in unexpected rollback state: ${after.rollback}`);
+      }
+      throw new Error('RP2040 did not confirm its startup health check in time.');
+    }
+
+    function modernCrc32(bytes) {
+      let crc = 0xffffffff;
+      for (let i = 0; i < bytes.length; i++) {
+        crc ^= bytes[i];
+        for (let bit = 0; bit < 8; bit++) {
+          crc = (crc & 1) ? ((crc >>> 1) ^ 0xedb88320) : (crc >>> 1);
+        }
+      }
+      return (crc ^ 0xffffffff) >>> 0;
+    }
+
+    function evaluatePortalRp2040Acceptance(targetRecord, runningVersion, mgmt) {
+      const targetVersion = targetRecord?.version || '';
+      if (!targetVersion) return { status: 'none', message: '' };
+      if (mgmt?.rpRollbackDiagSupported) {
+        if (mgmt.rpRollbackState === 1 || mgmt.rpRollbackState === 3) {
+          return {
+            status: 'pending',
+            message: `RP2040 update ${targetVersion} is still running its startup health check...`,
+          };
+        }
+        if (mgmt.rpRollbackState === 2 || mgmt.rpRollbackNotice) {
+          return {
+            status: 'rejected',
+            message: `RP2040 update rolled back: candidate ${targetVersion} failed its startup health check, so the previous firmware (${runningVersion || 'unknown'}) was restored.`,
+          };
+        }
+        if (mgmt.rpRollbackState !== 0) {
+          return {
+            status: 'rejected',
+            message: `RP2040 update not confirmed: rollback state ${mgmt.rpRollbackState} is not idle.`,
+          };
+        }
+        if (typeof targetRecord.priorGen === 'number' &&
+            typeof targetRecord.expectedSize === 'number' &&
+            typeof targetRecord.expectedCrc === 'number') {
+          const delta = ((mgmt.rpAcceptGen >>> 0) - (targetRecord.priorGen >>> 0)) >>> 0;
+          const genAdvanced = delta > 0 && delta < 0x80000000;
+          const sizeMatches = (mgmt.rpAcceptSize >>> 0) === (targetRecord.expectedSize >>> 0);
+          const crcMatches = (mgmt.rpAcceptCrc >>> 0) === (targetRecord.expectedCrc >>> 0);
+          if (!genAdvanced || !sizeMatches || !crcMatches) {
+            return {
+              status: 'rejected',
+              message: `RP2040 trial acceptance did not match expected image (gen=${mgmt.rpAcceptGen} prior=${targetRecord.priorGen}, size=${mgmt.rpAcceptSize}/${targetRecord.expectedSize}, crc=0x${(mgmt.rpAcceptCrc >>> 0).toString(16)}).`,
+            };
+          }
+          if (runningVersion && compareFirmwareVersions(runningVersion, targetVersion) !== 0) {
+            return {
+              status: 'rejected',
+              message: `RP2040 accepted image version mismatch: running ${runningVersion}, expected ${targetVersion}.`,
+            };
+          }
+          return {
+            status: 'accepted',
+            message: `RP2040 update confirmed: trial accepted (gen ${mgmt.rpAcceptGen}, CRC 0x${(mgmt.rpAcceptCrc >>> 0).toString(16).padStart(8, '0')}) and running ${runningVersion || targetVersion}.`,
+          };
+        }
+      }
+      if (!runningVersion) return { status: 'pending', message: '' };
+      if (compareFirmwareVersions(runningVersion, targetVersion) === 0) {
+        return {
+          status: 'accepted',
+          message: `RP2040 update confirmed: health check passed and it now runs ${runningVersion}.`,
+        };
+      }
+      return {
+        status: 'rejected',
+        message: `RP2040 update not confirmed: it runs ${runningVersion}, expected ${targetVersion}. It may have rolled back.`,
+      };
     }
     // other-products:end
 
@@ -13187,6 +13907,28 @@ document.getElementById('authorize-serial').addEventListener('click', function (
         );
         await device.waitForReportIdle?.();
         await verifyEsp32PortalIdentity();
+        let rpPriorGen = null;
+        let rpExpectedSize = firmware.size;
+        let rpExpectedCrc = null;
+        // other-products:begin
+        try {
+          const fwBytes = new Uint8Array(await firmware.arrayBuffer());
+          rpExpectedSize = fwBytes.length;
+          rpExpectedCrc = modernCrc32(fwBytes);
+        } catch (_) {}
+        try {
+          const mgmtView = await sendRawDataCommand(WEBHID_RAW_MANAGEMENT_STATUS);
+          const mgmtBefore = parseModern2UsbManagement(mgmtView);
+          if (mgmtBefore?.rpRollbackDiagSupported) {
+            if (mgmtBefore.rpRollbackState !== 0) {
+              throw new Error('RP2040 rollback state is not idle; finish or clear the current update before starting another.');
+            }
+            rpPriorGen = mgmtBefore.rpAcceptGen;
+          }
+        } catch (error) {
+          if (error?.message?.includes('rollback state is not idle')) throw error;
+        }
+        // other-products:end
 
         let existing = null;
         try {
@@ -13286,6 +14028,19 @@ document.getElementById('authorize-serial').addEventListener('click', function (
               'var(--warning)'
             );
           } else if (status.state === 'complete') {
+            if (status.version) {
+              rememberPortalRp2040Target({
+                version: status.version,
+                priorGen: rpPriorGen,
+                expectedSize: rpExpectedSize,
+                expectedCrc: rpExpectedCrc,
+              });
+              if (device) {
+                device.rpInstallLeaseActive = true;
+                device.rpSettled = false;
+              }
+              waitForPortalRp2040Health();
+            }
             setFirmwareUpdateNotice(
               `Firmware ${status.version || ''} staged successfully. RP2040 is rebooting to copy and start it.`,
               'var(--success)'
@@ -13545,6 +14300,145 @@ document.getElementById('authorize-serial').addEventListener('click', function (
       }
     }
 
+    const PORTAL_RP2040_TARGET_KEY = 'adaptPortalRp2040Target';
+    const PORTAL_RP2040_HEALTH_POLL_MS = 1500;
+    const PORTAL_RP2040_HEALTH_WAIT_MS = 120000;
+    let portalRp2040HealthTimer = null;
+
+    function rememberPortalRp2040Target(target) {
+      try {
+        if (!target) return;
+        const payload = typeof target === 'string' ? { version: target } : target;
+        if (payload.version) {
+          sessionStorage.setItem(PORTAL_RP2040_TARGET_KEY, JSON.stringify(payload));
+        }
+      } catch (_) {}
+    }
+
+    function forgetPortalRp2040Target() {
+      try {
+        sessionStorage.removeItem(PORTAL_RP2040_TARGET_KEY);
+      } catch (_) {}
+    }
+
+    function applyPortalRp2040HealthStatus(target, status) {
+      if (!target || !status) return;
+      if (typeof status.rpTrialActive === 'boolean') target.rpTrialActive = status.rpTrialActive;
+      if (typeof status.rpInstallLeaseActive === 'boolean') target.rpInstallLeaseActive = status.rpInstallLeaseActive;
+      if (typeof status.rpSettled === 'boolean') target.rpSettled = status.rpSettled;
+    }
+
+    function waitForPortalRp2040Health() {
+      if (portalRp2040HealthTimer) return;
+      const deadline = Date.now() + PORTAL_RP2040_HEALTH_WAIT_MS;
+      const poll = async () => {
+        portalRp2040HealthTimer = null;
+        if (device?.transport !== 'esp32-portal') return;
+        let statusOk = false;
+        try {
+          const response = await fetch('/api/v1/status', {
+            cache: 'no-store',
+            credentials: 'same-origin',
+          });
+          if (response.ok) {
+            applyPortalRp2040HealthStatus(device, await response.json());
+            statusOk = true;
+          }
+        } catch (_) {}
+        if (!statusOk || device?.rpTrialActive || device?.rpInstallLeaseActive) {
+          if (Date.now() < deadline) {
+            portalRp2040HealthTimer = setTimeout(poll, PORTAL_RP2040_HEALTH_POLL_MS);
+            return;
+          }
+          setFirmwareUpdateNotice(
+            'RP2040 health check result not seen yet. Reload this page after the adapter finishes restarting to confirm the running version.'
+          );
+          log(firmwareUpdateNotice.text, 'warning');
+          updateFirmwareUpdateUi();
+          return;
+        }
+        if (typeof loadDeviceInfo === 'function') {
+          try { await loadDeviceInfo(true); } catch (_) {}
+        }
+        let mgmt = null;
+        // other-products:begin
+        try {
+          if (device && typeof sendRawDataCommand === 'function' &&
+              typeof parseModern2UsbManagement === 'function') {
+            const view = await sendRawDataCommand(WEBHID_RAW_MANAGEMENT_STATUS);
+            mgmt = parseModern2UsbManagement(view);
+          }
+        } catch (_) {}
+        // other-products:end
+        checkPortalRp2040Target(mgmt);
+        updateFirmwareUpdateUi();
+      };
+      portalRp2040HealthTimer = setTimeout(poll, PORTAL_RP2040_HEALTH_POLL_MS);
+    }
+
+    function checkPortalRp2040Target(mgmt = null) {
+      let targetRecord = null;
+      try {
+        const raw = sessionStorage.getItem(PORTAL_RP2040_TARGET_KEY) || '';
+        if (raw) {
+          try {
+            const parsed = JSON.parse(raw);
+            targetRecord = parsed && typeof parsed === 'object' ? parsed : { version: raw };
+          } catch (_) {
+            targetRecord = { version: raw };
+          }
+        }
+      } catch (_) {}
+      const target = targetRecord?.version || '';
+      if (!target) return;
+      if (device?.rpTrialActive || device?.rpInstallLeaseActive) {
+        setFirmwareUpdateNotice(
+          `RP2040 update ${target} is starting; waiting for its startup health check...`,
+          'var(--warning)'
+        );
+        waitForPortalRp2040Health();
+        return;
+      }
+      const running = lastDeviceFirmwareVersion || device?.rpRunningVersion || '';
+      // other-products:begin
+      const diag = mgmt || (typeof lastModern2UsbManagement !== 'undefined' ? lastModern2UsbManagement : null);
+      if (typeof evaluatePortalRp2040Acceptance === 'function') {
+        const verdict = evaluatePortalRp2040Acceptance(targetRecord, running, diag);
+        if (verdict.status === 'pending') {
+          if (verdict.message) setFirmwareUpdateNotice(verdict.message, 'var(--warning)');
+          waitForPortalRp2040Health();
+          return;
+        }
+        forgetPortalRp2040Target();
+        if (verdict.status === 'accepted') {
+          setFirmwareUpdateNotice(verdict.message, 'var(--success)');
+          log(firmwareUpdateNotice.text, 'success');
+          return;
+        }
+        setFirmwareUpdateNotice(verdict.message, 'var(--error-text)');
+        log(firmwareUpdateNotice.text, 'warning');
+        return;
+      }
+      // other-products:end
+      if (!running) {
+        waitForPortalRp2040Health();
+        return;
+      }
+      forgetPortalRp2040Target();
+      if (compareFirmwareVersions(running, target) === 0) {
+        setFirmwareUpdateNotice(
+          `RP2040 update confirmed: health check passed and it now runs ${running}.`,
+          'var(--success)'
+        );
+        log(firmwareUpdateNotice.text, 'success');
+        return;
+      }
+      setFirmwareUpdateNotice(
+        `RP2040 update not confirmed: it runs ${running}, expected ${target}. It may have rolled back.`
+      );
+      log(firmwareUpdateNotice.text, 'warning');
+    }
+
     // An RP2040 that predates the bridge heartbeat cannot pass the adapter's
     // OK to the ESP32, so the page can clear the rollback notice as well.
     function syncPortalEsp32NoticeClear() {
@@ -13566,6 +14460,176 @@ document.getElementById('authorize-serial').addEventListener('click', function (
       updateFirmwareUpdateUi();
     }
 
+    // other-products:begin
+    async function chooseModernUsbPairFiles(fileList) {
+      const list = [...(fileList || [])];
+      if (!list.length) return;
+      const chosenDevice = device;
+      firmwareUpdateNotice = null;
+      selectedFirmwareUf2 = null;
+      try {
+        const identityProblem = firmwareUpdateIdentityProblem();
+        if (identityProblem) throw new Error(identityProblem);
+        const pair = await verifyModernPairFiles(list);
+        if (device !== chosenDevice) throw new Error('The adapter changed while the file was being read.');
+        const isZip = !!pair.zipBytes;
+        const chosen = {
+          kind: 'modern-pair',
+          name: isZip ? pair.zipName : `Adapt-Modern-FWv${pair.version} (pair)`,
+          bytes: isZip ? pair.zipBytes : null,
+          sha256: isZip ? pair.zipSha256 : '',
+          version: pair.version,
+          hasInstalledBuild: null,
+          isLoosePair: !isZip,
+          pair,
+        };
+        const releaseProblem = firmwareFileReleaseProblem(chosen, latestFirmwareRelease);
+        if (releaseProblem) throw new Error(releaseProblem);
+        selectedFirmwareUf2 = chosen;
+        log(`${chosen.name} verified (ESP32 ${pair.esp32Version}, RP2040 ${pair.version}${chosen.sha256 ? `, SHA-256: ${chosen.sha256}` : ''})`, 'success');
+      } catch (error) {
+        clearSelectedFirmwareUf2(error.message || String(error));
+      }
+      updateFirmwareUpdateUi();
+    }
+
+    async function reconnectModernUpdateSerialPort(expectedUid, timeoutMs = 45000) {
+      await disconnectMemorySerial();
+      const deadline = Date.now() + timeoutMs;
+      while (Date.now() < deadline) {
+        try {
+          const grantedPorts = await navigator.serial.getPorts();
+          const reflexPorts = grantedPorts
+            .filter(serialPortMatchesReflexVendor)
+            .sort((a, b) => serialPortCandidateRank(a) - serialPortCandidateRank(b));
+          for (const port of reflexPorts) {
+            try {
+              await openControlSerialPort(port, 'modern-update reconnect', false);
+              const idLines = await requestControlSerialLine(
+                'IDENTITY2',
+                item => item.startsWith('IDENTITY SCHEMA=2 ') || item.startsWith('ERR:'),
+                3000,
+                'IDENTITY2'
+              );
+              const last = String(idLines[idLines.length - 1] || '');
+              const match = last.match(/\bUID=([0-9A-F]{16})\b/);
+              if (match && match[1] === expectedUid) {
+                return true;
+              }
+              await disconnectMemorySerial();
+            } catch (_) {
+              await disconnectMemorySerial();
+            }
+          }
+        } catch (_) {}
+        await delayMs(750);
+      }
+      throw new Error('Adapt Modern did not reconnect on USB serial after restarting.');
+    }
+
+    async function runModernUsbPairUpdate(chosen) {
+      if (!device || !chosen?.pair || firmwareUpdateInProgress) {
+        updateFirmwareUpdateUi();
+        return;
+      }
+      if (!('serial' in navigator)) {
+        setFirmwareUpdateNotice(
+          '1-click USB updates require Web Serial (Chrome or Edge). You can also update via Wi-Fi Web Config or MiSTer Adapt Manager.',
+          'var(--error-text)'
+        );
+        updateFirmwareUpdateUi();
+        return;
+      }
+      const identity = activeManagementDevice === device ? activeManagementIdentity : null;
+      if (!identity?.uid) {
+        setFirmwareUpdateNotice('Could not read the connected Adapt Modern UID.', 'var(--error-text)');
+        updateFirmwareUpdateUi();
+        return;
+      }
+      const expectedUid = identity.uid;
+      const productName = activeAdaptProduct.shortName;
+      const status = firmwareOfferStatus();
+      const hashChecked = firmwareFileHashChecked(chosen, latestFirmwareRelease);
+      const installed = lastDeviceFirmwareVersion || 'unknown';
+
+      // Authorize Web Serial while the button click gesture is still active.
+      try {
+        controlSerialManualDisconnect = false;
+        await ensureControlSerialConnectedFromUserGesture('modern-update');
+      } catch (error) {
+        setFirmwareUpdateNotice(`USB serial connection cancelled or failed: ${error.message}`, 'var(--error-text)');
+        log(`Adapt Modern USB update serial connect failed: ${error.message}`, 'error');
+        updateFirmwareUpdateUi();
+        return;
+      }
+
+      const question = status === 'installed-newer'
+        ? `Downgrade ${productName} from ${installed} to ${chosen.version}?`
+        : status === 'update' || !status
+          ? `Update ${productName} from ${installed} to ${chosen.version}?`
+          : `Reinstall ${chosen.version} on ${productName}? It already runs ${installed}.`;
+      const confirmText = [
+        question,
+        'This updates both chips (ESP32 first, then RP2040) over this USB cable in about 2-3 minutes. Keep USB connected until confirmation. Both chips verify health and roll back automatically if anything fails. Saved settings and Bluetooth pairings are kept.',
+        ...(hashChecked ? [] : [`No published hash was checked for ${chosen.name}. Continue only if you trust this file.`]),
+      ].join('\n\n');
+      if (!confirm(confirmText)) {
+        updateFirmwareUpdateUi();
+        return;
+      }
+
+      firmwareUpdateInProgress = true;
+      firmwareUpdateNotice = null;
+      modernUsbUpdateStage = 2;
+      updateFirmwareUpdateUi();
+
+      try {
+        const result = await withMemoryCardSerialQuiet(async () => {
+          return await runModernUsbPairProtocol(
+            chosen.pair,
+            expectedUid,
+            {
+              sendCommand: (line, predicate, timeoutMs, label) =>
+                requestControlSerialLine(line, predicate, timeoutMs, label),
+              reconnect: timeoutMs => reconnectModernUpdateSerialPort(expectedUid, timeoutMs),
+              delay: delayMs,
+            },
+            {
+              onStatus: (text, color) => setFirmwareUpdateStatus(text, color),
+              onLog: (text, type) => log(text, type),
+              onStage: stage => {
+                modernUsbUpdateStage = stage;
+                renderFirmwareSteps(true);
+              },
+            }
+          );
+        });
+        selectedFirmwareUf2 = null;
+        if (firmwareUf2Input) firmwareUf2Input.value = '';
+        const pairInput = document.getElementById('modern-pair-input');
+        if (pairInput) pairInput.value = '';
+        setFirmwareUpdateNotice(
+          `Update confirmed: ${productName} now runs ${result.version} (ESP32 ${result.esp32Version}, RP2040 trial gen ${result.acceptGen}).`,
+          'var(--success)',
+          true
+        );
+        log(firmwareUpdateNotice.text, 'success');
+      } catch (error) {
+        setFirmwareUpdateNotice(`Adapt Modern USB update failed: ${error.message}`, 'var(--error-text)');
+        log(`Adapt Modern USB update failed: ${error.message}`, 'error');
+      } finally {
+        modernUsbUpdateStage = 0;
+        firmwareUpdateInProgress = false;
+        updateFirmwareUpdateUi();
+        if (!device) {
+          void runAutoReconnect();
+        } else {
+          void readDeviceInfo();
+        }
+      }
+    }
+    // other-products:end
+
     async function runFirmwareUpdate() {
       if (!device) {
         updateFirmwareUpdateUi();
@@ -13586,7 +14650,13 @@ document.getElementById('authorize-serial').addEventListener('click', function (
         return;
       }
       // other-products:begin
-      if (activeAdaptProduct.firmwareLocalOnly) {
+      if (activeAdaptProduct.firmwarePairZip && chosen.kind === 'modern-pair') {
+        await runModernUsbPairUpdate(chosen);
+        return;
+      }
+      // other-products:end
+      // other-products:begin
+      if (activeAdaptProduct.firmwareRequiresImageRecord) {
         try {
           validateRp2040Uf2(chosen.bytes, activeAdaptProduct.firmwareFlashLimit);
           const localIdentity = jvsFirmwareImageIdentity(chosen.bytes);
@@ -13642,9 +14712,10 @@ document.getElementById('authorize-serial').addEventListener('click', function (
           log(firmwareUpdateNotice.text, 'warning');
           return;
         }
+        const writeFileName = chosen.writeName || chosen.name;
         if (typeof window.showDirectoryPicker === 'function') {
           setPendingFirmwareWrite({
-            asset: { name: chosen.name },
+            asset: { name: writeFileName },
             bytes: chosen.bytes,
             productName,
             verification,
@@ -13653,7 +14724,7 @@ document.getElementById('authorize-serial').addEventListener('click', function (
           log(`${productName} is entering its bootloader. Click Write to RPI-RP2 once the RPI-RP2 drive appears.`, 'info');
         } else {
           beginFirmwareVerification(verification);
-          setFirmwareUpdateNotice(`Copy ${chosen.name} to the RPI-RP2 drive, then reconnect ${productName} to confirm the update.`);
+          setFirmwareUpdateNotice(`Copy ${writeFileName} to the RPI-RP2 drive, then reconnect ${productName} to confirm the update.`);
         }
       } catch (error) {
         setFirmwareUpdateNotice(`Firmware update failed: ${error.message}`, 'var(--error-text)');
@@ -15118,6 +16189,7 @@ document.getElementById('authorize-serial').addEventListener('click', function (
       lastDualMergeSourceState = null;
       lastControllerDisplayState = null;
       lastLiveInputReport = null;
+      liveViewRouting = null;
       actualOutputMode = -1;
       configuredOutputMode = null;
       outputPreviewMode = null;
@@ -15188,6 +16260,28 @@ document.getElementById('authorize-serial').addEventListener('click', function (
 
         if (ESP32_PORTAL_TRANSPORT) {
           await verifyEsp32PortalIdentity();
+        let rpPriorGen = null;
+        let rpExpectedSize = firmware.size;
+        let rpExpectedCrc = null;
+        // other-products:begin
+        try {
+          const fwBytes = new Uint8Array(await firmware.arrayBuffer());
+          rpExpectedSize = fwBytes.length;
+          rpExpectedCrc = modernCrc32(fwBytes);
+        } catch (_) {}
+        try {
+          const mgmtView = await sendRawDataCommand(WEBHID_RAW_MANAGEMENT_STATUS);
+          const mgmtBefore = parseModern2UsbManagement(mgmtView);
+          if (mgmtBefore?.rpRollbackDiagSupported) {
+            if (mgmtBefore.rpRollbackState !== 0) {
+              throw new Error('RP2040 rollback state is not idle; finish or clear the current update before starting another.');
+            }
+            rpPriorGen = mgmtBefore.rpAcceptGen;
+          }
+        } catch (error) {
+          if (error?.message?.includes('rollback state is not idle')) throw error;
+        }
+        // other-products:end
           portalTransportFailureHandled = false;
         }
         const devices = ESP32_PORTAL_TRANSPORT
@@ -15430,7 +16524,7 @@ document.getElementById('authorize-serial').addEventListener('click', function (
       }
 
       const report = await device.receiveFeatureReport(reportId);
-      const rawData = new Uint8Array(report.buffer);
+      const rawData = new Uint8Array(report.buffer, report.byteOffset, report.byteLength);
 
       if (rawData.length === 0) {
         return rawData;
@@ -15549,7 +16643,7 @@ document.getElementById('authorize-serial').addEventListener('click', function (
       } else {
         resetOutputModeCatalogToFallback();
       }
-      applyHostOutputNames();
+      updateKeyboardHostOutputLabels();
       // Restore the shared catalog report to input mode pages for older UI flows.
       try {
         await hidTransaction(() => sendFeatureReport(WEBHID_REPORT_INPUT_MODE, [0, 0]));
@@ -15642,7 +16736,10 @@ document.getElementById('authorize-serial').addEventListener('click', function (
         if (!firmwareUpdateInProgress && device) {
           setPendingFirmwareWrite(null);
           checkFirmwareUpdateVerification();
-          if (device?.transport === 'esp32-portal') checkPortalEsp32Target();
+          if (device?.transport === 'esp32-portal') {
+            checkPortalEsp32Target();
+            checkPortalRp2040Target();
+          }
         }
         updateFirmwareUpdateUi();
         // Input/output modes are updated via dropdowns in updateSettingsDisplay()
@@ -15845,14 +16942,19 @@ document.getElementById('authorize-serial').addEventListener('click', function (
     }
 
     function normalizeSerialFile(bytes) {
-      const text = new TextDecoder().decode(bytes).trim();
-      if (text.length === PS4_KEY_SERIAL_SZ) {
-        return new TextEncoder().encode(text);
+      const hex = new TextDecoder().decode(bytes).trim().replace(/\s+/g, '');
+      if (/^[0-9a-fA-F]{1,32}$/.test(hex)) {
+        const padded = hex.padStart(PS4_KEY_SERIAL_SZ * 2, '0');
+        const out = new Uint8Array(PS4_KEY_SERIAL_SZ);
+        for (let i = 0; i < PS4_KEY_SERIAL_SZ; i++) {
+          out[i] = parseInt(padded.slice(i * 2, i * 2 + 2), 16);
+        }
+        return out;
       }
       if (bytes.length === PS4_KEY_SERIAL_SZ) {
         return bytes;
       }
-      throw new Error(`Serial must be ${PS4_KEY_SERIAL_SZ} bytes or ${PS4_KEY_SERIAL_SZ} text characters`);
+      throw new Error(`Serial must be ${PS4_KEY_SERIAL_SZ} raw bytes or 1-${PS4_KEY_SERIAL_SZ * 2} hex characters`);
     }
 
     function validateParsedPrivateKey(parsed) {
@@ -16045,6 +17147,13 @@ document.getElementById('authorize-serial').addEventListener('click', function (
     firmwareWriteBtn.addEventListener('click', writePendingFirmwareUf2);
     firmwareWriteConfirm?.addEventListener('change', updateFirmwareUpdateUi);
     firmwareChooseUf2Btn?.addEventListener('click', () => {
+      // other-products:begin
+      if (activeAdaptProduct.firmwarePairZip && modernPairInput) {
+        modernPairInput.value = '';
+        modernPairInput.click();
+        return;
+      }
+      // other-products:end
       firmwareUf2Input.value = '';
       firmwareUf2Input.click();
     });
@@ -16057,11 +17166,15 @@ document.getElementById('authorize-serial').addEventListener('click', function (
     });
     modernPairInput?.addEventListener('change', async () => {
       const bound = device;
+      if (bound && bound.transport !== 'esp32-portal' && activeAdaptProduct.firmwarePairZip) {
+        await chooseModernUsbPairFiles(modernPairInput.files || []);
+        return;
+      }
       try {
-        if (bound?.transport !== 'esp32-portal') throw new Error('Open Web Config on Modern2USB first.');
+        if (bound?.transport !== 'esp32-portal') throw new Error('Open Web Config on Adapt Modern first.');
         const identity = await ReflexIdentity.readHid(bound, receiveFeatureReport);
         if (device !== bound || identity?.product !== 'MODERN2USB' || identity?.target !== 'MODERN2USB_RP2040' || !identity.uid) {
-          throw new Error('Could not confirm the connected Modern2USB identity.');
+          throw new Error('Could not confirm the connected Adapt Modern identity.');
         }
         const pair = await verifyModernPairFiles(modernPairInput.files || []);
         if (device !== bound) throw new Error('The connected adapter changed during verification.');
@@ -16112,7 +17225,7 @@ document.getElementById('authorize-serial').addEventListener('click', function (
       navigator.serial.addEventListener('connect', () => {
         clearTimeout(controlSerialArrivalTimer);
         controlSerialArrivalTimer = setTimeout(async () => {
-          if (!device || !controlSerialAvailable() || isControlSerialConnected()) return;
+          if (!device || !controlSerialAvailable() || isControlSerialConnected() || firmwareUpdateInProgress) return;
           if (await autoConnectControlSerialIfAvailable('port appeared')) void refreshSemanticSerialSettings();
         }, 300);
       });
@@ -16980,12 +18093,27 @@ document.getElementById('authorize-serial').addEventListener('click', function (
       if (label) label.textContent = text;
     }
 
-    function updateInputAnalogValueLabels(inputMode) {
+    function updateAnalogValueLabels(inputMode, outputMode, rod) {
       const wiiClassicTriggers = inputModeKey(inputMode) === 'wii';
-      setAnalogValueLabel('in-lt-container', wiiClassicTriggers ? 'L' : 'LT');
-      setAnalogValueLabel('in-rt-container', wiiClassicTriggers ? 'R' : 'RT');
-      setAnalogValueLabel('out-lt-container', 'LT');
-      setAnalogValueLabel('out-rt-container', 'RT');
+      const fields = ['lx', 'ly', 'rx', 'ry', 'lt', 'rt'];
+      const input = rod ? ['Stick X', 'Stick Y', 'Rod X', 'Rod Y', 'Rod Z', 'Reel']
+        : ['LX', 'LY', 'RX', 'RY', wiiClassicTriggers ? 'L' : 'LT', wiiClassicTriggers ? 'R' : 'RT'];
+      const output = rod && ['dinput', 'mister'].includes(outputFamily(outputMode))
+        ? ['X', 'Y', 'Z', 'Rx', 'Ry', 'Rz'] : ['LX', 'LY', 'RX', 'RY', 'LT', 'RT'];
+      fields.forEach((field, i) => {
+        setAnalogValueLabel(`in-${field}-container`, input[i]);
+        setAnalogValueLabel(`out-${field}-container`, output[i]);
+      });
+    }
+
+    function updateInputAnalogValues(state, rawLt, rawRt) {
+      setLiveText('val-in-lx', state.lx);
+      setLiveText('val-in-ly', state.ly);
+      setLiveText('val-in-rx', state.rx);
+      setLiveText('val-in-ry', state.ry);
+      // The rod's third motion channel is centered like X/Y. Reel speed starts at zero.
+      setLiveText('val-in-lt', state.controllerName === 'DC Fishing' ? rawLt - 128 : rawLt);
+      setLiveText('val-in-rt', rawRt);
     }
 
     // Track current input/output modes to avoid unnecessary redraws
@@ -17247,6 +18375,11 @@ document.getElementById('authorize-serial').addEventListener('click', function (
 
       // Update input controller if mode or controller type changed
       const controllerChanged = !sameControllerName(controllerName, currentControllerName);
+      const rod = controllerName === 'DC Fishing';
+      const rodChanged = rod !== (currentControllerName === 'DC Fishing');
+      if (inputMode !== currentInputMode || controllerChanged || outputMode !== currentOutputMode) {
+        updateAnalogValueLabels(inputMode, outputMode, rod);
+      }
       if (inputMode !== currentInputMode || controllerChanged) {
         currentInputMode = inputMode;
         currentControllerName = controllerName;
@@ -17257,7 +18390,6 @@ document.getElementById('authorize-serial').addEventListener('click', function (
         renderArcadePanel(inputContainer, inputMode);
         // other-products:end
         inputStickGeometry = readInputStickGeometry();
-        updateInputAnalogValueLabels(inputMode);
         const inputModeNameEl = document.getElementById('input-mode-name');
         if (inputModeNameEl) {
           inputModeNameEl.textContent = inputModeName(inputMode);
@@ -17282,11 +18414,11 @@ document.getElementById('authorize-serial').addEventListener('click', function (
 
         // Input panel shows only native controller analog controls. Output-side
         // transforms such as D-pad-to-stick are reflected on the output panel.
-        const nativeStickCount = getModeStickCount(inputMode);
+        const nativeStickCount = rod ? 2 : getModeStickCount(inputMode);
         const showLeftStick = nativeStickCount >= 1;
         const showRightStick = nativeStickCount >= 2;
-        const hasTriggers = !isJogconToolsInput(inputMode, controllerName) &&
-          modeHasFeature(inputMode, MODE_FEATURES.TRIGGERS);
+        const hasTriggers = rod || (!isJogconToolsInput(inputMode, controllerName) &&
+          modeHasFeature(inputMode, MODE_FEATURES.TRIGGERS));
 
         // Input panel: hide analog readouts for digital-only controllers.
         const inLxContainer = document.getElementById('in-lx-container');
@@ -17306,14 +18438,16 @@ document.getElementById('authorize-serial').addEventListener('click', function (
         if (inRtContainer) inRtContainer.style.display = hasTriggers ? '' : 'none';
         // Hide entire row if no analog values to show
         if (inAnalogRow) {
-          inAnalogRow.style.display = RELEASE_INPUT_CONTROLLER_ART_ENABLED &&
-            (showLeftStick || showRightStick || hasTriggers) ? '' : 'none';
+          const showValues = rod || (RELEASE_INPUT_CONTROLLER_ART_ENABLED &&
+            (showLeftStick || showRightStick || hasTriggers));
+          inAnalogRow.classList.toggle('hidden', !showValues);
+          inAnalogRow.setAttribute('aria-hidden', String(!showValues));
         }
         setTriggerGaugeVisibility('in', hasTriggers);
       }
 
       // Update output controller if mode changed
-      if (outputMode !== currentOutputMode) {
+      if (outputMode !== currentOutputMode || rodChanged) {
         currentOutputMode = outputMode;
         currentOutputFamily = outputFamily(outputMode);
         outputContainer.classList.toggle('hidden', !RELEASE_OUTPUT_CONTROLLER_ART_ENABLED);
@@ -17332,7 +18466,7 @@ document.getElementById('authorize-serial').addEventListener('click', function (
         }
         syncOutputModeSelect(actualOutputModeValue(outputMode));
 
-        const outHasTriggers = outputHasAnalogTriggers(outputMode);
+        const outHasTriggers = outputHasAnalogTriggers(outputMode) || (rod && currentOutputFamily === 'mister');
 
         // All supported output modes expose the common analog-stick fields.
         const outLtContainer = document.getElementById('out-lt-container');
@@ -17383,18 +18517,31 @@ document.getElementById('authorize-serial').addEventListener('click', function (
       void refreshSemanticSerialSettings();
     }
 
+    function inputStateRouting(data) {
+      const flags = data[62] ?? 0;
+      if (!(flags & 0x80)) return null;
+      const connectedMask = flags & 0x0F;
+      const slot = ((flags >> 4) & 7) - 1;
+      const activeSlot = slot >= 0 && slot < 4 && (connectedMask & (1 << slot))
+        ? slot : -1;
+      return { connectedMask, activeSlot };
+    }
+
     function parseInputState(data) {
       const playerIndex = data[1];
       const connected = data[2] === 1;
+      const routing = inputStateRouting(data);
+      const waiting = connected && routing !== null && playerIndex !== routing.activeSlot;
       const dpadMode = data[49] ?? currentDpadMode;
       const buttonMapMode = data[50] ?? currentButtonMapMode;
       const savedInputMode = data[60];
       const inputAutoDetecting = data[61] === 1;
-      noteJaguarRotary((data[62] & 1) !== 0);
+      noteJaguarRotary(routing === null && (data[62] & 1) !== 0);
       if (!connected) {
         return {
           player: playerIndex,
           connected: false,
+          routing,
           controllerName: '',
           inputMode: normalizePanelInputMode(data[35] ?? currentInputMode, ''),
           outputMode: data[40] ?? currentOutputMode,
@@ -17438,12 +18585,13 @@ document.getElementById('authorize-serial').addEventListener('click', function (
       const inputMode = normalizePanelInputMode(data[35], controllerName);
       const modeKey = inputModeKey(inputMode);
       const hasExtendedTriggerTrace = data.length > 59;
-      const useInputTriggerTrace = hasExtendedTriggerTrace && modeKey !== 'dreamcast';
+      const padTriggerFallback = modeKey === 'dreamcast' && controllerName !== 'DC Fishing';
+      const useInputTriggerTrace = hasExtendedTriggerTrace && !padTriggerFallback;
       const rawLt = useInputTriggerTrace ? data[56] : lt;
       const rawRt = useInputTriggerTrace ? data[57] : rt;
       let outLt = hasExtendedTriggerTrace ? data[58] : lt;
       let outRt = hasExtendedTriggerTrace ? data[59] : rt;
-      if (modeKey === 'dreamcast' && outLt === 0 && outRt === 0 && (lt !== 0 || rt !== 0)) {
+      if (padTriggerFallback && outLt === 0 && outRt === 0 && (lt !== 0 || rt !== 0)) {
         outLt = lt;
         outRt = rt;
       }
@@ -17463,13 +18611,18 @@ document.getElementById('authorize-serial').addEventListener('click', function (
       return {
         player: playerIndex,
         connected,
-        outputButtons,    // Remapped/turbo'd buttons (for output display)
+        routing,
+        outputButtons: waiting ? 0 : outputButtons,
         inputButtons,     // Raw buttons (for input display)
         lx, ly, rx, ry,   // Raw input sticks
-        outLx, outLy, outRx, outRy,  // Processed output sticks (with dpad_mode)
+        outLx: waiting ? 0 : outLx,
+        outLy: waiting ? 0 : outLy,
+        outRx: waiting ? 0 : outRx,
+        outRy: waiting ? 0 : outRy,
         lt, rt,
         rawLt, rawRt,
-        outLt, outRt,
+        outLt: waiting ? 0 : outLt,
+        outRt: waiting ? 0 : outRt,
         stickPrecision,
         controllerName,
         inputMode,
@@ -17479,7 +18632,7 @@ document.getElementById('authorize-serial').addEventListener('click', function (
         savedInputMode,
         inputAutoDetecting,
         // Legacy compatibility
-        buttons: outputButtons
+        buttons: waiting ? 0 : outputButtons
       };
     }
 
@@ -17962,6 +19115,18 @@ document.getElementById('authorize-serial').addEventListener('click', function (
       }
     }
 
+    function controllerLiveStatus(state) {
+      if (!state.connected) return 'No controller';
+      const name = state.controllerName || 'Controller';
+      if (!state.routing) return `Player ${state.player + 1}: ${name}`;
+      if (state.player !== state.routing.activeSlot) {
+        return `Waiting: ${name} · Press Home to take over`;
+      }
+      const waitingMask = state.routing.connectedMask & ~(1 << state.player);
+      const waitingCount = [0, 1, 2, 3].filter(slot => waitingMask & (1 << slot)).length;
+      return `Active: ${name}${waitingCount ? ` · ${waitingCount} waiting` : ''}`;
+    }
+
     function updateControllerDisplay(state) {
       if (!state) {
         return;
@@ -17981,9 +19146,7 @@ document.getElementById('authorize-serial').addEventListener('click', function (
         syncInputModeSelect({ savedInputMode: state.savedInputMode, inputMode: state.inputMode });
         syncOutputModeSelect(actualStateOutputMode);
       }
-      setLiveText('live-view-status', state.connected
-        ? `Player ${state.player + 1}: ${state.controllerName || 'Controller'}`
-        : 'No controller');
+      setLiveText('live-view-status', controllerLiveStatus(state));
 
       // Zero can be the correct transformed state, so only fall back when the
       // field is absent.
@@ -18026,12 +19189,14 @@ document.getElementById('authorize-serial').addEventListener('click', function (
       // Use firmware-reported precision (0=8-bit ±128, 1=12-bit ±2048, 2=16-bit ±32768)
       const precisionDivisors = [128, 2048, 32768];
       const divisor = precisionDivisors[state.stickPrecision] || 128;
-      const displayAnalogTriggers = triggerModeDisplaysAnalogTriggers();
+      const rod = state.controllerName === 'DC Fishing';
+      const displayAnalogTriggers = rod || triggerModeDisplaysAnalogTriggers();
       const rawLt = displayAnalogTriggers ? (state.rawLt ?? state.lt ?? 0) : 0;
       const rawRt = displayAnalogTriggers ? (state.rawRt ?? state.rt ?? 0) : 0;
       const outLt = displayAnalogTriggers ? (state.outLt ?? state.lt ?? 0) : 0;
       const outRt = displayAnalogTriggers ? (state.outRt ?? state.rt ?? 0) : 0;
 
+      if (rod || RELEASE_INPUT_CONTROLLER_ART_ENABLED) updateInputAnalogValues(state, rawLt, rawRt);
       if (RELEASE_INPUT_CONTROLLER_ART_ENABLED) {
         // Update analog sticks on INPUT controller
         const inputStickRange = getInputStickRange(state.inputMode);
@@ -18044,13 +19209,6 @@ document.getElementById('authorize-serial').addEventListener('click', function (
           updateStick('in-stick-right', inRightRest.x, inRightRest.y, state.rx, state.ry, divisor, inputStickRange);
         }
 
-        // Update INPUT analog values (raw from controller)
-        setLiveText('val-in-lx', state.lx);
-        setLiveText('val-in-ly', state.ly);
-        setLiveText('val-in-rx', state.rx);
-        setLiveText('val-in-ry', state.ry);
-        setLiveText('val-in-lt', rawLt);
-        setLiveText('val-in-rt', rawRt);
         updateTriggerGauge('in', 'left', rawLt);
         updateTriggerGauge('in', 'right', rawRt);
         updateAnalogTriggerButtons('in', rawLt, rawRt);
@@ -18258,28 +19416,51 @@ document.getElementById('authorize-serial').addEventListener('click', function (
     let liveViewEmptyPolls = 0;
     let liveViewPollCount = 0;
     let lastLiveInputReport = null;
+    let liveViewRouting = null;
+    let liveViewPlayerOptions = '';
 
     function liveViewPortCount() {
+      if (liveViewRouting) return 4;
       return Math.max(1, lastSettingsSnapshot?.maxPlayers ||
         Number(document.getElementById('info-max-players')?.textContent) || 1);
     }
 
-    function nextLiveViewPort(selection, port, connected, portCount, pollCount) {
+    function nextLiveViewPort(selection, port, connected, portCount, pollCount, routing = null) {
       if (selection !== 'auto') return Math.min(Number(selection) || 0, portCount - 1);
+      if (routing?.activeSlot >= 0) return routing.activeSlot;
       if (!connected) return (port + 1) % portCount;
       return port !== 0 && pollCount % LIVE_VIEW_RECHECK_POLLS === 0 ? 0 : port;
+    }
+
+    function liveViewPlayerLabel(index, routing) {
+      if (!routing) return `Player ${index + 1}`;
+      if (index === routing.activeSlot) return `Active pad (slot ${index + 1})`;
+      if (routing.connectedMask & (1 << index)) return `Waiting pad (slot ${index + 1})`;
+      return `Empty slot ${index + 1}`;
     }
 
     function syncLiveViewPlayers() {
       const select = document.getElementById('live-player-select');
       if (!select) return;
       const count = liveViewPortCount();
-      if (select.options.length === count + 1) return;
+      const options = `${count}/${liveViewRouting?.activeSlot}/${liveViewRouting?.connectedMask}`;
+      if (liveViewPlayerOptions === options) return;
+      liveViewPlayerOptions = options;
       const value = select.value;
-      fillSelect(select, [['auto', 'First connected'],
-        ...Array.from({ length: count }, (_, index) => [index, `Player ${index + 1}`])], value);
+      fillSelect(select, [['auto', liveViewRouting ? 'Follow active pad' : 'First connected'],
+        ...Array.from({ length: count }, (_, index) => [index, liveViewPlayerLabel(index, liveViewRouting)])], value);
       if (select.value === '') select.value = 'auto';
       select.closest('.live-view-bar')?.classList.toggle('single-player', count < 2);
+      // other-products:begin
+      const feedbackHint = document.getElementById('modern2usb-host-light-status');
+      if (feedbackHint) feedbackHint.hidden = !liveViewRouting;
+      const identifySelect = document.getElementById('modern2usb-identify-player');
+      if (identifySelect) {
+        Array.from(identifySelect.options).forEach((option, index) => {
+          option.textContent = liveViewPlayerLabel(index, liveViewRouting);
+        });
+      }
+      // other-products:end
     }
 
     function sameReportBytes(a, b) {
@@ -18296,12 +19477,15 @@ document.getElementById('authorize-serial').addEventListener('click', function (
     async function pollLiveView() {
       const port = liveViewPlayer;
       const data = await readInputStateReport(port);
+      liveViewRouting = inputStateRouting(data);
+      syncLiveViewPlayers();
       const selection = document.getElementById('live-player-select')?.value || 'auto';
       const portCount = liveViewPortCount();
       const connected = data[2] === 1;
       liveViewPollCount++;
-      liveViewPlayer = nextLiveViewPort(selection, port, connected, portCount, liveViewPollCount);
+      liveViewPlayer = nextLiveViewPort(selection, port, connected, portCount, liveViewPollCount, liveViewRouting);
       liveViewEmptyPolls = connected ? 0 : liveViewEmptyPolls + 1;
+      if (selection === 'auto' && liveViewRouting?.activeSlot >= 0 && port !== liveViewPlayer) return;
       if (selection === 'auto' && !connected && liveViewEmptyPolls < portCount) return;
       if (sameReportBytes(data, lastLiveInputReport)) return;
       lastLiveInputReport = data;
@@ -19462,19 +20646,15 @@ document.getElementById('authorize-serial').addEventListener('click', function (
       warning.classList.toggle('hidden', Number(value) === 0);
     }
 
-    const HOST_OUTPUT_NAMES = ['DInput', 'XInput', 'KB+Mouse', 'Xbox One', 'PS3', 'PS4', 'PS5', 'Switch Pro'];
+    const HOST_OUTPUT_NAMES = ['DInput', 'XInput', 'Keyboard', 'Xbox One', 'PS3', 'PS4', 'PS5', 'Switch Pro'];
 
-    // Value 2 is Keyboard on the products, and Classic2USB firmware, that
-    // still have that output.
-    function hostOutputName(value) {
-      const keyboard = activeAdaptProduct.id !== 'Classic2USB' ||
-        (outputCatalogFromFirmware && outputModeOptions.some((entry) => entry.value === 19 && !entry.hidden));
-      return value === 2 && keyboard ? 'Keyboard' : HOST_OUTPUT_NAMES[value];
-    }
-
-    function applyHostOutputNames() {
-      document.querySelectorAll('#settings-win-output option[value="2"], #settings-mister-output option[value="2"]')
-        .forEach((option) => { option.textContent = hostOutputName(2); });
+    function updateKeyboardHostOutputLabels() {
+      const label = activeAdaptProduct.id === 'Classic2USB' && outputCatalogFromFirmware &&
+          !outputModeCatalog.has(19) ? 'KB+Mouse' : 'Keyboard';
+      for (const id of ['settings-win-output', 'settings-mister-output']) {
+        const choice = document.querySelector(`#${id} option[value="2"]`);
+        if (choice) choice.textContent = label;
+      }
     }
 
     function configuredOutputIsAuto() {
@@ -19486,7 +20666,7 @@ document.getElementById('authorize-serial').addEventListener('click', function (
     function confirmHostOutputChange(select, storedValue, updateWarning, message) {
       const value = Number(select.value) || 0;
       if (value !== 0 && value !== storedValue) {
-        const label = hostOutputName(value) || 'DInput';
+        const label = select.selectedOptions?.[0]?.textContent || HOST_OUTPUT_NAMES[value] || 'DInput';
         const restartNote = configuredOutputIsAuto()
           ? '\n\nIf Auto is using this choice now, the adapter restarts straight away.' : '';
         if (!confirm(`${message(label)}${restartNote}\n\nContinue?`)) {
@@ -20332,14 +21512,19 @@ document.getElementById('authorize-serial').addEventListener('click', function (
       'Med - 15Hz (Every 4th frame)',
       'Fast - 20Hz (Every 3rd frame)',
       'Max - 30Hz (Every other frame)',
-      'Ultra - 60Hz (Every frame)',
+      'Max - 30Hz (Every other frame)',
       'Slow - 12.5Hz (Every 5th frame) (Latched)',
       'Med - 15Hz (Every 4th frame) (Latched)',
       'Fast - 20Hz (Every 3rd frame) (Latched)',
       'Max - 30Hz (Every other frame) (Latched)',
-      'Ultra - 60Hz (Every frame) (Latched)'
+      'Max - 30Hz (Every other frame) (Latched)'
     ];
-    const TURBO_RATE_ORDER = [0, 1, 6, 2, 7, 3, 8, 4, 9, 5, 10];
+    const TURBO_RATE_ORDER = [0, 1, 6, 2, 7, 3, 8, 4, 9];
+    function normalizeTurboRate(rate) {
+      if (rate === 5) return 4;
+      if (rate === 10) return 9;
+      return rate >= 0 && rate < TURBO_RATES.length ? rate : 0;
+    }
     let turboInputMode = -1;
     let turboButtonNames = [];
     let turboButtonDefsSignature = '';
@@ -20412,8 +21597,7 @@ document.getElementById('authorize-serial').addEventListener('click', function (
 
         lastTurboRates = Array(WEBHID_TURBO_BUTTON_COUNT).fill(0);
         for (let idx = 0; idx < turboCount; idx++) {
-          const rate = view[2 + idx];
-          lastTurboRates[idx] = rate < TURBO_RATES.length ? rate : 0;
+          lastTurboRates[idx] = normalizeTurboRate(view[2 + idx]);
         }
 
         // Rebuild grid if input mode, trigger mode, or live controller trigger capability changed.
@@ -20424,9 +21608,9 @@ document.getElementById('authorize-serial').addEventListener('click', function (
 
         // Update each turbo rate select
         for (const button of btnDefs) {
-          const rate = view[2 + button.idx];
+          const rate = normalizeTurboRate(view[2 + button.idx]);
           const select = document.getElementById(`turbo-btn-${button.idx}`);
-          if (select && rate < TURBO_RATES.length) {
+          if (select) {
             select.value = rate;
           }
         }
@@ -21089,7 +22273,30 @@ document.getElementById('authorize-serial').addEventListener('click', function (
            ((view[26] || 0) << 8) |
            ((view[27] || 0) << 16) |
            ((view[28] || 0) << 24)) >>> 0
-        )
+        ),
+        rpRollbackDiagSupported: ((view[3] || 0) & 0x10) !== 0,
+        rpRollbackState: view[29] || 0,
+        rpRollbackNotice: ((view[30] || 0) & 0x01) !== 0,
+        rpStorageError: ((view[30] || 0) & 0x02) !== 0,
+        espRollbackNotice: ((view[30] || 0) & 0x04) !== 0,
+        rpAcceptGen: (
+          ((view[31] || 0) |
+           ((view[32] || 0) << 8) |
+           ((view[33] || 0) << 16) |
+           ((view[34] || 0) << 24)) >>> 0
+        ),
+        rpAcceptSize: (
+          ((view[35] || 0) |
+           ((view[36] || 0) << 8) |
+           ((view[37] || 0) << 16) |
+           ((view[38] || 0) << 24)) >>> 0
+        ),
+        rpAcceptCrc: (
+          ((view[39] || 0) |
+           ((view[40] || 0) << 8) |
+           ((view[41] || 0) << 16) |
+           ((view[42] || 0) << 24)) >>> 0
+        ),
       };
     }
 
@@ -21182,7 +22389,7 @@ document.getElementById('authorize-serial').addEventListener('click', function (
     }
 
     async function refreshModern2UsbManagement(options = {}) {
-      if (!device || activeAdaptProduct.id !== 'MODERN2USB' ||
+      if (!device || !['MODERN2USB', 'JVSIO2USB_MODERN'].includes(activeAdaptProduct.id) ||
           modern2usbManagementBusy) return null;
       modern2usbManagementBusy = true;
       try {
@@ -21688,7 +22895,10 @@ document.getElementById('authorize-serial').addEventListener('click', function (
           plan.changes.push({ id, label: labelFor(id), from: live.value, to: value });
         }
       }
-      if (sameInput && backup.turbo.join() !== state.turbo.join()) plan.turbo = backup.turbo;
+      const normalizedBackupTurbo = backup.turbo.map(normalizeTurboRate);
+      if (sameInput && normalizedBackupTurbo.join() !== state.turbo.map(normalizeTurboRate).join()) {
+        plan.turbo = normalizedBackupTurbo;
+      }
       const remapDiffers = backup.remap.join() !== state.remap.join() ||
         (backup.remapDpad || []).join() !== (state.remapDpad || []).join();
       if (samePair && remapDiffers) plan.remap = { slots: backup.remap, dpad: state.remapDpad ? backup.remapDpad : null };

@@ -77,9 +77,11 @@ void handleMenuItemAction(menu_item_enum item, menu_item_action action) {
     case menu_item_oled:
       menu_item_handlers_internal::handle_item_oled(action);
       break;
+#if ADAPT_POLICY_OLED_GAMES
     case menu_item_games:
       menu_item_handlers_internal::handle_item_games(action);
       break;
+#endif
     case menu_item_buzzer:
       menu_item_handlers_internal::handle_item_buzzer(action);
       break;
@@ -113,7 +115,7 @@ void handleMenuItemAction(menu_item_enum item, menu_item_action action) {
     case menu_item_jvs_status:
       menu_item_handlers_internal::handle_item_jvs_status(action);
       break;
-#if defined(ADAPT_BRIDGE_JVS_TO_USB)
+#if defined(ADAPT_CAP_JVS_MASTER_INGRESS)
     case menu_item_jvs_panel:
       menu_item_handlers_internal::handle_item_jvs_panel(action);
       break;

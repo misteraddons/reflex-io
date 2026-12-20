@@ -5,17 +5,21 @@
 
 void QuickConfigMenu::navigateDown() {
   needs_redraw = true;
+#ifdef ADAPT_QUICK_JVS_DUAL_ROLE
+  if (state == QC_JVS_ROLE) { roleEditor.move(true); return; }
+#endif
   const uint8_t turboCount = getVisibleTurboCount();
   const uint8_t dualMergeCount = getDualMergeMenuCount();
 
   switch (state) {
-    case QC_MAIN_MENU:
+    case QC_MAIN_MENU: {
 #if ADAPT_POLICY_MIXED_RETRO_INPUT
-      if (mixed_menu_session && visible_count > 0) {
+      if (mixed_menu_session && !mixedMenuRoot() && visible_count > 0) {
         selected_index = (selected_index + 1) % visible_count;
         break;
       }
 #endif
+      const uint8_t last = mainMenuLastBottomIndex();
       if (visible_count == 0) {
         on_bottom_row = true;
         bottom_index = 0;
@@ -23,9 +27,9 @@ void QuickConfigMenu::navigateDown() {
         break;
       }
       if (on_bottom_row) {
-        if (bottom_index < 2) {
+        if (bottom_index < last) {
           bottom_index++;
-          bottom_right = bottom_index == 2;
+          bottom_right = bottom_index == last;
         } else {
           on_bottom_row = false;
           bottom_index = 0;
@@ -41,6 +45,7 @@ void QuickConfigMenu::navigateDown() {
         }
       }
       break;
+    }
 
     case QC_CONFIRM_DEFAULT:
       default_confirm_index = !default_confirm_index;
@@ -63,7 +68,7 @@ void QuickConfigMenu::navigateDown() {
 
     case QC_TURBO_RATE:
       turbo_rate_selection++;
-      if (turbo_rate_selection > TURBO_RATE_LAST) {
+      if (turbo_rate_selection > TURBO_RATE_MENU_COUNT) {
         turbo_rate_selection = 0;
       }
       break;
@@ -153,27 +158,31 @@ void QuickConfigMenu::navigateDown() {
 
 void QuickConfigMenu::navigateUp() {
   needs_redraw = true;
+#ifdef ADAPT_QUICK_JVS_DUAL_ROLE
+  if (state == QC_JVS_ROLE) { roleEditor.move(false); return; }
+#endif
   const uint8_t turboCount = getVisibleTurboCount();
   const uint8_t dualMergeCount = getDualMergeMenuCount();
 
   switch (state) {
-    case QC_MAIN_MENU:
+    case QC_MAIN_MENU: {
 #if ADAPT_POLICY_MIXED_RETRO_INPUT
-      if (mixed_menu_session && visible_count > 0) {
+      if (mixed_menu_session && !mixedMenuRoot() && visible_count > 0) {
         selected_index = selected_index == 0 ? visible_count - 1 : selected_index - 1;
         break;
       }
 #endif
+      const uint8_t last = mainMenuLastBottomIndex();
       if (visible_count == 0) {
         on_bottom_row = true;
-        bottom_index = 2;
+        bottom_index = last;
         bottom_right = true;
         break;
       }
       if (on_bottom_row) {
         if (bottom_index > 0) {
           bottom_index--;
-          bottom_right = bottom_index == 2;
+          bottom_right = false;
         } else {
           on_bottom_row = false;
           selected_index = visible_count - 1;
@@ -181,13 +190,14 @@ void QuickConfigMenu::navigateUp() {
       } else {
         if (selected_index == 0) {
           on_bottom_row = true;
-          bottom_index = 2;
+          bottom_index = last;
           bottom_right = true;
         } else {
           selected_index--;
         }
       }
       break;
+    }
 
     case QC_CONFIRM_DEFAULT:
       default_confirm_index = !default_confirm_index;
@@ -211,7 +221,7 @@ void QuickConfigMenu::navigateUp() {
 
     case QC_TURBO_RATE:
       if (turbo_rate_selection == 0) {
-        turbo_rate_selection = TURBO_RATE_LAST;
+        turbo_rate_selection = TURBO_RATE_MENU_COUNT;
       } else {
         turbo_rate_selection--;
       }
@@ -339,6 +349,13 @@ bool QuickConfigMenu::canCycleValueWithDpad() {
 }
 
 void QuickConfigMenu::cycleValueNext(bool isSelectAction) {
+#ifdef ADAPT_QUICK_JVS_DUAL_ROLE
+  if (state == QC_JVS_ROLE) {
+    if (isSelectAction) select();
+    else navigateDown();
+    return;
+  }
+#endif
   if (!isSelectAction && !canCycleValueWithDpad()) return;
   needs_redraw = true;
   const uint8_t turboCount = getVisibleTurboCount();
@@ -357,13 +374,8 @@ void QuickConfigMenu::cycleValueNext(bool isSelectAction) {
         return;
       }
 #endif
-      if (on_bottom_row) {
-        if (isSelectAction) {
-          select();
-          return;
-        }
-        bottom_index = (bottom_index + 1) % 3;
-        bottom_right = bottom_index == 2;
+      if (on_bottom_row && isSelectAction) {
+        select();
         return;
       }
       cycleMainMenuItemNext();
@@ -470,6 +482,9 @@ void QuickConfigMenu::cycleValueNext(bool isSelectAction) {
 }
 
 void QuickConfigMenu::cycleValuePrev() {
+#ifdef ADAPT_QUICK_JVS_DUAL_ROLE
+  if (state == QC_JVS_ROLE) { navigateUp(); return; }
+#endif
   if (!canCycleValueWithDpad()) return;
   needs_redraw = true;
 
@@ -491,7 +506,7 @@ void QuickConfigMenu::cycleValuePrev() {
       break;
 
     case QC_TURBO_RATE:
-      if (turbo_rate_selection >= TURBO_RATE_LAST) {
+      if (turbo_rate_selection >= TURBO_RATE_MENU_COUNT) {
         state = QC_TURBO_LIST;
       } else {
         uint8_t btn_index = getTurboButtonIndexForVisibleIndex(turbo_index);
@@ -560,6 +575,9 @@ void QuickConfigMenu::cycleValuePrev() {
 
 void QuickConfigMenu::back() {
   needs_redraw = true;
+#ifdef ADAPT_QUICK_JVS_DUAL_ROLE
+  if (state == QC_JVS_ROLE) { state = QC_MAIN_MENU; return; }
+#endif
 #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
   if (state == QC_USB2DB15_TOURNAMENT) {
     state = QC_MAIN_MENU;

@@ -22,7 +22,7 @@ bool analogTestActive = false;
 bool analogTestInitialized = false;
 bool jvsStatusActive = false;
 bool jvsStatusInitialized = false;
-#if defined(ADAPT_BRIDGE_JVS_TO_USB)
+#if defined(ADAPT_CAP_JVS_MASTER_INGRESS)
 bool jvsPanelActive = false;
 bool jvsPanelInitialized = false;
 #endif
@@ -56,7 +56,7 @@ bool menuScreensOwnControllerInput() {
          padTestActive ||
          analogTestActive ||
          jvsStatusActive ||
-#if defined(ADAPT_BRIDGE_JVS_TO_USB)
+#if defined(ADAPT_CAP_JVS_MASTER_INGRESS)
          jvsPanelActive ||
 #endif
          pinDebugActive ||

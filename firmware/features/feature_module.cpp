@@ -45,6 +45,9 @@
 #if ADAPT_POLICY_MIXED_RETRO_INPUT
 #include "mixed_ports/mixed_ports_feature.h"
 #endif
+#if defined(ADAPT_CAP_JVS_DUAL_ROLE)
+#include "jvs_dual_role/jvs_dual_role_runtime.h"
+#endif
 
 namespace {
 
@@ -84,6 +87,9 @@ const FeatureModule* const kFeatureModules[] = {
 #endif
 #ifdef ADAPT_CAP_USB_INPUT_ANALOG_PROFILES
   &kModern2UsbAnalogFeatureModule,
+#endif
+#if defined(ADAPT_CAP_JVS_DUAL_ROLE)
+  &kJvsDualRoleFeatureModule,
 #endif
   nullptr,
 };

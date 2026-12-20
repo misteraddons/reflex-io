@@ -1,0 +1,18 @@
+idf_component_register(
+    SRCS
+      "sketch.cpp"
+      "reflex_bt_vhci_esp32.cpp"
+      "adapt_portal.cpp"
+      "generated/adapt_html_asset.cpp"
+    INCLUDE_DIRS
+      "."
+      "../../bluedroid/main"
+      "../../../../../input/esp32_spi"
+    REQUIRES
+      "bt"
+      "driver"
+      "nvs_flash"
+      "esp_event"
+      "esp_http_server"
+      "esp_netif"
+      "esp_wifi")

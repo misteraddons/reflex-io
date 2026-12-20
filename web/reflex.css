@@ -52,7 +52,7 @@
   --space-6: 24px;
   --space-7: 28px;
   --space-8: 32px;
-  --font-display: "Space Grotesk", "Segoe UI", sans-serif;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
   --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", Consolas, monospace;
   --page-max-width: 1120px;
@@ -106,8 +106,8 @@
   --accent-hover: var(--brand-primary-soft);
   --accent-soft: var(--brand-primary);
   --accent-contrast: #ffffff;
-  --success: var(--brand-accent);
-  --warning: #b18f00;
+  --success: #1b7f2a;
+  --warning: #7a5c00;
   --error: #a8154a;
   --error-hover: #8c1240;
   --warning-bg: rgba(223, 255, 0, 0.34);
@@ -293,6 +293,7 @@ body:where([data-reflex-ui], .rx-app) {
 :where(.rx-button-danger, [data-reflex-ui] .btn-danger, .rx-app .btn-danger) {
   background: var(--error);
   border-color: rgba(255, 92, 138, 0.45);
+  color: #130b29;
 }
 
 :where(.rx-button:disabled, [data-reflex-ui] .btn:disabled, .rx-app .btn:disabled) {

@@ -13,9 +13,8 @@
 namespace {
 
 constexpr size_t kFirmwareUpdateTargetCapacity = 16;
-// How long a finished screen stays up. The menu ignores the buttons while any
-// firmware-update screen shows, so every final phase must expire on its own:
-// a failure that never did left the OLED stuck until a restart.
+// Normal update results expire. Factory results remain visible until the
+// operator disconnects the board or the station clears the screen.
 constexpr uint32_t kFirmwareUpdateDoneHoldMs = 3000u;
 constexpr uint32_t kFirmwareUpdateFailedHoldMs = 10000u;
 char firmwareUpdateTargetLabel[kFirmwareUpdateTargetCapacity] = {};
@@ -42,11 +41,14 @@ const char* firmwareUpdatePhaseName(FirmwareUpdatePhase phase) {
     case FirmwareUpdatePhase::Complete:
       return "100% complete";
     case FirmwareUpdatePhase::Failed:
+    case FirmwareUpdatePhase::FactoryFailed:
       return "Update failed";
     case FirmwareUpdatePhase::Uploading:
       return "Uploading...";
     case FirmwareUpdatePhase::Applying:
       return "Applying update";
+    case FirmwareUpdatePhase::FactoryPassed:
+      return "Firmware complete";
     default:
       return "";
   }
@@ -97,9 +99,12 @@ void drawFirmwareUpdateScreen() {
   }
 
   u8g2.setFont(u8g2_font_5x7_tr);
-  const char* footer = firmwareUpdatePhase == FirmwareUpdatePhase::Complete
+  const char* footer = firmwareUpdatePhase == FirmwareUpdatePhase::FactoryPassed
+      ? "Ready to unplug"
+      : firmwareUpdatePhase == FirmwareUpdatePhase::Complete
       ? "Safe to continue"
-      : firmwareUpdatePhase == FirmwareUpdatePhase::Failed
+      : (firmwareUpdatePhase == FirmwareUpdatePhase::Failed ||
+         firmwareUpdatePhase == FirmwareUpdatePhase::FactoryFailed)
           ? "Check the computer"
           : "Do not disconnect";
   u8g2.drawStr(centeredFirmwareUpdateTextX(footer, 5),
@@ -196,6 +201,10 @@ bool firmwareUpdateScreenActive() {
   firmwareUpdateProductPoll();
   expireCompletedFirmwareUpdateScreen();
   return firmwareUpdateScreenHasTarget();
+}
+
+FirmwareUpdatePhase firmwareUpdateScreenPhase() {
+  return firmwareUpdatePhase;
 }
 
 bool renderFirmwareUpdateScreenIfActive() {

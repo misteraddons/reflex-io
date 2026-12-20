@@ -47,7 +47,7 @@ void handle_item_pad_test(menu_item_action action);
 void handle_item_pin_debug(menu_item_action action);
 void handle_item_analog_test(menu_item_action action);
 void handle_item_jvs_status(menu_item_action action);
-#if defined(ADAPT_BRIDGE_JVS_TO_USB)
+#if defined(ADAPT_CAP_JVS_MASTER_INGRESS)
 void handle_item_jvs_panel(menu_item_action action);
 #endif
 void handle_item_latency_run(menu_item_action action);

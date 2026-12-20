@@ -79,6 +79,18 @@ bool formatModern2UsbTransportOutputName(
       modern2usbBtOutputPreference();
   const Modern2UsbActiveOutputTransport active =
       modern2usbBtOutputActiveTransport();
+#if defined(ADAPT_CAP_ESP32_CONTROLLER_BRIDGE) && defined(ENABLE_INPUT_ESP32_SPI)
+  const Esp32SpiRuntimeStatus esp32 = esp32SpiRuntimeStatus();
+  const bool btStatusValid = esp32.bt_output_status_valid;
+  const bool btReady = btStatusValid && esp32.bt_output_ready;
+  const bool btConnected = btStatusValid && esp32.bt_output_connected;
+  const bool btBonded = btStatusValid && esp32.bt_output_bonded;
+#else
+  const bool btStatusValid = false;
+  const bool btReady = false;
+  const bool btConnected = false;
+  const bool btBonded = false;
+#endif
   switch (active) {
     case MODERN2USB_ACTIVE_OUTPUT_WAITING:
       if (preference == MODERN2USB_OUTPUT_TRANSPORT_AUTO) {
@@ -87,16 +99,36 @@ bool formatModern2UsbTransportOutputName(
         return true;
       }
       if (preference == MODERN2USB_OUTPUT_TRANSPORT_BLUETOOTH) {
-        snprintf(buffer, bufferSize,
-                 compact ? "Starting BT" : "Starting Bluetooth");
+        const uint8_t remaining =
+            modern2usbBtOutputStartupGraceRemainingSeconds();
+        if (remaining > 0) {
+          snprintf(buffer, bufferSize,
+                   compact ? "BT in %us" : "Starting BT (%us)",
+                   static_cast<unsigned>(remaining));
+        } else {
+          snprintf(buffer, bufferSize,
+                   compact ? "Starting BT" : "Starting Bluetooth");
+        }
         return true;
       }
       return false;
     case MODERN2USB_ACTIVE_OUTPUT_REQUESTING_BLUETOOTH:
+      if (btReady) {
+        snprintf(buffer, bufferSize,
+                 btBonded ? (compact ? "BT Wait" : "BT Waiting Host")
+                          : (compact ? "BT Pair" : "BT Ready to Pair"));
+        return true;
+      }
       snprintf(buffer, bufferSize,
                compact ? "Starting BT" : "Starting Bluetooth");
       return true;
     case MODERN2USB_ACTIVE_OUTPUT_BLUETOOTH:
+      if (btStatusValid && !btConnected) {
+        snprintf(buffer, bufferSize,
+                 btBonded ? (compact ? "BT Wait" : "BT Waiting Host")
+                          : (compact ? "BT Pair" : "BT Ready to Pair"));
+        return true;
+      }
       snprintf(
           buffer,
           bufferSize,
@@ -121,7 +153,8 @@ bool formatModern2UsbTransportOutputName(
 
 
 void drawHomeRadioStatus(const HomeRadioStatus& status) {
-#ifndef USE_I2C_DISPLAY
+#if !defined(USE_I2C_DISPLAY) || defined(ENABLE_JVS_DUAL_BENCH)
+  // The wired Dev board uses the full header width for its role name.
   (void)status;
   return;
 #else
@@ -176,7 +209,7 @@ void formatAutoFallbackStatus(char* buffer, size_t bufferSize, bool compact) {
       snprintf(buffer, bufferSize, "MiSTer Kbd");
       break;
     case OUTPUT_ROTARY_MOUSE:
-      snprintf(buffer, bufferSize, "MiSTer KB+M");
+      snprintf(buffer, bufferSize, "KB+Mouse");
       break;
     default:
       snprintf(buffer, bufferSize, "MiSTer DIn");

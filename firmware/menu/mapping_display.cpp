@@ -1,4 +1,9 @@
+#include "../product_config.h"
 #include "mapping_display.h"
+
+#if defined(ADAPT_CAP_TWO_COLUMN_REMAP_OVERLAY) && \
+    !ADAPT_POLICY_SYSTEM_MENU_USB_INPUT && \
+    !ADAPT_POLICY_SYSTEM_MENU_JVS_INPUT
 
 #include <Arduino.h>
 
@@ -282,3 +287,12 @@ void deactivateMappingDisplay() {
 bool renderMappingDisplay() {
   return mappingDisplay.render();
 }
+
+#else
+
+bool isMappingDisplayActive() { return false; }
+void activateMappingDisplay() {}
+void deactivateMappingDisplay() {}
+bool renderMappingDisplay() { return false; }
+
+#endif

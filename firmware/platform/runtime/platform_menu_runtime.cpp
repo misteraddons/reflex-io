@@ -30,7 +30,7 @@
   #include "../../features/usb2db15/usb2db15_selector_navigation.h"
 #endif
 #include "../../menu/menu_input.h"
-#if defined(ADAPT_CAP_JVS_INPUT_STATUS)
+#if defined(ADAPT_CAP_JVS_MASTER_INGRESS)
 #include "../../menu/menu_jvs_analog.h"
 #include "../../menu/menu_jvs_panel.h"
 #endif
@@ -261,7 +261,7 @@ void handleHomeButtonEvents(ButtonEvent modeEvent, ButtonEvent resetEvent) {
 void handleQuickConfigUi(ButtonEvent modeEvent, ButtonEvent resetEvent, SerialMenuAction serialAction) {
   #ifdef USE_I2C_DISPLAY
     beginDisplayWire();
-#if defined(ADAPT_CAP_JVS_INPUT_STATUS)
+#if defined(ADAPT_CAP_JVS_MASTER_INGRESS)
     if (analogTestActive) {
       MenuControllerInput input = readMenuControllerInput();
       input.aJust = input.aJust || serialAction == SerialMenuAction::Ok ||
@@ -521,7 +521,7 @@ void handleQuickConfigUi(ButtonEvent modeEvent, ButtonEvent resetEvent, SerialMe
       startGate.reset();
 #endif
     } else {
-#if defined(ADAPT_CAP_JVS_INPUT_STATUS)
+#if defined(ADAPT_CAP_JVS_MASTER_INGRESS)
       if (analogTestActive) {
         // Seed edge detection without delivering the press that opened the overlay.
         (void)readMenuControllerInput();

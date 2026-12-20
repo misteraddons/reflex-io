@@ -1,6 +1,10 @@
 #include "button_remap.h"
 
 #include "../product_config.h"
+#ifdef ADAPT_CAP_JVS_SLAVE_EGRESS
+#include "../input/usb_host/input_usb/input_usb.h"
+#include "../output/jvs/jvs_button_labels.h"
+#endif
 #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
 #include "../features/usb2db15/usb2db15_arcade_mapping.h"
 #include "../features/usb2db15/usb2db15_action_bindings.h"
@@ -386,6 +390,13 @@ bool dreamcastTwinStickRemapSelected(DeviceEnum mode, outputMode_t output) {
 
 uint8_t nextRemapTarget(DeviceEnum mode, outputMode_t output, uint8_t source,
                         uint8_t current, bool forward) {
+#ifdef ADAPT_CAP_JVS_SLAVE_EGRESS
+  if (output == OUTPUT_JVS) {
+    if (forward) return current >= kJvsRemapOff ? 0 : current + 1;
+    if (current >= kJvsRemapOff) return kJvsRemapOff - 1;
+    return current == 0 ? kJvsRemapOff : current - 1;
+  }
+#endif
 #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
   // Cabinet rows step through actions, not the controller's own buttons.
   if (usb2db15ArcadeSessionReady()) {
@@ -430,6 +441,7 @@ bool psxHasL3R3() {
   const char* type = selectedControllerFrame().controller_type_name;
   if (strcmp(type, "Digital") == 0 ||
       strcmp(type, "beatmania") == 0 ||
+      strcmp(type, "Densha de Go") == 0 ||
       strcmp(type, "FlightStick") == 0 ||
       strcmp(type, "neGcon") == 0 ||
       strncmp(type, "JogCon", 6) == 0 ||
@@ -631,6 +643,32 @@ uint8_t getRemapButtonDisplayIndex(DeviceEnum mode, uint8_t button_slot) {
 }
 
 const char* getRemapButtonName(DeviceEnum mode, uint8_t index) {
+#ifdef ADAPT_CAP_JVS_SLAVE_EGRESS
+  if (mode == RZORD_USB && get_effective_output_mode() == OUTPUT_JVS) {
+    const uint8_t slot = getRemapButtonSlot(mode, index);
+    if (slot >= REMAP_MAX_BUTTONS) return "?";
+    const auto* pad = get_usb_device(selectedControllerPlayer());
+    if (pad && pad->connected) {
+      const auto type = pad->report.CONFIG.DEVICE_TYPE;
+      if (type == DEVICE_TYPE_XINPUT)
+        return n64_assignment::outputName(n64_assignment::Family::Xbox, slot);
+      if (type == DEVICE_TYPE_XID)
+        return n64_assignment::outputName(n64_assignment::Family::XboxClassic, slot);
+      if (type == DEVICE_TYPE_SWITCH) {
+        // The USB decoder publishes face buttons by position. Nintendo prints
+        // B/A/Y/X at the positions called A/B/X/Y in the neutral frame.
+        return n64_assignment::outputName(n64_assignment::Family::Switch, slot < 4 ? slot ^ 1 : slot);
+      }
+      if (type == DEVICE_TYPE_PS3 || type == DEVICE_TYPE_PS4 || type == DEVICE_TYPE_PS5) {
+        if (slot == REMAP_SLOT_START && type == DEVICE_TYPE_PS3) return "Start";
+        if (slot == REMAP_SLOT_SELECT && type == DEVICE_TYPE_PS3) return "Select";
+        if (slot == REMAP_SLOT_SELECT && type == DEVICE_TYPE_PS5) return "Create";
+        return n64_assignment::outputName(n64_assignment::Family::PlayStation, slot);
+      }
+    }
+    return remap_button_names[slot];
+  }
+#endif
 #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
   if (usb2db15ArcadeSessionReady()) {
     return usb2db15ArcadeSourceName(usb2db15ArcadeRemapSource(index));
@@ -979,15 +1017,21 @@ const char* getRemapButtonNameForSlot(DeviceEnum mode, uint8_t button_slot) {
 
 const char* remapTargetName(DeviceEnum mode, outputMode_t output, const uint8_t* remaps,
                             uint8_t index, uint8_t target_slot, uint8_t cstick_mode,
-                            bool native_n64, bool position_map) {
+                            bool native_n64, bool position_map, bool mixed_port) {
+  const DeviceEnum placedFamily = mixed_port ? mode : RZORD_NONE;
+  const bool cButtons = cstick_mode != N64CSTICK_AS_RS;
+#ifdef ADAPT_CAP_JVS_SLAVE_EGRESS
+  // The JVS encoder reads these exact slots without a Nintendo position swap.
+  if (output == OUTPUT_JVS) return jvsRemapTargetName(target_slot);
+#endif
   // A direction that stays itself is named as the direction.
   if (const char* direction = remapDpadName(target_slot)) return direction;
   if (n64AssignmentSupported(mode, output)) {
     const uint8_t source = getRemapButtonSlot(mode, index);
     if (remapSlotIsDpad(source)) {
-      return n64DpadAssignmentName(remaps[source], output, native_n64);
+      return n64DpadAssignmentName(remaps[source], output, native_n64, placedFamily, cButtons);
     }
-    return n64AssignmentName(index, remaps, output, cstick_mode, native_n64);
+    return n64AssignmentName(index, remaps, output, cstick_mode, native_n64, placedFamily);
   }
 #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
   if (usb2db15_bindings::isCombined(target_slot)) return "Multi";
@@ -997,7 +1041,8 @@ const char* remapTargetName(DeviceEnum mode, outputMode_t output, const uint8_t*
   }
 #endif
   if (target_slot < 4 && position_map) target_slot ^= 1;
-  return remapOutputButtonName(output, target_slot);
+  return remapOutputButtonName(output,
+                               mixed_dualshock::placedSlot(placedFamily, cButtons, target_slot));
 }
 
 ButtonRemapMenu remapMenu;
@@ -1018,7 +1063,5 @@ bool hasActiveRemap() {
 }
 
 void clearRemapsToDefault() {
-  for (uint8_t i = 0; i < REMAP_MAX_BUTTONS; i++) {
-    active_remaps[i] = i;
-  }
+  fillDefaultRemaps(active_remaps);
 }

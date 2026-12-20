@@ -8,6 +8,10 @@
 
 .program cdi_uart_rx
 
+    ; RX can remain in space briefly after RTS is asserted. Synchronize to
+    ; mark once on entry so that interval cannot be read as a start bit.
+    wait 1 pin 0
+.wrap_target
 start:
     wait 0 pin 0        ; Stall until the start bit
     set x, 6    [10]    ; Then delay until halfway through the first data bit
@@ -20,3 +24,4 @@ bitloop:
     jmp start           ; without pushing anything
 good_stop:
     push                ; The character is in ISR bits 31..25
+.wrap

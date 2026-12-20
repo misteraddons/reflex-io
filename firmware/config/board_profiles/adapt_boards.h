@@ -254,7 +254,14 @@
 
 #endif
 
-#if defined(PRODUCT_JVSIO2USB) || defined(PRODUCT_JVSIO2USB_MODERN2USBDIAG)
+#if defined(ADAPT_BOARD_JVSIO2USB) || defined(ADAPT_BOARD_JVSIO2USB_V11)
+  // Dev v1.1 straps GPIO15 high. Dev v1.0 leaves the revision input open.
+  #define PIN_JVS_REVISION     15
+  #define PIN_JVS_SENSE_SEL0   16
+  #define PIN_JVS_SENSE_SEL1   17
+#endif
+
+#if defined(ADAPT_BOARD_JVSIO2USB)
   // ---- Dedicated JVSIO2USB board (RP2040) ----
   // Pinout matches the standalone JVS I/O-to-USB hardware/firmware.
   // SW1 is routed to GPIO2 through R2 on the JVSIO2USB-DEV schematic.
@@ -294,6 +301,53 @@
   // PIO-USB, RGB, buzzer, and latency pins on the current JVSIO2USB board.
   #define PIN_DEBUG_UART_TX   8
   #define PIN_DEBUG_UART_RX   9
+#endif
+
+#if defined(ADAPT_BOARD_JVSIO2USB_V11)
+  // ---- JVSIO2USB V1.1 board with ESP32 bridge (RP2040 + ESP32-WROOM-32) ----
+  #define PIN_MODE_BTN      2
+  #define PIN_RESET_BTN     6
+  #define PIN_OLED_SDA      0
+  #define PIN_OLED_SCL      1
+  #define PIN_RGB_LED       3
+  #define PIN_RGB_LED_COUNT 2
+  #define PIN_BUZZER        4
+
+  #ifndef PIN_USB_HOST_DP_DEFAULT
+    #define PIN_USB_HOST_DP_DEFAULT   12
+  #endif
+  #ifndef PIN_USB_HOST_PIO_SM_TX
+    #define PIN_USB_HOST_PIO_SM_TX    1
+  #endif
+
+  // JVS RS-485 interface on J7 (UART0)
+  #define PIN_JVS_SENSE     26
+  #define PIN_JVS_DE        27
+  #define PIN_JVS_TX        28
+  #define PIN_JVS_RX        29
+  #define PIN_JVS_UART_INST uart0
+  #define JVS_BAUD_RATE     115200
+
+  // CH340 debug port (GPIO8/9) shares RP2040 UART1 with ESP32 service TX/RX
+  // (GPIO24/25); firmware owns one pair at a time via esp32SelectSharedUart1Owner().
+  #define PIN_DEBUG_UART_TX   8
+  #define PIN_DEBUG_UART_RX   9
+  #define ADAPT_ESP32_SERVICE_SHARES_UART1 1
+
+  // ESP32 service UART (UART1) and boot controls.
+  #define PIN_ESP32_TX      24
+  #define PIN_ESP32_RX      25
+  #define PIN_ESP32_GPIO0    7
+  #define PIN_ESP32_EN      14
+
+  // ESP32 SPI Bluetooth controller bridge (SPI0).
+  #define PIN_ESP32_SPI_MISO 20
+  #define PIN_ESP32_SPI_CS   21
+  #define PIN_ESP32_SPI_SCK  22
+  #define PIN_ESP32_SPI_MOSI 23
+  #define PIN_ESP32_SPI_READY 19
+  #define PIN_ESP32_SPI_READY_ACTIVE_LOW 1
+  #define ESP32_SPI_CLOCK_HZ 4000000
 #endif
 
 #ifdef PRODUCT_USB2RF

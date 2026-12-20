@@ -185,6 +185,9 @@
 #if defined(ADAPT_INPUT_USB_HOST) && !defined(ADAPT_HARDWARE_STUB)
   #define ENABLE_INPUT_USB
   #define ENABLE_USB_XINPUT_HOST
+  #if ADAPT_POLICY_XUSB_PERIODIC_PRESENCE && !defined(DISABLE_XUSB_PERIODIC_PRESENCE)
+    #define ENABLE_XUSB_PERIODIC_PRESENCE
+  #endif
 #endif
 
 // The unknown-DInput mapping wizard is an optional OLED UI module. Headless
@@ -200,7 +203,7 @@
   #endif
 #endif
 
-#if defined(ADAPT_BRIDGE_JVS_TO_USB)
+#if defined(ADAPT_BRIDGE_JVS_TO_USB) && !defined(ADAPT_CAP_JVS_DUAL_ROLE)
   #if defined(ENABLE_INPUT_USB) || defined(ENABLE_USB_BT_HCI)
     #error "Production JVS ingress keeps its auxiliary USB port auth-only"
   #endif
@@ -231,6 +234,9 @@
 #if defined(ADAPT_PRIMARY_EGRESS_DB15) && !defined(ADAPT_HARDWARE_STUB)
   #define ENABLE_OUTPUT_DB15 1
 #endif
+#if defined(ADAPT_BRIDGE_USB_TO_MAPLE) && !defined(ADAPT_HARDWARE_STUB)
+  #define ADAPT_FEATURE_MAPLE_DEVICE 1
+#endif
 #ifdef ADAPT_OUTPUT_USB_DEVICE
   #define ENABLE_OUTPUT_USB_MODES 1
   #ifndef ENABLE_EXPERIMENTAL_XINPUT2P_OUTPUT
@@ -256,6 +262,14 @@
 #elif defined(ENABLE_OUTPUT_PS5)
   #error "Native PS5 output requires a fitted and enabled USB authentication sidecar"
 #endif
-#if defined(ADAPT_BRIDGE_USB_TO_JVS) && !defined(ADAPT_HARDWARE_STUB)
+#if defined(ADAPT_CAP_JVS_SLAVE_EGRESS) && !defined(ADAPT_HARDWARE_STUB)
   #define ENABLE_OUTPUT_JVS 1
+#endif
+#if defined(ADAPT_HAS_JVS_SENSE_SWITCH) && !defined(ADAPT_HARDWARE_STUB)
+  #define ADAPT_FEATURE_JVS_SWITCHED_SENSE 1
+#endif
+#if defined(ENABLE_OUTPUT_JVS) || defined(ADAPT_FEATURE_MAPLE_DEVICE)
+  // Poll-driven console/arcade egresses can read the prepared frame between
+  // input reports, so runtime_loop prepares transformed frames every pass.
+  #define ADAPT_FEATURE_POLL_DRIVEN_EGRESS 1
 #endif

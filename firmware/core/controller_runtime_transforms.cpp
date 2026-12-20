@@ -28,12 +28,17 @@
 #include "../features/jaguar_trace/jaguar_trace.h"
 #endif
 #include "../input/shared/input_button_bits.h"
+#include "../input/usb_host/input_usb/usb_wheel_devices.h"
 #include "../menu/menu_runtime_state.h"
 #include "../menu/menu_ui_state.h"
 #include "../platform/rgb_led.h"
 #include "../output/output_runtime_state.h"
+#ifdef ENABLE_OUTPUT_JVS
+#include "../output/jvs/out_jvs.h"
+#endif
 #include "stick_center.h"
 #include "turbo.h"
+#include "usb_device_mapping_profiles.h"
 #include "../input/runtime/input_frame_runtime.h"
 #include "controller_runtime_product_transforms.h"
 #if ADAPT_POLICY_MIXED_RETRO_INPUT
@@ -133,7 +138,11 @@ void __not_in_flash_func(apply_stick_deadzone)(controller_state_t& frame) {
     frame.LX = lstick.x;
     frame.LY = lstick.y;
   }
-  if (!controllerHasReelSpeedAxis(frame) && (frame.RX || frame.RY)) {
+#ifdef ENABLE_INPUT_DREAMCAST
+  if (controllerIsDreamcastFishing(frame)) return;
+#endif
+  if ((frame.RX || frame.RY) && !controllerHasReelSpeedAxis(frame) &&
+      !controllerHasNotchedHandles(frame)) {
     auto rstick = hardRadialDeadzone(frame.RX, frame.RY, deadzone);
     frame.RX = rstick.x;
     frame.RY = rstick.y;
@@ -216,7 +225,8 @@ void __not_in_flash_func(updateStickCenteringFromPoll)(bool updated) {
     // not stick drift. JogCon also rewrites its frame only when the state
     // changes, so a learned offset would be subtracted again on every poll and
     // walk the axis to an endpoint while the wheel sits still.
-    if (rotaryInputKindForFrame(frame) != RotaryInputKind::None) {
+    if (rotaryInputKindForFrame(frame) != RotaryInputKind::None ||
+        controllerTypeNameIsUsbWheel(frame.controller_type_name)) {
       stickCenter.update(i, false, 0, 0, 0, 0);
       continue;
     }
@@ -231,9 +241,14 @@ void __not_in_flash_func(updateStickCenteringFromPoll)(bool updated) {
         scaleStickThresholdFrom8Bit(frame.sticks_precision_bits, 2);
     int16_t sc_lx = frame.LX;
     int16_t sc_ly = frame.LY;
-    const bool reelSpeedAxis = controllerHasReelSpeedAxis(frame);
-    int16_t sc_rx = reelSpeedAxis ? 0 : frame.RX;
-    int16_t sc_ry = reelSpeedAxis ? 0 : frame.RY;
+    const bool skipAuxCentering = controllerHasReelSpeedAxis(frame) ||
+        controllerHasNotchedHandles(frame)
+#ifdef ENABLE_INPUT_DREAMCAST
+        || controllerIsDreamcastFishing(frame)
+#endif
+        ;
+    int16_t sc_rx = skipAuxCentering ? 0 : frame.RX;
+    int16_t sc_ry = skipAuxCentering ? 0 : frame.RY;
 
     stickCenter.update(i, frame.connected, sc_lx, sc_ly, sc_rx, sc_ry,
                        autoCenterThreshold);
@@ -241,7 +256,7 @@ void __not_in_flash_func(updateStickCenteringFromPoll)(bool updated) {
       stickCenter.apply(i, sc_lx, sc_ly, sc_rx, sc_ry, restSnapThreshold);
       frame.LX = sc_lx;
       frame.LY = sc_ly;
-      if (!reelSpeedAxis) {
+      if (!skipAuxCentering) {
         frame.RX = sc_rx;
         frame.RY = sc_ry;
       }
@@ -315,7 +330,7 @@ void __not_in_flash_func(applyButtonRemapTransforms)() {
   // Turbo belongs to physical inputs. Editing a destination must not reset
   // its phase/latch or alter rates. N64 assignments run once at finalization.
 
-  if ((!hasActiveRemap()
+  if ((!hasActiveRemap() && !usbDeviceMappingAnyRuntimePortHasRemap()
 #if ADAPT_POLICY_MIXED_RETRO_INPUT
        && !inputMixedModeActive()
 #endif
@@ -334,7 +349,8 @@ void __not_in_flash_func(applyButtonRemapTransforms)() {
       }
 #else
       if (n64AssignmentActive() && controllerFrameTypeNameIsN64(frame)) continue;
-      ButtonRemapMenu::applyRemap(frame, active_remaps);
+      ButtonRemapMenu::applyRemap(
+          frame, usbDeviceMappingRuntimeRemapsForPort(i, active_remaps));
 #endif
     }
   }
@@ -403,10 +419,19 @@ void __not_in_flash_func(applyTurboTransforms)() {
     // output stage, which drops buttons still held from a menu. Both calls
     // must give the press tracker the same view, or every pass reads as a
     // new press and a latched rate flips each pass until the release.
+    const uint32_t beforeTurbo = frame.digital_buttons;
+#ifdef ENABLE_OUTPUT_JVS
+    // Ignore operator controls in both physical edge tracking and generated
+    // turbo pulses. A gameplay latch can already be active on entering Test.
+    const uint32_t cabinetButtons = jvsOutput.consumedPadButtons(i);
+    frame.digital_buttons &= ~cabinetButtons;
+#endif
     turbo.updateRawButtons(
         i, frame.digital_buttons & ~(held_across_menu_close[i] & pre_remap_buttons[i]));
-    const uint32_t beforeTurbo = frame.digital_buttons;
     frame.digital_buttons = turbo.applyTurbo(i, frame.digital_buttons);
+#ifdef ENABLE_OUTPUT_JVS
+    frame.digital_buttons &= ~cabinetButtons;
+#endif
     setControllerPressureForMask(frame, beforeTurbo & ~frame.digital_buttons, 0);
     setControllerPressureForMask(frame, frame.digital_buttons & ~beforeTurbo, 255);
     if (turbo.isHoldingTurboButton(i)) {

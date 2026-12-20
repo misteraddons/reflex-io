@@ -11,6 +11,7 @@
 #include "../../core/button_remap.h"
 #endif
 #include "../../core/device_runtime_state.h"
+#include "../../core/remap_table.h"
 #include "../../core/rumble_test_runtime.h"
 #include "../../input/autodetect/input_autodetect_runtime_state.h"
 #include "../autodetect/output_autodetect_reporting.h"
@@ -190,6 +191,10 @@ extern bool _xinputw_tud_vendor_control_xfer_cb(uint8_t rhport, uint8_t stage, c
 #else // !ADAPT_OUTPUT_USB_DEVICE
 // WebHID input tracing stubs live in platform/webhid_runtime.h for non-USB builds.
 #endif // ADAPT_OUTPUT_USB_DEVICE (WebHID + USB device externs)
+
+#if defined(ADAPT_CAP_JVS_DUAL_ROLE)
+#include "../../features/jvs_dual_role/jvs_dual_role_runtime.h"
+#endif
 
 // PSX peripheral MiSTer flag — outside extern "C" so RZInputModule.h can reference it
 #ifdef __cplusplus

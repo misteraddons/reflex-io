@@ -391,6 +391,12 @@ static bool auto_detect_service_classic_mouse() {
     debounce.pending = false;
     return false;
   }
+  const outputMode_t configuredHostMode = autoDetectState == AUTO_STATE_WINDOWS
+      ? get_configured_windows_auto_output_mode() : get_configured_mister_auto_output_mode();
+  if (configuredHostMode == OUTPUT_ROTARY_MOUSE) {
+    debounce.pending = false;
+    return false;
+  }
   const bool currentMouse = canonicalizeOutputMode(outputMode) == OUTPUT_ROTARY_MOUSE;
   constexpr uint8_t consoleSignals = DETECT_PS3 | DETECT_PS4 | DETECT_OGXBOX |
       DETECT_XBOX360 | DETECT_SWITCH1 | DETECT_SWITCH2;
@@ -415,16 +421,8 @@ static bool auto_detect_service_classic_mouse() {
     debounce.pending = false;
     return false;
   }
-  const outputMode_t hostDefault = autoDetectState == AUTO_STATE_WINDOWS
-      ? get_configured_windows_auto_output_mode() : get_configured_mister_auto_output_mode();
-  // A host preference of KB+Mouse is already this output, with any controller:
-  // leaving it for itself would re-enumerate every two seconds.
-  if (currentMouse && canonicalizeOutputMode(hostDefault) == OUTPUT_ROTARY_MOUSE) {
-    debounce.pending = false;
-    return false;
-  }
   if (!debounce.ready(wanted, currentMouse, now)) return false;
-  const outputMode_t target = wanted ? OUTPUT_ROTARY_MOUSE : hostDefault;
+  const outputMode_t target = wanted ? OUTPUT_ROTARY_MOUSE : configuredHostMode;
   auto_detect_trigger_reenum(static_cast<uint32_t>(target));
   return true;
 #endif

@@ -5,7 +5,7 @@
 // Transport-independent two-finger touch state. Coordinates are normalized to
 // the full unsigned 16-bit range so controller-specific touchpad dimensions do
 // not leak into the neutral frame.
-struct __attribute__((packed, aligned(1))) ControllerTouchContact {
+struct __attribute__((packed, aligned(2))) ControllerTouchContact {
   uint16_t x;
   uint16_t y;
   uint8_t id;

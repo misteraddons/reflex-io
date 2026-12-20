@@ -2,7 +2,13 @@
 
 #include "serial_debug_runtime.h"
 #include "serial_command_parser.h"
+#ifdef ENABLE_JVS_DUAL_BENCH
+#include "../targets/jvs_dual_bench.h"
+#endif
 #include "serial_core_commands.h"
+#ifdef ENABLE_JVS_RX_TRACE
+#include "../output/jvs/jvs_edge_trace.h"
+#endif
 #include "serial_latency_commands.h"
 #include "serial_management_commands.h"
 #include "serial_memcard_commands.h"
@@ -70,6 +76,7 @@
 #include "../menu/menu_idle_runtime.h"
 #include "../menu/menu_runtime_state.h"
 #include "../menu/menu_system_screens.h"
+#include "../menu/menu_firmware_update_screen.h"
 #include "../menu/menu_ui_state.h"
 #include "../output/auth/auth_storage.h"
 #if defined(ENABLE_ESP32_RP2040_UPDATE)
@@ -77,6 +84,12 @@
 #endif
 #include "../output/output_runtime_state.h"
 #include "../output/runtime/output_loop_runtime.h"
+#if defined(ENABLE_OUTPUT_JVS) && (defined(ADAPT_FEATURE_DEBUG_UART) || defined(ADAPT_CAP_JVS_DUAL_ROLE))
+#include "../output/jvs/jvs_runtime_state.h"
+#if defined(ENABLE_JVS_BENCH_POLARITY) || defined(ENABLE_JVS_BENCH_ACK_TEST) || defined(ENABLE_JVS_RX_TRACE) || defined(ADAPT_CAP_JVS_DUAL_ROLE)
+#include "../output/jvs/out_jvs.h"
+#endif
+#endif
 #if defined(ADAPT_OUTPUT_USB_DEVICE) && defined(ENABLE_XINPUT2P_WIRELESS_TRANSPORT)
 #include "../output/xinputw/out_xinputw.h"
 #endif
@@ -545,6 +558,15 @@ bool handleFirmwareUpdateSerialCommand(const char* command, Print& out) {
     out.println(F("OK:FWUPDATE CLEAR"));
     return true;
   }
+  const bool factoryPassed = serialTextEqualsExact(remainder, "FACTORY PASS");
+  if (factoryPassed || serialTextEqualsExact(remainder, "FACTORY FAIL")) {
+    ::showFirmwareUpdateScreen(
+        "RP2040 + ESP32", factoryPassed ? FirmwareUpdatePhase::FactoryPassed
+                                       : FirmwareUpdatePhase::FactoryFailed);
+    out.println(factoryPassed ? F("OK:FWUPDATE FACTORY PASS")
+                              : F("OK:FWUPDATE FACTORY FAIL"));
+    return true;
+  }
 
   FirmwareUpdateTarget target = FirmwareUpdateTarget::None;
   char* phaseText = nullptr;
@@ -742,10 +764,15 @@ void serialDebugRuntimeSetup() {
   esp32ServiceUartSetup();
 #endif
 #if defined(ENABLE_DEBUG_UART) && defined(PIN_DEBUG_UART_TX) && defined(PIN_DEBUG_UART_RX)
-  Serial2.setTX(PIN_DEBUG_UART_TX);
-  Serial2.setRX(PIN_DEBUG_UART_RX);
-  Serial2.setFIFOSize(4096);
-  Serial2.begin(kDebugUartBaud);
+#if defined(ENABLE_INPUT_ESP32_SPI)
+  if (!esp32ServiceSharesUart1())
+#endif
+  {
+    Serial2.setTX(PIN_DEBUG_UART_TX);
+    Serial2.setRX(PIN_DEBUG_UART_RX);
+    Serial2.setFIFOSize(4096);
+    Serial2.begin(kDebugUartBaud);
+  }
 #endif
 }
 
@@ -753,7 +780,14 @@ void serialDebugRuntimeTask() {
 #ifdef ENABLE_INPUT_ESP32_SPI
   esp32ServiceUartTask();
 #endif
-#if defined(ENABLE_DEBUG_UART) && defined(PIN_DEBUG_UART_TX) && defined(PIN_DEBUG_UART_RX)
+#if (defined(ENABLE_DEBUG_UART) || defined(ADAPT_ESP32_SERVICE_SHARES_UART1)) && \
+    defined(PIN_DEBUG_UART_TX) && defined(PIN_DEBUG_UART_RX)
+#if defined(ENABLE_INPUT_ESP32_SPI)
+  if (esp32ServiceSharesUart1() &&
+      esp32SharedUart1Owner() != Esp32SharedUart1Owner::DebugCh340) {
+    return;
+  }
+#endif
   bool sawSerialActivity = false;
   while (Serial2.available() > 0) {
     const int raw = Serial2.read();
@@ -800,7 +834,94 @@ void serialDebugRuntimeTask() {
 }
 
 bool handleSerialDebugCommand(const char* command, Print& out) {
+#ifdef ENABLE_JVS_DUAL_BENCH
+  if (jvsDualHandleCommand(command, out)) return true;
+#endif
+#ifdef ENABLE_JVS_RX_TRACE
+  if (handleJvsEdgeTraceCommand(command, out)) return true;
+#endif
   char* remainder = nullptr;
+#if defined(ENABLE_OUTPUT_JVS) && (defined(ADAPT_FEATURE_DEBUG_UART) || defined(ADAPT_CAP_JVS_DUAL_ROLE))
+#if defined(ENABLE_JVS_DUAL_BENCH) || defined(ADAPT_CAP_JVS_DUAL_ROLE)
+  if (serialTextEqualsExact(command, "JVSOUT ANALOG")) {
+    const auto a = jvsOutput.benchAnalog();
+    out.printf("JVSOUT ANALOG PROFILE=%s PAD=%u LT=%02X RT=%02X BITS=%u/%u "
+               "A0=%02X A1=%02X A2=%02X A3=%02X CHANNELS=%u POLLS=%lu\r\n",
+               jvsControlsProfileName(jvsOutput.controlsProfile()), unsigned(a.connected),
+               unsigned(a.lt), unsigned(a.rt), unsigned(a.ltBits), unsigned(a.rtBits),
+               unsigned(a.sent[0]), unsigned(a.sent[1]), unsigned(a.sent[2]), unsigned(a.sent[3]),
+               unsigned(a.channels), static_cast<unsigned long>(a.polls));
+    return true;
+  }
+#endif
+#ifdef ENABLE_JVS_RX_TRACE
+  if (serialTextEqualsExact(command, "JVSOUT INPUT")) {
+    const auto inputs = jvsOutput.benchInputs();
+    char line[192];
+    snprintf(line, sizeof(line),
+             "JVSOUT INPUT PREVIEW=%04X PREPARED=%04X PREP_SEEN=%04X LAST=%04X SEEN=%04X POLLS=%lu COIN1=%u "
+             "SYS_PREP=%02X SYS_SEEN=%02X PAD_MODE=%s SYS_LAST=%02X TEST_SENT=%lu",
+             static_cast<unsigned>(inputs.previewP1), static_cast<unsigned>(inputs.preparedP1),
+             static_cast<unsigned>(inputs.preparedSeenP1), static_cast<unsigned>(inputs.lastP1),
+             static_cast<unsigned>(inputs.seenP1), static_cast<unsigned long>(inputs.polls),
+             static_cast<unsigned>(inputs.coin1), static_cast<unsigned>(inputs.preparedSystem),
+             static_cast<unsigned>(inputs.preparedSeenSystem),
+             jvsOutput.operatorModeActive() ? "TEST" : "GAME", static_cast<unsigned>(inputs.lastSystem),
+             static_cast<unsigned long>(inputs.testPressesSent));
+    out.println(line);
+    return true;
+  }
+#endif
+#ifdef ENABLE_JVS_BENCH_ACK_TEST
+  if (serialCommandStartsWith(command, "JVSOUT ACKTEST", &remainder)) {
+    if (serialTextEqualsExact(remainder, "ARM")) {
+      jvsOutput.armBenchAckTest();
+    } else if (serialTextEqualsExact(remainder, "OFF")) {
+      jvsOutput.disarmBenchAckTest();
+    } else if (*remainder) {
+      out.println(F("ERR:JVS_ACKTEST_ARGUMENT"));
+      return true;
+    }
+    const auto& test = jvsOutput.benchAckTest();
+    out.print(F("JVSOUT ACKTEST ARMED="));
+    out.print(test.armed);
+    out.print(F(" ELIGIBLE="));
+    out.print(test.eligible);
+    out.print(F(" SKIPPED="));
+    out.println(test.skipped);
+    return true;
+  }
+#endif
+#ifdef ENABLE_JVS_BENCH_POLARITY
+  if (serialCommandStartsWith(command, "JVSOUT POLARITY", &remainder)) {
+    const bool invert = serialTextEqualsExact(remainder, "INVERTED");
+    if (*remainder && !invert && !serialTextEqualsExact(remainder, "NORMAL")) {
+      out.println(F("ERR:JVS_POLARITY_ARGUMENT"));
+      return true;
+    }
+    if (*remainder && !jvsOutput.setBenchPolarity(invert)) {
+      out.println(F("ERR:JVS_POLARITY_BUSY"));
+      return true;
+    }
+    out.println(jvsOutput.benchPolarityInverted()
+                    ? F("JVSOUT POLARITY=INVERTED") : F("JVSOUT POLARITY=NORMAL"));
+    return true;
+  }
+#endif
+  if (serialTextEqualsExact(command, "JVSOUT")) {
+    out.print(F("JVSOUT ADDR="));
+    out.print(jvs_address);
+    out.print(F(" RX="));
+    out.print(jvs_packets_rx);
+    out.print(F(" TX="));
+    out.print(jvs_packets_tx);
+    out.print(F(" ERR="));
+    out.print(jvs_errors);
+    out.print(F(" CMD=0x"));
+    out.println(jvs_last_cmd, HEX);
+    return true;
+  }
+#endif
 #if ADAPT_POLICY_RP2040_CRASH_TELEMETRY
   if (rp2040CrashTelemetryHandleSerialCommand(command, out)) {
     return true;
@@ -886,6 +1007,12 @@ bool handleSerialDebugCommand(const char* command, Print& out) {
     return true;
   }
 #if defined(ENABLE_INPUT_USB) || defined(ENABLE_USB_AUTH_SIDECAR)
+#ifdef ENABLE_XUSB_RECEIVER_COMPARE
+  if (serialCommandStartsWith(command, "USBHOST X360", &remainder)) {
+    usb_host_service_x360_command(remainder, out);
+    return true;
+  }
+#endif
 #ifdef ENABLE_XBOX_WIRELESS_ADAPTER_FIRMWARE_LAB
   if (serialTextEqualsExact(command, "USBHOST XWPAIR") ||
       serialTextEqualsExact(command, "USBHOST XWPAIR START")) {

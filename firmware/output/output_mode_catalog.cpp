@@ -59,10 +59,11 @@ uint8_t get_max_output_for_mode(outputMode_t mode) {
     case OUTPUT_MISTER_SPINNER:   return productHidOutputSlots();
     case OUTPUT_REMOTE:          return productHidOutputSlots();
     case OUTPUT_ROTARY_MOUSE:
-      // Two frames even at Mouse Players 1P, as Keyboard output had: port 2's
-      // keys need its remap, turbo and hotkeys. output_usb_player_count()
-      // decides how many mice the host sees.
-      return 2;
+#if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
+      return rotaryMouseOutputPlayerCount();
+#else
+      return productHidOutputSlots();
+#endif
     case OUTPUT_MISTER_GUNCON:    return 1;
     case OUTPUT_RESERVED_JOGCON:  return productHidOutputSlots();
     case OUTPUT_RESERVED_MOUSE:   return 1;

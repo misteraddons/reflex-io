@@ -6,6 +6,13 @@
 #include "menu_main_display_internal.h"
 #include "no_host_controller_test_runtime.h"
 #include "menu_system_screens.h"
+#if defined(ENABLE_JVS_DUAL_BENCH) && defined(USE_I2C_DISPLAY)
+#include "menu_jvs_controls_home.h"
+#endif
+#if defined(ADAPT_CAP_JVS_SLAVE_EGRESS) && defined(USE_I2C_DISPLAY)
+#include "jvs_operator_notice.h"
+#include <string.h>
+#endif
 #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
 #include "../features/usb2db15/usb2db15_game_artwork.h"
 #endif
@@ -20,6 +27,10 @@ namespace {
 
 constexpr uint8_t kScreensaverDimContrast = 1;
 
+#if defined(ENABLE_JVS_DUAL_BENCH) && defined(USE_I2C_DISPLAY)
+JvsControlsHome jvsControlsHome;
+#endif
+
 void applyHomeDisplayContrast() {
   display.setContrast(idleDimActive ? kScreensaverDimContrast : display_contrast);
 }
@@ -27,6 +38,27 @@ void applyHomeDisplayContrast() {
 void flushHomeDisplay() {
   display.flush();
 }
+
+#if defined(ADAPT_CAP_JVS_SLAVE_EGRESS) && defined(USE_I2C_DISPLAY)
+JvsOperatorNotice jvsOperatorNotice;
+
+void drawJvsOperatorRow(uint8_t row, const char* label) {
+  constexpr uint8_t columns = 21;  // 126 pixels in System5x7
+  char line[columns + 1];
+  size_t length = strlen(label);
+  if (length > columns) length = columns;
+  memset(line, ' ', columns);
+  memcpy(line + (columns - length) / 2, label, length);
+  line[columns] = '\0';
+  display.setFont(System5x7);
+  display.set1X();
+  display.setCursor(1, 2 + row);
+  display.setInvertMode(row == 0);
+  display.print(line);
+  display.setInvertMode(false);
+  flushHomeDisplay();
+}
+#endif
 
 }  // namespace
 
@@ -123,6 +155,13 @@ void renderMainDisplay() {
   // Artwork owns the full panel; do not flush the ASCII pad/header over it.
   if (renderUsb2db15GameArtwork(false)) return;
 #endif
+#if defined(ADAPT_CAP_JVS_SLAVE_EGRESS)
+  if (outputMode == OUTPUT_JVS && mainDisplayInitialized &&
+      jvsOperatorNotice.render(jvsOutput.takeOperatorEvent(),
+          millis(), drawJvsOperatorRow, forceMainDisplayRefresh)) {
+    return;
+  }
+#endif
   bool connectionChangeNeedsFullRedraw = connectionStateChanged;
 #if defined(ADAPT_CAP_JVS_INPUT_STATUS)
   if (deviceMode == RZORD_JVS) {
@@ -163,7 +202,15 @@ void renderMainDisplay() {
   if (!needsRedraw) {
     if (mainDisplayInitialized && !showAutoHome) {
       HomePixelFrame pixelFrame;
+#if defined(ENABLE_JVS_DUAL_BENCH)
+      if (!connectedCount) {
+        jvsControlsHome.drawPortHints(display, millis());
+        flushHomeDisplay();
+        return;
+      }
+#else
       renderHomeModeLine(false);
+#endif
       menu_main_display_internal::renderModeButtonIndicator();
       if (showControllerList) {
         // Three or four controller identities own the controller-view rows.
@@ -178,6 +225,10 @@ void renderMainDisplay() {
     return;
   }
 
+#if defined(ADAPT_CAP_JVS_SLAVE_EGRESS)
+  // A menu or screensaver can briefly cover a notice before its timeout.
+  jvsOperatorNotice.invalidate();
+#endif
   mainDisplayInitialized = true;
   HomePixelFrame pixelFrame(true);
   lastInputMode = deviceMode;
@@ -198,7 +249,17 @@ void renderMainDisplay() {
 
   renderProductHomeBrand();
 
+#if defined(ENABLE_JVS_DUAL_BENCH)
+  drawJvsHomeDirection(display, "USB Controls > JVS Game");
+  if (!connectedCount) {
+    jvsControlsHome.drawPortHints(display, millis(), true);
+    flushHomeDisplay();
+    markBootSplashScreenConsumed();
+    return;
+  }
+#else
   renderHomeModeLine(showAutoHome, true);
+#endif
   menu_main_display_internal::renderModeButtonIndicator(true);
 
   if (showAutoHome) {
@@ -212,7 +273,9 @@ void renderMainDisplay() {
     return;
   }
 
+#if !defined(ENABLE_JVS_DUAL_BENCH)
   menu_main_display_internal::renderConnectedPortNames();
+#endif
 
   if (showControllerList) {
     // renderConnectedPortNames() used rows 3-6 for the player list.

@@ -7,10 +7,19 @@ scripts. The image is
 written to firmware/features/usb_drive/generated/usb_drive_image.inc, which
 is not tracked; tools/pio_hooks.py runs this before every build and the file
 is rewritten only when its contents change.
+
+The manual and Manager are packed to save flash: the manual is a page that
+inflates itself in the browser, and Manager a script that inflates and runs
+the full script, which install_manager.sh installs unpacked.
 """
 import argparse
+import base64
+import gzip
+import re
 import struct
 import sys
+import textwrap
+import zlib
 from pathlib import Path
 
 from adapt_manager.render_manager import SOURCE_DIR as MANAGER_DIR, render_text
@@ -35,20 +44,114 @@ ATTR_LFN = 0x0F
 SHORT_CHARS = set(b"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!#$%&'()-@^_`{}~")
 
 
+MANUAL_NAME = "Classic2USB Manual.html"
+ONLINE_MANUAL = "https://docs.misteraddons.com/products/reflex-adapt/classic2usb/"
+PACKED_MARKER = "__REFLEX_ADAPT_PACKED__"
+
+PACKED_MANUAL = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{title}</title>
+</head>
+<body>
+<p id="status">Opening the manual...</p>
+<noscript><p>This offline manual is packed to fit on the adapter and needs JavaScript.
+Read it online at <a href="{url}">{url}</a>.</p></noscript>
+<script id="manual" type="application/gzip;base64">{payload}</script>
+<script>
+(async () => {{
+  const packed = atob(document.getElementById("manual").textContent);
+  const bytes = Uint8Array.from(packed, (c) => c.charCodeAt(0));
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+  const page = await new Response(stream).text();
+  document.open();
+  document.write(page);
+  document.close();
+  if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
+}})().catch(() => {{
+  document.getElementById("status").innerHTML =
+    'This browser cannot unpack the offline manual. Read it online at <a href="{url}">{url}</a>.';
+}});
+</script>
+</body>
+</html>
+"""
+
+PACKED_MANAGER = """#!/bin/sh
+# Adapt Manager, packed to fit on the Classic2USB drive. Run it as it is, or
+# run install_manager.sh to install the unpacked script in the Scripts menu.
+set -eu
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "Adapt Manager needs Python 3. Update your MiSTer Linux installation." >&2
+  exit 1
+fi
+unpack() {{
+  python3 -c 'import base64, sys, zlib
+packed = open(sys.argv[1], "rb").read().split(b"\\n{marker}\\n", 1)[1]
+sys.stdout.buffer.write(zlib.decompress(base64.b85decode(b"".join(packed.split()))))' "$0"
+}}
+if [ "${{1:-}}" = "--reflex-adapt-unpack" ]; then
+  unpack
+  exit 0
+fi
+SCRIPT=$(mktemp "${{TMPDIR:-/tmp}}/reflex_adapt_manager.XXXXXX")
+trap 'rm -f "$SCRIPT"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+unpack > "$SCRIPT"
+status=0
+sh "$SCRIPT" "$@" || status=$?
+exit "$status"
+{marker}
+{payload}
+"""
+
+
+def pack_manual(page: bytes) -> bytes:
+    """A page that gunzips the manual with the browser's DecompressionStream."""
+    title = re.search(rb"<title>(.*?)</title>", page, re.S)
+    payload = base64.b64encode(gzip.compress(page, compresslevel=9, mtime=0)).decode("ascii")
+    return PACKED_MANUAL.format(title=title.group(1).decode("utf-8") if title else "Manual",
+                                url=ONLINE_MANUAL, payload=payload).encode("utf-8")
+
+
+def unpack_manual(packed: bytes) -> bytes:
+    payload = re.search(rb'<script id="manual" type="application/gzip;base64">([^<]*)</script>', packed)
+    return gzip.decompress(base64.b64decode(payload.group(1)))
+
+
+def pack_manager(script: bytes) -> bytes:
+    """A script that inflates Manager with MiSTer's Python and runs it."""
+    payload = base64.b85encode(zlib.compress(script, 9)).decode("ascii")
+    return PACKED_MANAGER.format(marker=PACKED_MARKER,
+                                 payload="\n".join(textwrap.wrap(payload, 76))).encode("utf-8")
+
+
+def unpack_manager(packed: bytes) -> bytes:
+    payload = packed.split(f"\n{PACKED_MARKER}\n".encode("ascii"), 1)[1]
+    return zlib.decompress(base64.b85decode(b"".join(payload.split())))
+
+
+def manager_script() -> bytes:
+    return render_text(
+        MANAGER_DIR / "reflex_adapt_manager.sh.in",
+        MANAGER_DIR / "reflex_adapt_manager.py",
+        MANAGER_DIR / "catalog.json",
+    ).encode("utf-8")
+
+
 def drive_files():
     """(path on the drive, contents) in the order they are laid out."""
     files = [
         ("README.txt", (FILES_DIR / "README.txt").read_bytes()),
-        ("Classic2USB Manual.html", (FILES_DIR / "Classic2USB Manual.html").read_bytes()),
+        (MANUAL_NAME, pack_manual((FILES_DIR / MANUAL_NAME).read_bytes())),
         ("Changelog.txt", (ROOT / "CHANGELOG.md").read_bytes()),
         ("install_manager.sh", (FILES_DIR / "install_manager.sh").read_bytes()),
         ("Scripts/Reflex_Adapt/install_maps.sh", (FILES_DIR / "install_maps.sh").read_bytes()),
         ("Scripts/Reflex_Adapt/remove_maps.sh", (FILES_DIR / "remove_maps.sh").read_bytes()),
-        ("Scripts/Reflex_Adapt/reflex_adapt_manager.sh", render_text(
-            MANAGER_DIR / "reflex_adapt_manager.sh.in",
-            MANAGER_DIR / "reflex_adapt_manager.py",
-            MANAGER_DIR / "catalog.json",
-        ).encode("utf-8")),
+        ("Scripts/Reflex_Adapt/reflex_adapt_manager.sh", pack_manager(manager_script())),
         ("reflex-adapt-manager.ini", (MANAGER_DIR / "reflex-adapt-manager.ini").read_text(
             encoding="utf-8").encode("utf-8")),
         ("GPL-3.0.txt", (ROOT / "third_party/licenses/GIMX-firmwares-GPL-3.0-LICENSE").read_text(

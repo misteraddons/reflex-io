@@ -22,7 +22,7 @@ enum DeviceEnum : uint8_t {
 #ifdef ENABLE_INPUT_ESP32_SPI
   RZORD_ESP32_SPI,
 #endif
-#ifdef ENABLE_INPUT_JVS
+#if defined(ENABLE_INPUT_JVS) && !defined(ADAPT_CAP_JVS_DUAL_ROLE)
   RZORD_JVS,
 #endif
 #ifdef ENABLE_INPUT_CUSTOM
@@ -148,7 +148,7 @@ constexpr bool isAppendedInputMode(DeviceEnum mode) {
 #ifndef ENABLE_INPUT_ESP32_SPI
 #define RZORD_ESP32_SPI ((DeviceEnum)0x9E)
 #endif
-#ifndef ENABLE_INPUT_JVS
+#if !defined(ENABLE_INPUT_JVS) || defined(ADAPT_CAP_JVS_DUAL_ROLE)
 #define RZORD_JVS ((DeviceEnum)0x83)
 #endif
 #ifndef ENABLE_INPUT_CUSTOM

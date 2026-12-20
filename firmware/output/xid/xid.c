@@ -170,6 +170,11 @@ bool xid_get_report(uint8_t index, void *report, uint16_t len)
     return true;
 }
 
+void xid_clear_output_report(uint8_t index)
+{
+    if (index < MAX_XIDS) tu_memclr(_xid_itf[index].out, sizeof(_xid_itf[index].out));
+}
+
 bool xid_send_report_ready(uint8_t index)
 {
     TU_VERIFY(index < MAX_XIDS, false);
@@ -182,9 +187,6 @@ bool xid_send_report(uint8_t index, void *report, uint16_t len)
     TU_VERIFY(index < MAX_XIDS, false);
     TU_VERIFY(_xid_itf[index].ep_in != 0, false);
     TU_VERIFY(xid_send_report_ready(index), false);
-
-    if (tud_suspended())
-        tud_remote_wakeup();
 
     //Maintain a local copy of the report
     memcpy(_xid_itf[index].in, report, len);

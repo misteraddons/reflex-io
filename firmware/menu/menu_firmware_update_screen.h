@@ -10,6 +10,8 @@ enum class FirmwareUpdatePhase : uint8_t {
   Failed,
   Uploading,
   Applying,
+  FactoryPassed,
+  FactoryFailed,
 };
 
 void showFirmwareUpdateScreen(const char* targetLabel,
@@ -23,6 +25,7 @@ void clearFirmwareUpdateScreen();
 bool firmwareUpdateScreenHasTarget();
 bool firmwareUpdateScreenMatchesTarget(const char* targetLabel);
 bool firmwareUpdateScreenActive();
+FirmwareUpdatePhase firmwareUpdateScreenPhase();
 bool renderFirmwareUpdateScreenIfActive();
 
 // Product code owns transport discovery and cleanup. Classic2USB implements

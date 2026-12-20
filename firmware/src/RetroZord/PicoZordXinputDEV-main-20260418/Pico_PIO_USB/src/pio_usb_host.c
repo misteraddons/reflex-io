@@ -11,6 +11,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "hardware/clocks.h"
+#include "hardware/gpio.h"
 #include "hardware/sync.h"
 
 #include "pio_usb.h"
@@ -23,6 +25,7 @@ static alarm_pool_t *_alarm_pool = NULL;
 static repeating_timer_t sof_rt;
 // The sof_count may be incremented and then read on different cores.
 static volatile uint32_t sof_count = 0;
+static volatile uint8_t resume_sof_only_frames[PIO_USB_ROOT_PORT_CNT] = {0};
 static bool timer_active;
 
 static volatile bool cancel_timer_flag;
@@ -579,6 +582,10 @@ void __not_in_flash_func(pio_usb_host_frame)(void) {
     if (!(root->initialized && root->connected && !root->suspended)) {
       continue;
     }
+    if (resume_sof_only_frames[root_idx] > 0) {
+      resume_sof_only_frames[root_idx]--;
+      continue;
+    }
 
     configure_root_port(pp, root);
 
@@ -711,6 +718,71 @@ void pio_usb_host_port_reset_end(uint8_t root_idx) {
   busy_wait_us(100); // TODO check if this is neccessary
 
   // bus back to operating
+  root->suspended = false;
+}
+
+void __no_inline_not_in_flash_func(pio_usb_host_port_resume)(uint8_t root_idx) {
+  root_port_t *root = PIO_USB_ROOT_PORT(root_idx);
+  pio_port_t *pp = PIO_USB_PIO_PORT(0);
+
+  if (!(root->initialized && root->connected)) {
+    return;
+  }
+
+  const uint pin_dp = root->pin_dp;
+  const uint pin_dm = root->pin_dm;
+  const uint32_t dp_mask = (1u << pin_dp);
+  const uint32_t dm_mask = (1u << pin_dm);
+  const uint32_t both_mask = dp_mask | dm_mask;
+  // USB 2.0 7.1.7.7: FS K-state is DP=0, DM=1; LS K-state is DP=1, DM=0.
+  const uint32_t k_state = root->is_fullspeed ? dm_mask : dp_mask;
+  const uint32_t j_state = root->is_fullspeed ? dp_mask : dm_mask;
+  const uint32_t sys_mhz = clock_get_hz(clk_sys) / 1000000u;
+  const uint32_t eop_se0_cycles = (sys_mhz * 133u) / 100u;
+  const uint32_t eop_j_cycles = (sys_mhz * 70u) / 100u;
+  const uint32_t saved_dp_ctrl = io_bank0_hw->io[pin_dp].ctrl;
+  const uint32_t saved_dm_ctrl = io_bank0_hw->io[pin_dm].ctrl;
+
+  root->suspended = true;
+  pio_sm_set_enabled(pp->pio_usb_rx, pp->sm_eop, false);
+
+  // Drive Resume via plain SIO GPIO so PIO sm_tx state is never disturbed.
+  // Mux the high-driven K line first so switching to SIO never emits a brief SE0.
+  sio_hw->gpio_clr = both_mask;
+  sio_hw->gpio_set = k_state;
+  sio_hw->gpio_oe_set = both_mask;
+  if (root->is_fullspeed) {
+    io_bank0_hw->io[pin_dm].ctrl = GPIO_FUNC_SIO;
+    io_bank0_hw->io[pin_dp].ctrl = GPIO_FUNC_SIO;
+  } else {
+    io_bank0_hw->io[pin_dp].ctrl = GPIO_FUNC_SIO;
+    io_bank0_hw->io[pin_dm].ctrl = GPIO_FUNC_SIO;
+  }
+  busy_wait_ms(22);
+
+  // Terminate Resume with an SRAM-timed Low-Speed EOP (2 LS bit times SE0 =
+  // 1.33 us, 1 LS bit time J = 0.67 us — zero XIP flash misses so SE0 can
+  // never stretch past the 2.5 us USB reset threshold), restore exact
+  // IO_BANK0 CTRL (FUNCSEL + INOVER), restart sm_eop, then hold clean J-idle
+  // for 500 us before re-enabling SOFs (so the first SOF lands 0.5-1.5 ms
+  // after EOP, never colliding with EOP) and hold endpoint polling for
+  // T_RSMRCY (15 SOF-only frames > 10 ms USB 2.0 spec).
+  uint32_t irq_state = save_and_disable_interrupts();
+  sio_hw->gpio_clr = both_mask;
+  busy_wait_at_least_cycles(eop_se0_cycles);
+  sio_hw->gpio_set = j_state;
+  busy_wait_at_least_cycles(eop_j_cycles);
+  sio_hw->gpio_oe_clr = both_mask;
+  io_bank0_hw->io[pin_dp].ctrl = saved_dp_ctrl;
+  io_bank0_hw->io[pin_dm].ctrl = saved_dm_ctrl;
+  pio_sm_restart(pp->pio_usb_rx, pp->sm_eop);
+  pio_sm_exec(pp->pio_usb_rx, pp->sm_eop, pio_encode_jmp(pp->offset_eop + 1));
+  pp->pio_usb_rx->irq = IRQ_RX_ALL_MASK;
+  pio_sm_set_enabled(pp->pio_usb_rx, pp->sm_eop, true);
+  resume_sof_only_frames[root_idx] = 15;
+  restore_interrupts(irq_state);
+
+  busy_wait_us(500);
   root->suspended = false;
 }
 

@@ -20,9 +20,6 @@ constexpr MenuModeVisibilityRecord defaultVisibility() {
 #ifdef ENABLE_INPUT_COLECOVISION
   visibility.hidden_input_modes |= 1UL << (uint8_t)RZORD_COLECOVISION;
 #endif
-#ifdef ENABLE_INPUT_CDI
-  visibility.hidden_input_modes |= 1UL << (uint8_t)RZORD_CDI;
-#endif
 #endif
   return visibility;
 }

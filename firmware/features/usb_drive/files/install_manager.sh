@@ -32,12 +32,19 @@ changed=0
 for source_file in "$source_dir"/*.sh; do
   name=$(basename "$source_file")
   target="$DEST/$name"
-  if [ -f "$target" ] && cmp -s "$source_file" "$target"; then
-    continue
-  fi
   # Stage on the SD card so interruption cannot leave a partial installed script.
   temp_file=$(mktemp "$DEST/.$name.XXXXXX")
-  cp "$source_file" "$temp_file"
+  if grep -qx '__REFLEX_ADAPT_PACKED__' "$source_file"; then
+    # The drive packs Manager to fit; install the script MiSTer Downloader publishes.
+    sh "$source_file" --reflex-adapt-unpack > "$temp_file"
+  else
+    cp "$source_file" "$temp_file"
+  fi
+  if [ -f "$target" ] && cmp -s "$temp_file" "$target"; then
+    rm -f "$temp_file"
+    temp_file=""
+    continue
+  fi
   chmod 755 "$temp_file"
   if [ -e "$target" ]; then
     backup=$(mktemp "$DEST/$name.bak.XXXXXX")

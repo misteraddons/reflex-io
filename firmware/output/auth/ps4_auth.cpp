@@ -6,7 +6,12 @@
 #include "auth_storage.h"
 #include "ps4_auth_crc.h"
 
-#if defined(ADAPT_CAP_ESP32_CONTROLLER_BRIDGE) && defined(ENABLE_INPUT_ESP32_SPI)
+#ifdef ENABLE_PS4_CORE1_SIGNING_BENCH
+#include <hardware/sync.h>
+#endif
+
+#if defined(ADAPT_CAP_ESP32_CONTROLLER_BRIDGE) && defined(ENABLE_INPUT_ESP32_SPI) && \
+    !defined(ENABLE_PS4_CORE1_SIGNING_BENCH)
 #include "../../input/esp32_spi/Input_Esp32Spi.h"
 #define PS4_AUTH_ESP32_OFFLOAD 1
 #else
@@ -14,6 +19,9 @@
 #endif
 
 bool PS4Auth::begin(uint16_t eeprom_base) {
+#ifdef ENABLE_PS4_CORE1_SIGNING_BENCH
+  ++_core1Generation;
+#endif
   _f0_report_count = 0;
   _f0_crc_error_count = 0;
   _f0_reject_count = 0;
@@ -48,7 +56,7 @@ bool PS4Auth::begin(uint16_t eeprom_base) {
     return false;
   }
 
-  memcpy(_serial,  blob.data + PS4_KEY_SERIAL_OFF, PS4_KEY_SERIAL_SZ);
+  normalizePs4StoredSerial(blob.data + PS4_KEY_SERIAL_OFF, _serial);
   memcpy(_dev_sig, blob.data + PS4_KEY_SIG_OFF,    PS4_KEY_SIG_SZ);
   memcpy(_rsa_n,   blob.data + PS4_KEY_N_OFF,      PS4_KEY_N_SZ);
   memcpy(_rsa_e,   blob.data + PS4_KEY_E_OFF,      PS4_KEY_E_SZ);
@@ -106,6 +114,9 @@ void PS4Auth::receiveNoncePage(const uint8_t* data, uint16_t len) {
   }
 
   if (page == 0) {
+#ifdef ENABLE_PS4_CORE1_SIGNING_BENCH
+    ++_core1Generation;
+#endif
 #if PS4_AUTH_ESP32_OFFLOAD
     esp32SpiPs4SignerCancel();
 #endif
@@ -136,22 +147,27 @@ void PS4Auth::receiveNoncePage(const uint8_t* data, uint16_t len) {
   }
 }
 
-bool PS4Auth::signLocally() {
-  const uint32_t signStartedUs = micros();
+static bool signNonce(br_hmac_drbg_context& rng, const br_rsa_private_key& key,
+                      const uint8_t* nonce, uint8_t* signature) {
   uint32_t entropy = micros();
-  br_hmac_drbg_update(&_rng, &entropy, sizeof(entropy));
+  br_hmac_drbg_update(&rng, &entropy, sizeof(entropy));
 
   uint8_t hashedNonce[32];
   br_sha256_context shaContext;
   br_sha256_init(&shaContext);
-  br_sha256_update(&shaContext, _nonce, PS4_NONCE_SZ);
+  br_sha256_update(&shaContext, nonce, PS4_NONCE_SZ);
   br_sha256_out(&shaContext, hashedNonce);
 
-  const uint32_t result = br_rsa_i15_pss_sign(
-      &_rng.vtable, &br_sha256_vtable, &br_sha256_vtable,
-      hashedNonce, sizeof(hashedNonce), &_sk, _auth_buffer);
+  return br_rsa_i15_pss_sign(
+      &rng.vtable, &br_sha256_vtable, &br_sha256_vtable,
+      hashedNonce, sizeof(hashedNonce), &key, signature) == 1;
+}
+
+bool PS4Auth::signLocally() {
+  const uint32_t signStartedUs = micros();
+  const bool success = signNonce(_rng, _sk, _nonce, _auth_buffer);
   _last_sign_us = micros() - signStartedUs;
-  return result == 1;
+  return success;
 }
 
 void PS4Auth::completeSignature() {
@@ -164,7 +180,69 @@ void PS4Auth::completeSignature() {
   _state = PS4_AUTH_READY;
 }
 
+#ifdef ENABLE_PS4_CORE1_SIGNING_BENCH
+void PS4Auth::serviceCore1Signing() {
+  // USB feature callbacks can replace the nonce or reset the challenge on
+  // core 0. Keep the copy and result publication atomic with those callbacks.
+  const uint32_t irqState = save_and_disable_interrupts();
+  auto state = __atomic_load_n(&_core1Job.state, __ATOMIC_ACQUIRE);
+  if (state == Core1JobState::Complete) {
+    if (_core1Job.generation == _core1Generation) {
+      _last_sign_us = _core1Job.durationUs;
+      if (_core1Job.success) {
+        memcpy(_auth_buffer, _core1Job.signature, sizeof(_core1Job.signature));
+        ++_sign_success_count;
+        completeSignature();
+      } else {
+        _state = PS4_AUTH_IDLE;
+      }
+    }
+    state = Core1JobState::Idle;
+    __atomic_store_n(&_core1Job.state, state, __ATOMIC_RELAXED);
+  }
+
+  if (state == Core1JobState::Idle && _sign_pending) {
+    auto& request = _core1Job.request;
+    memcpy(request.nonce, _nonce, sizeof(request.nonce));
+    memcpy(request.p, _rsa_p, sizeof(request.p));
+    memcpy(request.q, _rsa_q, sizeof(request.q));
+    memcpy(request.dp, _rsa_dp, sizeof(request.dp));
+    memcpy(request.dq, _rsa_dq, sizeof(request.dq));
+    memcpy(request.qp, _rsa_qp, sizeof(request.qp));
+    br_hmac_drbg_generate(&_rng, request.seed, sizeof(request.seed));
+    _core1Job.generation = _core1Generation;
+    _sign_pending = false;
+    ++_sign_attempt_count;
+    __atomic_store_n(&_core1Job.state, Core1JobState::Pending, __ATOMIC_RELEASE);
+  }
+  restore_interrupts(irqState);
+}
+
+void PS4Auth::processCore1() {
+  if (__atomic_load_n(&_core1Job.state, __ATOMIC_ACQUIRE) != Core1JobState::Pending) return;
+  const uint32_t startedUs = micros();
+  auto& request = _core1Job.request;
+  const br_rsa_private_key key = {
+      2048, request.p, sizeof(request.p), request.q, sizeof(request.q),
+      request.dp, sizeof(request.dp), request.dq, sizeof(request.dq),
+      request.qp, sizeof(request.qp),
+  };
+  br_hmac_drbg_context rng;
+  br_hmac_drbg_init(&rng, &br_sha256_vtable, request.seed, sizeof(request.seed));
+  _core1Job.success = signNonce(rng, key, request.nonce, _core1Job.signature);
+  _core1Job.durationUs = micros() - startedUs;
+  volatile uint8_t* requestBytes = reinterpret_cast<uint8_t*>(&request);
+  for (size_t i = 0; i < sizeof(request); ++i) requestBytes[i] = 0;
+  volatile uint8_t* rngBytes = reinterpret_cast<uint8_t*>(&rng);
+  for (size_t i = 0; i < sizeof(rng); ++i) rngBytes[i] = 0;
+  __atomic_store_n(&_core1Job.state, Core1JobState::Complete, __ATOMIC_RELEASE);
+}
+#endif
+
 void PS4Auth::process() {
+#ifdef ENABLE_PS4_CORE1_SIGNING_BENCH
+  serviceCore1Signing();
+#else
 #if PS4_AUTH_ESP32_OFFLOAD
   if (_remote_sign_active) {
     const Esp32SpiPs4SignerPollResult result =
@@ -208,6 +286,7 @@ void PS4Auth::process() {
   } else {
     _state = PS4_AUTH_IDLE;
   }
+#endif
 }
 
 uint16_t PS4Auth::getAuthPage(uint8_t* buffer, uint16_t reqlen) {
@@ -266,6 +345,9 @@ uint16_t PS4Auth::getSigningState(uint8_t* buffer, uint16_t reqlen) {
 
 uint16_t PS4Auth::getResetConfig(uint8_t* buffer, uint16_t reqlen) {
   ++_f3_request_count;
+#ifdef ENABLE_PS4_CORE1_SIGNING_BENCH
+  ++_core1Generation;
+#endif
 #if PS4_AUTH_ESP32_OFFLOAD
   esp32SpiPs4SignerCancel();
 #endif
@@ -314,6 +396,9 @@ void PS4Auth::writeDiagnostics(Print& out) const {
   out.print(_remote_sign_attempt_count);
   out.print(F(" FALLBACK="));
   out.print(_remote_sign_fallback_count);
+#ifdef ENABLE_PS4_CORE1_SIGNING_BENCH
+  out.print(F(" CORE1=1"));
+#endif
   out.print(F(" F1="));
   out.print(_f1_request_count);
   out.print(F(" F2="));

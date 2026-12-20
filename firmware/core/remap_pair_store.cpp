@@ -5,9 +5,11 @@
 #include <string.h>
 
 #include "eeprom_helper.h"
+#include "remap_table.h"
 #include "settings_persistence_deferred.h"
 #include "settings_persistence_policy.h"
 #include "shared_profile_flash_storage.h"
+#include "../output/output_mode.h"
 
 static_assert(REMAP_PAIR_REGION_END <= SHARED_PROFILE_FLASH_SECTOR_SIZE,
               "remap pairs exceed the shared raw-flash sector");
@@ -69,11 +71,20 @@ bool loadLayout(const uint8_t* sector, uint8_t layout, uint8_t buttons, uint8_t 
   return found;
 }
 
-bool isIdentity(const uint8_t* remaps) {
+bool isDefaultForOutput(uint8_t output, const uint8_t* remaps) {
   for (uint8_t i = 0; i < REMAP_PAIR_BUTTONS; ++i) {
-    if (remaps[i] != i) return false;
+    if (remaps[i] != defaultRemapTargetForOutput(static_cast<outputMode_t>(output), i)) {
+      return false;
+    }
   }
   return true;
+}
+
+int findSlot(uint8_t input, uint8_t output) {
+  for (uint8_t slot = 0; slot < REMAP_PAIR_CAPACITY; ++slot) {
+    if (table[slot].input == input && table[slot].output == output) return slot;
+  }
+  return -1;
 }
 
 void ensureLoaded() {
@@ -82,19 +93,24 @@ void ensureLoaded() {
   for (Entry& entry : table) entry.input = kEmpty;
   const uint8_t* sector = sharedProfileFlashData();
   if (sector == nullptr) return;
-  if (loadLayout(sector, REMAP_PAIR_LAYOUT, REMAP_PAIR_BUTTONS, REMAP_PAIR_CAPACITY)) return;
-  if (REMAP_PAIR_LAYOUT != 1) {
+  if (!loadLayout(sector, REMAP_PAIR_LAYOUT, REMAP_PAIR_BUTTONS, REMAP_PAIR_CAPACITY) &&
+      REMAP_PAIR_LAYOUT != 1) {
     // A layout 1 region from older firmware. Layout 1 holds more pairs than
     // layout 2; pairs beyond the table's capacity are not loaded.
     (void)loadLayout(sector, 1, kLayout1Buttons, kLayout1Capacity);
   }
-}
-
-int findSlot(uint8_t input, uint8_t output) {
-  for (uint8_t slot = 0; slot < REMAP_PAIR_CAPACITY; ++slot) {
-    if (table[slot].input == input && table[slot].output == output) return slot;
+#if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
+  // Prefer an existing KB+Mouse map. Rekey older Keyboard maps in memory
+  // without writing flash until the next normal remap save.
+  for (Entry& entry : table) {
+    if (entry.input == kEmpty || entry.output != OUTPUT_KEYBOARD) continue;
+    if (findSlot(entry.input, OUTPUT_ROTARY_MOUSE) >= 0) {
+      entry.input = kEmpty;
+    } else {
+      entry.output = OUTPUT_ROTARY_MOUSE;
+    }
   }
-  return -1;
+#endif
 }
 
 void markDirty() {
@@ -116,7 +132,7 @@ bool remapPairWrite(uint8_t input, uint8_t output, const uint8_t* remaps) {
   if (input == kEmpty) return false;
   ensureLoaded();
   int slot = findSlot(input, output);
-  if (isIdentity(remaps)) {
+  if (isDefaultForOutput(output, remaps)) {
     if (slot >= 0) {
       table[slot].input = kEmpty;
       markDirty();
@@ -144,7 +160,7 @@ bool remapPairWrite(uint8_t input, uint8_t output, const uint8_t* remaps) {
 bool remapPairCanWrite(uint8_t input, uint8_t output, const uint8_t* remaps) {
   if (input == kEmpty) return false;
   ensureLoaded();
-  if (isIdentity(remaps) || findSlot(input, output) >= 0) return true;
+  if (isDefaultForOutput(output, remaps) || findSlot(input, output) >= 0) return true;
   for (const Entry& entry : table) {
     if (entry.input == kEmpty) return true;
   }

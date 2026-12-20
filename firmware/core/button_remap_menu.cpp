@@ -2,10 +2,11 @@
 #include "button_remap.h"
 #include "controller_button_pressure.h"
 #include "controller_selection_state.h"
+#include "usb_device_mapping_profiles.h"
 #ifdef ENABLE_INPUT_DREAMCAST
 #include "remap_pairs.h"
-#include "../output/output_runtime_state.h"
 #endif
+#include "../output/output_runtime_state.h"
 #include "../input/shared/input_button_bits.h"
 #include "../menu/menu_list_navigation.h"
 #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
@@ -35,6 +36,17 @@ bool ButtonRemapMenu::isEditMode() {
   return state == REMAP_EDIT_SOURCE;
 }
 
+bool ButtonRemapMenu::cyclesOutputTargets() const {
+#ifdef ADAPT_CAP_JVS_SLAVE_EGRESS
+  if (get_effective_output_mode() == OUTPUT_JVS) return true;
+#endif
+#ifdef ENABLE_INPUT_DREAMCAST
+  return dreamcastTwinStickRemapSelected(active_mode, get_effective_output_mode());
+#else
+  return false;
+#endif
+}
+
 void ButtonRemapMenu::open(DeviceEnum mode) {
   state = REMAP_NAVIGATE;
   selected_index = 0;
@@ -46,6 +58,12 @@ void ButtonRemapMenu::open(DeviceEnum mode) {
   for (uint8_t i = 0; i < REMAP_MAX_BUTTONS; i++) {
     temp_remap[i] = active_remaps[i];
   }
+#if defined(ADAPT_CAP_PER_DEVICE_OUTPUT_REMAPS)
+  if (mode == RZORD_USB) {
+    (void)usbDeviceMappingReadForPlayer(
+        selectedControllerPlayer(), configuredOutputMode, temp_remap);
+  }
+#endif
 }
 
 void ButtonRemapMenu::close() {
@@ -70,9 +88,7 @@ void ButtonRemapMenu::getRemaps(uint8_t* data) {
 }
 
 void ButtonRemapMenu::clearRemaps() {
-  for (uint8_t i = 0; i < REMAP_MAX_BUTTONS; i++) {
-    temp_remap[i] = i;
-  }
+  fillDefaultRemapsForOutput(get_effective_output_mode(), temp_remap);
 #ifdef ENABLE_INPUT_DREAMCAST
   const outputMode_t output = get_effective_output_mode();
   if (dreamcastTwinStickRemapSelected(active_mode, output)) {
@@ -84,17 +100,14 @@ void ButtonRemapMenu::clearRemaps() {
 
 void ButtonRemapMenu::navigate(bool reverse) {
   if (state == REMAP_EDIT_SOURCE) {
-#ifdef ENABLE_INPUT_DREAMCAST
-    const outputMode_t output = get_effective_output_mode();
-    if (dreamcastTwinStickRemapSelected(active_mode, output)) {
+    if (cyclesOutputTargets()) {
       const uint8_t source = getRemapButtonSlot(active_mode, edit_source_index);
       if (source != 0xFF) {
-        temp_remap[source] = nextRemapTarget(active_mode, output, source, temp_remap[source], !reverse);
+        temp_remap[source] = nextRemapTarget(active_mode, get_effective_output_mode(), source, temp_remap[source], !reverse);
         needs_redraw = true;
       }
       return;
     }
-#endif
     state = REMAP_NAVIGATE;
     needs_redraw = true;
     return;
@@ -276,6 +289,9 @@ void ButtonRemapMenu::applyRemap(controller_state_t& report, const uint8_t* rema
   for (uint8_t i = 0; i < REMAP_MAX_BUTTONS; i++) {
     if (original[i] || originalAnalog[i]) {
       uint8_t target = remap[i];
+#ifdef ADAPT_CAP_JVS_SLAVE_EGRESS
+      if (get_effective_output_mode() == OUTPUT_JVS && target == kJvsRemapOff) continue;
+#endif
 #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
       if (usb2db15_bindings::isCombined(target)) {
         if (original[i]) report.digital_buttons |=

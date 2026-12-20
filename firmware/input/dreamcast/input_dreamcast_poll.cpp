@@ -115,7 +115,11 @@ bool RZInputDreamcast::poll() {
     const bool busConnected = maple[i]->isConnected();
     const bool unsupported = singlePort && busConnected &&
                              !supportsMixedController(maple[i]->getDeviceInfo());
-    const bool isConnected = busConnected && !unsupported;
+    const bool isFishing = busConnected && isFishingController(maple[i]->getDeviceInfo());
+    // The generic pad starts with both trigger bytes at zero. On the rod
+    // this would look like a full cast before the first real sample.
+    const bool isConnected = busConnected && !unsupported &&
+                             (!isFishing || maple[i]->hasControllerCondition());
     const bool isMouse = isConnected && maple[i]->hasFunction(MAPLE_FUNC_MOUSE) &&
                          !maple[i]->hasFunction(MAPLE_FUNC_CONTROLLER);
     const bool isKeyboard = isConnected && maple[i]->hasFunction(MAPLE_FUNC_KEYBOARD) &&
@@ -248,6 +252,24 @@ bool RZInputDreamcast::poll() {
       frame.EXTRA |= dreamcastSecondaryDpadButtons(dc);
 
       frame.START = maple[i]->buttonPressed(DC_BTN_START);
+
+      if (isFishing) {
+        // Preserve all six raw channels even on rods reporting no equipment
+        // bits. A1 and A2 carry reel speed and centered Z motion, never L/R.
+        frame.HAS_ANALOG_TRIGGERS = false;
+        frame.ANALOG_L2 = 0;
+        frame.ANALOG_R2 = 0;
+        frame.reel_speed = dc.rtrigger;
+        frame.motion_z = dreamcastAxisFromRaw(dc.ltrigger);
+        frame.HAS_ANALOG_STICK_MAIN = true;
+        frame.LX = dreamcastAxisFromRaw(dc.joyx);
+        frame.LY = dreamcastAxisFromRaw(dc.joyy);
+        frame.HAS_ANALOG_STICK_AUX = true;
+        frame.RX = dreamcastAxisFromRaw(dc.joyx2);
+        frame.RY = dreamcastAxisFromRaw(dc.joyy2);
+        setUpdated(i);
+        continue;
+      }
 
       const bool hasLeftTrigger =
         dreamcastHasControllerCapability(deviceInfo, kDreamcastCapLTrigger);

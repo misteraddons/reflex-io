@@ -17,6 +17,9 @@
 #if defined(ADAPT_CAP_CONTROLLER_HOTKEY_PROFILES)
 #include "modern2usb_hotkey_profiles.h"
 #endif
+#if defined(ADAPT_CAP_PER_DEVICE_OUTPUT_REMAPS)
+#include "usb_device_mapping_profiles.h"
+#endif
 #if defined(ADAPT_CAP_DEFERRED_SETTINGS_PERSISTENCE) || defined(REFLEX_HOST_TEST_DEFERRED_SETTINGS)
 #include "button_chord_remap.h"
 #include "hotkey_combo.h"
@@ -38,6 +41,9 @@ void configurationPersistenceService() {
 #endif
 #if defined(ADAPT_CAP_CONTROLLER_HOTKEY_PROFILES)
   modern2usbHotkeyProfilesPersistenceService();
+#endif
+#if defined(ADAPT_CAP_PER_DEVICE_OUTPUT_REMAPS)
+  usbDeviceMappingPersistenceService();
 #endif
 #if defined(ADAPT_CAP_DEFERRED_SETTINGS_PERSISTENCE) || defined(REFLEX_HOST_TEST_DEFERRED_SETTINGS)
   hotkeyPersistenceService();
@@ -64,6 +70,9 @@ bool configurationPersistenceFlushNow() {
 #endif
 #if defined(ADAPT_CAP_CONTROLLER_HOTKEY_PROFILES)
   if (!modern2usbHotkeyProfilesPersistenceFlushNow()) success = false;
+#endif
+#if defined(ADAPT_CAP_PER_DEVICE_OUTPUT_REMAPS)
+  if (!usbDeviceMappingPersistenceFlushNow()) success = false;
 #endif
 #if defined(ADAPT_CAP_DEFERRED_SETTINGS_PERSISTENCE) || defined(REFLEX_HOST_TEST_DEFERRED_SETTINGS)
   if (!hotkeyPersistenceFlushNow()) success = false;
@@ -115,6 +124,9 @@ void configurationPersistenceDiscardDeferred() {
 #if defined(ADAPT_CAP_CONTROLLER_HOTKEY_PROFILES)
   modern2usbHotkeyProfilesPersistenceDiscardDeferred();
 #endif
+#if defined(ADAPT_CAP_PER_DEVICE_OUTPUT_REMAPS)
+  usbDeviceMappingPersistenceDiscardDeferred();
+#endif
 #if defined(ADAPT_CAP_DEFERRED_SETTINGS_PERSISTENCE) || defined(REFLEX_HOST_TEST_DEFERRED_SETTINGS)
   hotkeyPersistenceDiscardDeferred();
   buttonChordPersistenceDiscardDeferred();
@@ -148,6 +160,9 @@ bool configurationPersistenceHasPending() {
 #endif
 #if defined(ADAPT_CAP_CONTROLLER_HOTKEY_PROFILES)
   pending = pending || modern2usbHotkeyProfilesPersistenceHasPending();
+#endif
+#if defined(ADAPT_CAP_PER_DEVICE_OUTPUT_REMAPS)
+  pending = pending || usbDeviceMappingPersistenceHasPending();
 #endif
 #if defined(ADAPT_CAP_DEFERRED_SETTINGS_PERSISTENCE) || defined(REFLEX_HOST_TEST_DEFERRED_SETTINGS)
   pending = pending || hotkeyPersistenceHasPending();

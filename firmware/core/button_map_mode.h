@@ -25,6 +25,7 @@ inline bool buttonMapModeAppliesToInputMode(DeviceEnum mode) {
   #ifdef ENABLE_INPUT_VBOY
   if (mode == RZORD_VBOY) return true;
   #endif
+  (void)mode;
   return false;
 }
 
@@ -116,6 +117,14 @@ inline bool effectivePositionButtonMap(
     outputMode_t outputMode,
     bool nsoSpecialActive,
     uint8_t savedButtonMapMode) {
+#if defined(ADAPT_BRIDGE_USB_TO_USB)
+  // Modern USB and Bluetooth inputs store the face diamond by position.
+  // Standard Switch Pro reports use Nintendo's printed labels for those slots.
+  if (outputMode == OUTPUT_SWITCH2PRO ||
+      (outputMode == OUTPUT_SWITCHPRO && !nsoSpecialActive)) {
+    return true;
+  }
+#endif
   return buttonMapModeIsUserSelectable(inputMode, outputMode, nsoSpecialActive) &&
          savedButtonMapMode == 1;
 }

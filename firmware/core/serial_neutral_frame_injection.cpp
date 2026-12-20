@@ -14,13 +14,12 @@
 #include "../output/output_runtime_state.h"
 #include "../features/n64_capture/n64_capture.h"
 
-#if ADAPT_POLICY_SERIAL_NEUTRAL_FRAME_INJECTION || defined(ADAPT_FEATURE_N64_CAPTURE)
+#if ADAPT_POLICY_SERIAL_NEUTRAL_FRAME_INJECTION || ADAPT_POLICY_USB_POLL_LATENCY_DIAGNOSTICS || \
+    defined(ADAPT_FEATURE_N64_CAPTURE)
 #include <tusb.h>
 #endif
 
 #if ADAPT_POLICY_SERIAL_NEUTRAL_FRAME_INJECTION
-
-#include <tusb.h>
 
 namespace {
 
@@ -835,10 +834,14 @@ bool handleSerialNeutralFrameInjectionCommand(char*, Print&) {
 void serialNeutralFrameInjectionService() {}
 void serialNeutralFrameInjectionPrepareOutputFrame() {}
 void serialNeutralFrameInjectionNoteOutputStaged() {}
-void serialNeutralFrameInjectionNoteUsbSubmit(uint8_t, uint8_t) {}
+void serialNeutralFrameInjectionNoteUsbSubmit(uint8_t sourcePlayer,
+                                               uint8_t outputSlot) {
+  usbLatencyTraceNoteSubmit(sourcePlayer, outputSlot);
+}
 void serialNeutralFrameInjectionNoteUsbComplete(uint8_t outputSlot,
                                                  bool success) {
   usbPollAlignmentNoteUpstreamComplete(outputSlot, success);
+  usbLatencyTraceNoteComplete(outputSlot, success);
 }
 void serialNeutralFrameInjectionRestoreOutputFrame() {}
 void serialNeutralFrameInjectionCancel() {}
@@ -847,12 +850,16 @@ bool serialNeutralFrameInjectionOwnsPriorityOutput() { return false; }
 
 #endif
 
-// One callback owner fans out to optional observers. Capture never requests a
-// retry or changes the delivery state in response to a completion/failure.
-#if ADAPT_POLICY_SERIAL_NEUTRAL_FRAME_INJECTION || defined(ADAPT_FEATURE_N64_CAPTURE)
+// Keep the live USB completion observer available in builds that omit
+// synthetic input. Capture never changes the delivery state.
+#if ADAPT_POLICY_SERIAL_NEUTRAL_FRAME_INJECTION || ADAPT_POLICY_USB_POLL_LATENCY_DIAGNOSTICS || \
+    defined(ADAPT_FEATURE_N64_CAPTURE)
 extern "C" void tud_hid_report_complete_cb(uint8_t instance, uint8_t const *report, uint16_t size) {
-#if ADAPT_POLICY_SERIAL_NEUTRAL_FRAME_INJECTION
+#if ADAPT_POLICY_SERIAL_NEUTRAL_FRAME_INJECTION || ADAPT_POLICY_USB_POLL_LATENCY_DIAGNOSTICS
   serialNeutralFrameInjectionNoteUsbComplete(instance, true);
+#endif
+#if defined(ENABLE_PS4_USB_COMPLETION_BENCH)
+  ps4UsbBenchCaptureComplete(instance, report, size);
 #endif
 #if defined(ADAPT_FEATURE_N64_CAPTURE)
   n64CaptureComplete(instance, report, size, true);
@@ -862,7 +869,7 @@ extern "C" void tud_hid_report_complete_cb(uint8_t instance, uint8_t const *repo
 }
 extern "C" void tud_hid_report_failed_cb(uint8_t instance, hid_report_type_t reportType, uint8_t const *report, uint16_t size) {
   if(reportType != HID_REPORT_TYPE_INPUT) return;
-#if ADAPT_POLICY_SERIAL_NEUTRAL_FRAME_INJECTION
+#if ADAPT_POLICY_SERIAL_NEUTRAL_FRAME_INJECTION || ADAPT_POLICY_USB_POLL_LATENCY_DIAGNOSTICS
   serialNeutralFrameInjectionNoteUsbComplete(instance, false);
 #endif
 #if defined(ADAPT_FEATURE_N64_CAPTURE)

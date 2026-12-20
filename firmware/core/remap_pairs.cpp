@@ -26,6 +26,12 @@ static_assert(REMAP_RECORD_BUTTONS == PER_MODE_REMAP_SIZE, "legacy remap width")
 namespace {
 
 bool loadedValid = false;
+#ifdef PRODUCT_MODERN2JVS_BENCH
+// The bench borrows the retail flash layout. Keep its remap profile in RAM
+// across menu reopen, mode reload and serial edits, starting fresh at boot.
+uint8_t benchRemaps[REMAP_MAX_BUTTONS];
+bool benchRemapsSaved = false;
+#endif
 DeviceEnum loadedInput = RZORD_NONE;
 outputMode_t loadedOutput = OUTPUT_MISTER;
 #ifdef ENABLE_INPUT_DREAMCAST
@@ -113,7 +119,13 @@ void applyConnectedDreamcastTwinStickDefaults(DeviceEnum input, outputMode_t out
 #endif
 
 void readRemapsForPair(DeviceEnum input, outputMode_t selected, uint8_t (&remaps)[REMAP_MAX_BUTTONS]) {
-  for (uint8_t i = 0; i < REMAP_MAX_BUTTONS; ++i) remaps[i] = i;
+  fillDefaultRemapsForOutput(remapPairOutputFor(selected), remaps);
+#ifdef PRODUCT_MODERN2JVS_BENCH
+  if (input == RZORD_USB) {
+    if (benchRemapsSaved) memcpy(remaps, benchRemaps, sizeof(benchRemaps));
+    return;
+  }
+#endif
   if (!isConcreteModeForPerSettings(input)) return;
   // A non-identity legacy copy is newer than any pair (see loadRemapsForMode).
   PerModeSettingsRecord settings{};
@@ -151,6 +163,13 @@ bool writeRemapsForPair(DeviceEnum input, outputMode_t selected,
   uint8_t sanitized[REMAP_MAX_BUTTONS];
   memcpy(sanitized, remaps, REMAP_MAX_BUTTONS);
   sanitizeRemapValuesForMode(input, sanitized);
+#ifdef PRODUCT_MODERN2JVS_BENCH
+  if (input == RZORD_USB) {
+    memcpy(benchRemaps, sanitized, sizeof(benchRemaps));
+    benchRemapsSaved = true;
+    return true;
+  }
+#endif
 #if ADAPT_REMAPS_PER_OUTPUT
   if (!remapPairWrite(input, remapPairOutputFor(selected), sanitized)) return false;
   retireLegacyRemaps(input);

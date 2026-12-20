@@ -1,5 +1,28 @@
 #pragma once
 
+#if defined(ADAPT_FEATURE_JVS_SWITCHED_SENSE) && \
+    (!defined(ADAPT_HAS_JVS_SENSE_SWITCH) || !defined(PIN_JVS_REVISION) || \
+     !defined(PIN_JVS_SENSE_SEL0) || !defined(PIN_JVS_SENSE_SEL1) || \
+     !defined(PIN_JVS_SENSE) || PIN_JVS_SENSE < 26 || PIN_JVS_SENSE > 29 || \
+     PIN_JVS_SENSE_SEL1 != PIN_JVS_SENSE_SEL0 + 1 || \
+     PIN_JVS_REVISION == PIN_JVS_SENSE_SEL0 || PIN_JVS_REVISION == PIN_JVS_SENSE_SEL1)
+  #error "Switched JVS SENSE requires a revision strap, adjacent selects and a passive ADC input"
+#endif
+
+#if defined(ADAPT_FEATURE_MAPLE_DEVICE) && \
+    (!defined(ADAPT_HAS_MAPLE_PORT) || !defined(ADAPT_USB_HOST_SWITCHED_VBUS) || \
+     !defined(PIN_MAPLE_A) || !defined(PIN_MAPLE_B) || PIN_MAPLE_B != PIN_MAPLE_A + 1 || \
+     !defined(PIN_MAPLE_PLAYER) || !defined(PIN_MAPLE_SENSE) || \
+     !defined(PIN_MAPLE_STATUS_LED) || MAX_USB_DEVICES != 1)
+  #error "Maple output requires a fitted adjacent GPIO pair and one native USB host port"
+#endif
+#if defined(ADAPT_USB_HOST_SWITCHED_VBUS) && \
+    (!defined(ADAPT_USB_HOST_NATIVE_RHPORT) || !defined(PIN_USB_VBUS_ENABLE) || \
+     !defined(PIN_USB_VBUS_FAULT) || !defined(PIN_USB_VBUS_ADC) || \
+     PIN_USB_VBUS_ADC < 26 || PIN_USB_VBUS_ADC > 29)
+  #error "Switched USB host VBUS requires native USB, enable/fault GPIOs and an ADC pin"
+#endif
+
 #if defined(ADAPT_FEATURE_OLED_DISPLAY) && !defined(ADAPT_HAS_OLED)
   #error "OLED display feature requires ADAPT_HAS_OLED"
 #endif

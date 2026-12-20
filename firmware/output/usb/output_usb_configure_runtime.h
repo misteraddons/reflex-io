@@ -2,6 +2,9 @@
 
 #include "../auth/auth_status.h"
 #include "../../features/usb_drive/usb_drive.h"
+#if defined(ADAPT_CAP_JVS_DUAL_ROLE)
+#include "../../features/jvs_dual_role/jvs_dual_role_runtime.h"
+#endif
 #include "output_usb_product_transport_runtime.h"
 
 // Internal USB output configuration/runtime helpers. This stays header-only so
@@ -121,8 +124,18 @@ inline void configure_usb_output() {
 #ifdef ENABLE_OUTPUT_JVS
   } else if (effectiveOutputMode == OUTPUT_JVS) {
     use_device_hid_class = false;
+#if defined(ADAPT_CAP_JVS_DUAL_ROLE)
+    if (!jvsDualRoleIsWaiting()) {
+      jvsOutput.begin();
+    }
+    TinyUSBDevice.setID(ADAPT_PRODUCT_USB_VID, ADAPT_PRODUCT_USB_PID);
+    TinyUSBDevice.setManufacturerDescriptor("Reflex");
+    TinyUSBDevice.setProductDescriptor(PRODUCT_NAME);
+    TinyUSBDevice.setSerialDescriptor(PRODUCT_MISTER_MAP_SERIAL);
+#else
     jvsOutput.begin();
     return;
+#endif
 #endif
   }
 

@@ -2,7 +2,7 @@
 
 #include "menu_catalog.h"
 
-#ifdef PRODUCT_JVSIO2USB
+#if defined(ADAPT_CAP_JVS_INPUT_STATUS)
   #define ANALOG_TEST_MENU_TEXT "JVS Analog"
 #else
   #define ANALOG_TEST_MENU_TEXT "Analog Test"
@@ -11,7 +11,7 @@
 const menu_line_t menu_items[] = {
   { menu_item_input_mode, "In" },
   { menu_item_output_mode, "Out" },
-  { menu_item_output_transport, "Transport" },
+  { menu_item_output_transport, "USB/BT Output" },
 #if ADAPT_POLICY_SYSTEM_PC_MODE
   { menu_item_win_output, "PC Mode" },
 #else
@@ -66,10 +66,8 @@ const menu_line_t menu_items[] = {
   { menu_item_psx_capture_export, "PSX Export Log" },
 #endif
 #endif
-#ifdef PRODUCT_JVSIO2USB
+#if defined(ADAPT_CAP_JVS_MASTER_INGRESS)
   { menu_item_jvs_status, "JVS Status" },
-#endif
-#if defined(ADAPT_BRIDGE_JVS_TO_USB)
   { menu_item_jvs_panel, "JVS Panel" },
 #endif
   { menu_item_analog_deadzone, "Deadzone" },
@@ -77,7 +75,7 @@ const menu_line_t menu_items[] = {
   { menu_item_dpad_as_buttons, "DPad Mode" },
   { menu_item_socd, "SOCD" },
   { menu_item_display_contrast, "Contrast" },
-  { menu_item_ok_back, "OK/Back" },
+  { menu_item_ok_back, "OLED OK/Back" },
 #if defined(ADAPT_FEATURE_MANUAL_MODE_LISTS)
   { menu_item_mode_lists, "Mode Lists" },
 #endif

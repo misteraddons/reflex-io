@@ -8,6 +8,7 @@
 #include "../output/output_capabilities.h"
 #include "../output/output_runtime_state.h"
 #include "../core/controller_settings_state.h"
+#include "../core/home_visible_players.h"
 #include "../core/rumble_test_runtime.h"
 
 #ifdef ENABLE_INPUT_USB_BT
@@ -37,6 +38,35 @@
 
 namespace menu_main_display_internal {
 
+uint8_t displayPlayerCount() {
+#ifdef ENABLE_INPUT_USB_BT
+  if (usbBtSinglePlayerOutput()) return USB_BT_COMPOSITE_PLAYER_COUNT;
+#endif
+  return homeVisiblePlayerCount();
+}
+
+#if defined(ADAPT_CAP_MULTI_SOURCE_CONTROLLER_INPUT)
+uint8_t collectMultiSourceHomePlayers(uint8_t* players) {
+  const uint8_t playerCount = displayPlayerCount();
+#ifdef ENABLE_INPUT_USB_BT
+  if (usbBtSinglePlayerOutput()) {
+    const uint8_t active = usbBtActivePlayer();
+    if (active >= playerCount || active >= MAX_USB_OUT ||
+        !controllerFrameConst(active).connected) return 0;
+    players[0] = active;
+    return 1;
+  }
+#endif
+  uint8_t count = 0;
+  for (uint8_t player = 0; player < playerCount && player < MAX_USB_OUT; ++player) {
+    if (controllerFrameConst(player).connected) {
+      players[count++] = player;
+    }
+  }
+  return count;
+}
+#endif
+
 namespace {
 
 constexpr uint8_t kOledWidthPixels = 128;
@@ -62,7 +92,7 @@ void formatControllerDisplayName(uint8_t player, char* out, size_t outSize) {
     return;
   }
   out[0] = '\0';
-  if (player >= max_devices || player >= MAX_USB_OUT) {
+  if (player >= displayPlayerCount() || player >= MAX_USB_OUT) {
     return;
   }
   const controller_state_t& frame = controllerFrameConst(player);
@@ -76,7 +106,8 @@ void formatControllerDisplayName(uint8_t player, char* out, size_t outSize) {
   const UsbBtSlotOwner owner = usbBtLogicalPlayerOwner(player);
   appendBluetooth =
       owner.source == USB_BT_INPUT_BLUETOOTH &&
-      std::strstr(name, "BT") == nullptr;
+      std::strstr(name, "BT") == nullptr &&
+      std::strlen(name) + sizeof(" (BT)") - 1 <= kFooterNameCharacterBudget;
 #endif
   std::snprintf(out, outSize, appendBluetooth ? "%s (BT)" : "%s", name);
 }
@@ -97,16 +128,10 @@ void copyVisibleName(char* out, size_t outSize, const char* name,
   out[boundedLength] = '\0';
 }
 
+#if defined(ADAPT_CAP_MULTI_SOURCE_CONTROLLER_INPUT)
 void renderMultiSourceControllerNames() {
   uint8_t connectedPlayers[MAX_USB_OUT] = {};
-  uint8_t visibleCount = 0;
-  for (uint8_t player = 0;
-       player < max_devices && player < MAX_USB_OUT;
-       ++player) {
-    if (controllerFrameConst(player).connected) {
-      connectedPlayers[visibleCount++] = player;
-    }
-  }
+  const uint8_t visibleCount = collectMultiSourceHomePlayers(connectedPlayers);
 
   if (visibleCount >= 3) {
     for (uint8_t row = 3; row <= 7; ++row) {
@@ -136,8 +161,7 @@ void renderMultiSourceControllerNames() {
   }
 
   char firstName[22];
-  formatControllerDisplayName(connectedPlayers[0], firstName,
-                              sizeof(firstName));
+  formatControllerDisplayName(connectedPlayers[0], firstName, sizeof(firstName));
   if (visibleCount == 1) {
     const size_t namePixels = std::strlen(firstName) *
                               kSystemFontCharacterWidth;
@@ -177,6 +201,7 @@ void renderMultiSourceControllerNames() {
       kOledWidthPixels - secondChars * kSystemFontCharacterWidth));
   display.print(secondVisible);
 }
+#endif
 
 }  // namespace
 
@@ -343,6 +368,9 @@ bool shouldShowAutoDetectScanning(uint8_t connectedCount) {
 
 bool shouldShowMultiControllerNameList() {
 #if defined(ADAPT_CAP_MULTI_SOURCE_CONTROLLER_INPUT)
+#ifdef ENABLE_INPUT_USB_BT
+  if (usbBtSinglePlayerOutput()) return false;
+#endif
   return connectedControllerCount() >= 3;
 #else
   return false;

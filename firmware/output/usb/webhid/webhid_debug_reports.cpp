@@ -7,6 +7,7 @@
 #include "../../../menu/menu_ui_state.h"
 #include "../../output_capabilities.h"
 #include "../../../core/classic_analog_range.h"
+#include "../../../core/controller_axis_roles.h"
 #include "../../../core/controller_frame_state.h"
 #include "../../../core/controller_output_cache_state.h"
 #include "../../../core/controller_settings_state.h"
@@ -17,11 +18,15 @@
 #if ADAPT_POLICY_CONTROLLER_FEEDBACK_COMMANDS
   #include "../../../core/bluetooth_pairing_runtime.h"
   #include "../../../core/controller_feedback_config.h"
+  #include "../../../core/rp2040_update_rollback.h"
   #include "../../../core/settings_store.h"
   #include "../../../input/esp32_spi/Input_Esp32Spi.h"
   #include "../../../platform/rgb_led.h"
 #endif
 #include "../../../input/autodetect/input_autodetect_runtime_state.h"
+#ifdef ENABLE_INPUT_USB_BT
+  #include "../../../input/usb_bt_composite/Input_UsbBt.h"
+#endif
 #ifdef ENABLE_INPUT_JAGUAR
   #include "../../../input/jaguar/input_jaguar_runtime_state.h"
 #endif
@@ -277,6 +282,29 @@ uint16_t getModern2UsbManagementReport(uint8_t* buffer) {
   buffer[26] = (profileMask >> 8) & 0xFF;
   buffer[27] = (profileMask >> 16) & 0xFF;
   buffer[28] = (profileMask >> 24) & 0xFF;
+#if defined(ENABLE_MODERN2USB_RP2040_UPDATE)
+  {
+    const Rp2040UpdateRollbackSnapshot rb = rp2040UpdateRollbackSnapshot();
+    buffer[3] |= 0x10;  // RP2040 rollback acceptance diagnostics present.
+    buffer[29] = rb.state;
+    buffer[30] =
+        (rb.notice_pending ? 0x01 : 0) |
+        (rb.storage_error ? 0x02 : 0) |
+        (bridge.esp32_rollback_notice ? 0x04 : 0);
+    buffer[31] = static_cast<uint8_t>(rb.accept_gen & 0xFFu);
+    buffer[32] = static_cast<uint8_t>((rb.accept_gen >> 8) & 0xFFu);
+    buffer[33] = static_cast<uint8_t>((rb.accept_gen >> 16) & 0xFFu);
+    buffer[34] = static_cast<uint8_t>((rb.accept_gen >> 24) & 0xFFu);
+    buffer[35] = static_cast<uint8_t>(rb.accept_size & 0xFFu);
+    buffer[36] = static_cast<uint8_t>((rb.accept_size >> 8) & 0xFFu);
+    buffer[37] = static_cast<uint8_t>((rb.accept_size >> 16) & 0xFFu);
+    buffer[38] = static_cast<uint8_t>((rb.accept_size >> 24) & 0xFFu);
+    buffer[39] = static_cast<uint8_t>(rb.accept_crc & 0xFFu);
+    buffer[40] = static_cast<uint8_t>((rb.accept_crc >> 8) & 0xFFu);
+    buffer[41] = static_cast<uint8_t>((rb.accept_crc >> 16) & 0xFFu);
+    buffer[42] = static_cast<uint8_t>((rb.accept_crc >> 24) & 0xFFu);
+  }
+#endif
   return WEBHID_REPORT_SIZE;
 }
 
@@ -403,9 +431,17 @@ uint16_t webhid_get_input_state_report(uint8_t* buffer) {
   // Byte 60: stable WebHID saved input mode ID
   // Byte 61: input auto-detect active flag
   // Byte 62: bit 0, a Jaguar rotary is live on either port (they share a profile)
+  // USB+BT on a one-player host: bit 7 marks the routing view, bits 0-3 are
+  // connected logical slots, and bits 4-6 are the active slot + 1 (0 = none).
 
   uint8_t player = webhid_input_state_player;
-  if (player >= max_devices || player >= MAX_USB_OUT) {
+  uint8_t playerCount = max_devices;
+#ifdef ENABLE_INPUT_USB_BT
+  if (deviceMode == RZORD_USB) {
+    playerCount = USB_BT_COMPOSITE_PLAYER_COUNT;
+  }
+#endif
+  if (player >= playerCount || player >= MAX_USB_OUT) {
     player = 0;
   }
   const controller_state_t& frame = controllerFrameConst(player);
@@ -420,8 +456,13 @@ uint16_t webhid_get_input_state_report(uint8_t* buffer) {
   buffer[6] = (outputButtons >> 24) & 0xFF;
 
   ClassicAnalogRangeSnapshot analogSnapshot = {};
+#ifdef ENABLE_INPUT_DREAMCAST
+  const bool fishing = controllerIsDreamcastFishing(frame);
+#else
+  constexpr bool fishing = false;
+#endif
   const bool hasAnalogSnapshot =
-      classicModeHasRangeSetting(deviceMode) &&
+      !fishing && classicModeHasRangeSetting(deviceMode) &&
       getClassicAnalogRangeSnapshot(deviceMode, player, analogSnapshot);
 
   int16_t lx = frame.LX;
@@ -452,10 +493,11 @@ uint16_t webhid_get_input_state_report(uint8_t* buffer) {
   buffer[13] = ry & 0xFF;
   buffer[14] = (ry >> 8) & 0xFF;
 
-  uint8_t rawAnalogL2 = frame.ANALOG_L2;
-  uint8_t rawAnalogR2 = frame.ANALOG_R2;
-  uint8_t calibratedAnalogL2 = frame.ANALOG_L2;
-  uint8_t calibratedAnalogR2 = frame.ANALOG_R2;
+  // The rod uses the two existing report bytes for Z motion and winding.
+  uint8_t rawAnalogL2 = fishing ? frame.motion_z + 128 : frame.ANALOG_L2;
+  uint8_t rawAnalogR2 = fishing ? frame.reel_speed : frame.ANALOG_R2;
+  uint8_t calibratedAnalogL2 = rawAnalogL2;
+  uint8_t calibratedAnalogR2 = rawAnalogR2;
   if (hasAnalogSnapshot) {
     if (analogSnapshot.trigger_valid[CLASSIC_ANALOG_TRIGGER_L2]) {
       rawAnalogL2 = analogSnapshot.trigger_raw[CLASSIC_ANALOG_TRIGGER_L2];
@@ -523,6 +565,21 @@ uint16_t webhid_get_input_state_report(uint8_t* buffer) {
   for (uint8_t port = 0; deviceMode == RZORD_JAGUAR && port < MAX_USB_OUT; ++port) {
     if (jaguarRotaryActivePorts[port]) {
       buffer[62] = 1;
+    }
+  }
+#endif
+#ifdef ENABLE_INPUT_USB_BT
+  if (usbBtSinglePlayerOutput()) {
+    static_assert(USB_BT_COMPOSITE_PLAYER_COUNT == 4, "WebHID routing slot mask");
+    const uint8_t active = usbBtActivePlayer();
+    buffer[62] = 0x80;
+    if (active < USB_BT_COMPOSITE_PLAYER_COUNT) {
+      buffer[62] |= static_cast<uint8_t>((active + 1) << 4);
+    }
+    for (uint8_t slot = 0; slot < USB_BT_COMPOSITE_PLAYER_COUNT; ++slot) {
+      if (controllerFrameConst(slot).connected) {
+        buffer[62] |= static_cast<uint8_t>(1u << slot);
+      }
     }
   }
 #endif

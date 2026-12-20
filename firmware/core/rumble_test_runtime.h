@@ -22,6 +22,8 @@ void rumbleRuntimeSetHostFeedbackDurations(uint8_t port, uint32_t leftMs,
 void rumbleRuntimeClearAllHostFeedback();
 void rumbleRuntimeSetHostFeedbackSuppressed(bool suppressed);
 void rumbleRuntimeGetEffectiveFeedback(uint8_t port, uint8_t* left, uint8_t* right);
+void rumbleRuntimeGetHostFeedback(uint8_t port, uint8_t& left, uint8_t& right);
+bool rumbleRuntimeGetTestFeedback(uint8_t port, uint8_t& left, uint8_t& right);
 void rumbleRuntimeStartTest(uint32_t portMask, uint8_t left, uint8_t right, uint16_t durationMs);
 void rumbleRuntimeStartHeavyRamp(uint32_t portMask);
 bool rumbleRuntimeGetPortDiag(uint8_t port, RumbleRuntimePortDiag* out);

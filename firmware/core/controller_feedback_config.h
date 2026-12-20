@@ -2,6 +2,9 @@
 
 #include <stdint.h>
 
+// A connected controller that has no player assignment to show.
+constexpr uint8_t CONTROLLER_FEEDBACK_NO_PLAYER = 0xFF;
+
 enum ControllerLedMode : uint8_t {
   CONTROLLER_LED_OFF = 0,
   CONTROLLER_LED_PLAYER = 1,

@@ -1,4 +1,5 @@
 #include "directional_hotkeys.h"
+#include "../input/usb_bt_composite/usb_bt_output_routing.h"
 #if defined(ADAPT_CAP_DIRECTIONAL_HOTKEYS)
 #include "controller_frame_state.h"
 #include "controller_delivery_state.h"
@@ -391,6 +392,9 @@ uint32_t directionalHotkeySuppression(uint8_t port) {
   return port<MAX_USB_OUT ? suppressed[port] : 0;
 }
 uint32_t directionalHotkeyOutputButtons(uint8_t port) {
+#ifdef ENABLE_INPUT_USB_BT
+  if (usbBtHandoverReportActive()) return 0;
+#endif
   return port<MAX_USB_OUT ? readyOutputs[port] : 0;
 }
 void applyDirectionalHotkeysToOutput(bool enabled) {

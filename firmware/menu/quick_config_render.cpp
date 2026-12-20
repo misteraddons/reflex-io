@@ -1,4 +1,10 @@
 #include "../product_config.h"
+#ifdef ENABLE_JVS_DUAL_BENCH
+#include "../targets/jvs_dual_bench_ui.h"
+#endif
+#if defined(ADAPT_CAP_JVS_DUAL_ROLE)
+#include "../features/jvs_dual_role/jvs_dual_role_runtime.h"
+#endif
 
 #include <cstring>
 
@@ -11,6 +17,9 @@
 #include "menu_system_screens.h"
 #include "quick_config.h"
 #include "../core/n64_assignment_runtime.h"
+#ifdef ENABLE_INPUT_USB_BT
+#include "../input/usb_bt_composite/usb_bt_output_routing.h"
+#endif
 #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
 #include "../features/usb2db15/usb2db15_arcade_session.h"
 #include "menu_usb2db15_tournament.h"
@@ -95,6 +104,22 @@ void renderQuickConfigOptionRow(SSD1306AsciiWire& display, const char* name,
   finishMenuListRow(display, submenu);
   display.println();
 }
+
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+void renderMixedQuickMenuRow(SSD1306AsciiWire& display, uint8_t row,
+                             const char* label, const char* value, bool selected) {
+  display.setCursor(0, row);
+  beginMenuListRow(display, label, selected);
+  // Reserve the row inset and a blank character between the label and value.
+  const size_t available = kQuickConfigTextColumns - 2 - strlen(label);
+  const size_t length = strlen(value);
+  const size_t shown = length < available ? length : available;
+  const uint8_t start = quickConfigColumnPixel(kQuickConfigTextColumns - shown);
+  while (display.col() < start) display.ssd1306WriteRamBuf(0);
+  printOledMarqueeText(display, value, shown, false);
+  finishMenuListRow(display);
+}
+#endif
 }
 
 void QuickConfigMenu::render(SSD1306AsciiWire& display) {
@@ -111,10 +136,12 @@ void QuickConfigMenu::render(SSD1306AsciiWire& display) {
     return;
   }
 
+#if defined(ADAPT_CAP_TWO_COLUMN_REMAP_OVERLAY)
   if (state == QC_REMAP_SELECT) {
     remapMenu.render(deviceMode);
     return;
   }
+#endif
 
   if (state == QC_RUMBLE_SUBMENU) {
     uint8_t rampLevel = 0;
@@ -159,6 +186,21 @@ void QuickConfigMenu::render(SSD1306AsciiWire& display) {
     case QC_MAIN_MENU:
       renderMainMenu(display);
       break;
+#ifdef ADAPT_QUICK_JVS_DUAL_ROLE
+    case QC_JVS_ROLE:
+      printCenteredMenuTitle(display, "JVS Mode");
+      jvs_dual_ui::drawRoleChoices(display, roleEditor);
+#if defined(ADAPT_CAP_JVS_DUAL_ROLE)
+      printMenuCursorLine(display, 4, false, "Saved across power");
+      printMenuCursorLine(display, 6, false,
+                          jvsDualRoleIsMaster() ? "Adapt JVS Game"
+                                                : "Adapt JVS Controls");
+#else
+      printMenuCursorLine(display, 4, false, "Save: this session");
+      printMenuCursorLine(display, 6, false, "Adapt JVS Controls");
+#endif
+      break;
+#endif
 
     case QC_CONFIRM_DEFAULT:
       renderDefaultConfirm(display);
@@ -301,32 +343,31 @@ bool QuickConfigMenu::renderMarqueeTick(SSD1306AsciiWire& display) {
 
 void QuickConfigMenu::renderMainMenu(SSD1306AsciiWire& display) {
 #if ADAPT_POLICY_MIXED_RETRO_INPUT
-  if (mixed_menu_session) {
-    char label[22];
-    if (mixed_menu_port == kNoMixedPort) {
-      printCenteredMenuTitle(display, "Quick Menu");
-    } else {
-      snprintf(label, sizeof(label), "Port %u %.14s",
-               (unsigned)mixed_menu_port + 1, mixedPortLabel(mixed_menu_port));
-      printCenteredMenuTitle(display, label);
-    }
+  if (mixedMenuRoot()) {
+    printLeftMenuTitle(display, "Mixed Quick Menu");
     for (uint8_t i = 0; i < visible_count; ++i) {
       const QuickConfigItem item = visible_items[i];
-      bool submenu = isSubmenu(item);
-      if (item == QCI_MIXED_PORT_1 || item == QCI_MIXED_PORT_2) {
-        const uint8_t port = item - QCI_MIXED_PORT_1;
-        snprintf(label, sizeof(label), "%s %.11s", getItemName(item), getItemValue(item));
-        submenu = mixed_port_drafts[port].connected;
-      } else if (item == QCI_OUTPUT_MODE) {
-        snprintf(label, sizeof(label), "Output %.11s", getItemValue(item));
-      } else if (item == QCI_TRIGGERS || item == QCI_MOUSE_GAIN) {
+      renderMixedQuickMenuRow(display, i + 1, getItemName(item), getItemValue(item),
+                              !on_bottom_row && i == selected_index);
+    }
+    static const char* const kFooter[] = { "Cancel", "Save" };
+    renderMenuButtonRow(7, kFooter, 2, on_bottom_row ? static_cast<int8_t>(bottom_index) : -1);
+    return;
+  }
+  if (mixed_menu_session) {
+    char title[22];
+    snprintf(title, sizeof(title), "Port %u %.14s",
+             (unsigned)mixed_menu_port + 1, mixedPortLabel(mixed_menu_port));
+    printCenteredMenuTitle(display, title);
+    for (uint8_t i = 0; i < visible_count; ++i) {
+      const QuickConfigItem item = visible_items[i];
+      if (item == QCI_TRIGGERS || item == QCI_MOUSE_GAIN) {
         renderQuickConfigOptionRow(display, getItemName(item), getItemValue(item),
                                    false, i == selected_index);
         continue;
-      } else {
-        snprintf(label, sizeof(label), "%s", getItemName(item));
       }
-      beginMenuListRow(display, label, i == selected_index, submenu);
+      const bool submenu = isSubmenu(item);
+      beginMenuListRow(display, getItemName(item), i == selected_index, submenu);
       finishMenuListRow(display, submenu);
       display.println();
     }
@@ -337,8 +378,17 @@ void QuickConfigMenu::renderMainMenu(SSD1306AsciiWire& display) {
   const uint8_t player = selectedControllerPlayer();
   const controller_state_t& frame = selectedControllerFrame();
   char title[32];
-  snprintf(title, sizeof(title), "P%u %.16s", player + 1,
-           frame.controller_type_name[0] ? frame.controller_type_name : "Controller");
+  const char* name = frame.controller_type_name[0] ? frame.controller_type_name : "Controller";
+#ifdef ENABLE_INPUT_USB_BT
+  const bool showRole = frame.connected && usbBtSinglePlayerOutput();
+  if (showRole) {
+    snprintf(title, sizeof(title),
+             player == usbBtActivePlayer() ? "Active %.14s" : "Waiting %.13s", name);
+  } else
+#endif
+  {
+    snprintf(title, sizeof(title), "P%u %.16s", player + 1, name);
+  }
 #else
   const char* modeName = activeInputAdapterDescriptionOr("Mode");
   char title[32];
@@ -363,10 +413,16 @@ void QuickConfigMenu::renderMainMenu(SSD1306AsciiWire& display) {
   display.setCursor(0, 6);
   display.clearToEOL();
 #if ADAPT_POLICY_QUICK_SELECTED_CONTROLLER
-  char scopeHint[22];
-  snprintf(scopeHint, sizeof(scopeHint), "Shared; P%u tools",
-           selectedControllerPlayer() + 1);
-  display.print(scopeHint);
+#ifdef ENABLE_INPUT_USB_BT
+  if (showRole) {
+    display.print("Shared settings");
+  } else
+#endif
+  {
+    char scopeHint[22];
+    snprintf(scopeHint, sizeof(scopeHint), "Shared; P%u tools", player + 1);
+    display.print(scopeHint);
+  }
 #endif
 
   static const char* const kFooter[] = { "Cancel", "Default", "Save" };
@@ -441,9 +497,9 @@ void QuickConfigMenu::renderTurboRate(SSD1306AsciiWire& display) {
   printCenteredMenuTitle(display, title);
 
   const uint8_t visible_rows = 6;
-  const uint8_t start_index = quickConfigVisibleStartIndex(turbo_rate_selection, TURBO_RATE_LAST, visible_rows);
+  const uint8_t start_index = quickConfigVisibleStartIndex(turbo_rate_selection, TURBO_RATE_MENU_COUNT, visible_rows);
 
-  for (uint8_t row = 0; row < visible_rows && (start_index + row) < TURBO_RATE_LAST; row++) {
+  for (uint8_t row = 0; row < visible_rows && (start_index + row) < TURBO_RATE_MENU_COUNT; row++) {
     uint8_t r = start_index + row;
     beginMenuCursorRow(display, r == turbo_rate_selection);
     display.print(r);
@@ -454,7 +510,7 @@ void QuickConfigMenu::renderTurboRate(SSD1306AsciiWire& display) {
   }
 
   display.setCursor(0, 7);
-  printMenuButton(display, "Back", (turbo_rate_selection >= TURBO_RATE_LAST));
+  printMenuButton(display, "Back", (turbo_rate_selection >= TURBO_RATE_MENU_COUNT));
 }
 
 void QuickConfigMenu::renderSettingEdit(SSD1306AsciiWire& display) {
@@ -886,11 +942,19 @@ const char* QuickConfigMenu::remapRowTarget(uint8_t index) {
   const uint8_t source_slot = getRemapButtonSlot(temp_input_mode, index);
   const uint8_t target_slot = (source_slot != 0xFF) ? transaction.remaps()[source_slot] : index;
   const auto assignOutput = temp_output_mode == OUTPUT_AUTO ? get_effective_output_mode() : temp_output_mode;
+  // A mixed port on the DInput/MiSTer pad sends its DualShock placement.
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  const bool mixedPort = mixed_menu_session && mixed_menu_port != kNoMixedPort &&
+      (assignOutput == OUTPUT_HID || assignOutput == OUTPUT_MISTER);
+#else
+  const bool mixedPort = false;
+#endif
   return remapTargetName(temp_input_mode, assignOutput, transaction.remaps(), index,
       target_slot, temp_n64_cstick,
       assignOutput == OUTPUT_SWITCHPRO && temp_nso_special != SWITCH_DEVICE_PRO,
       effectivePositionButtonMap(temp_input_mode, assignOutput,
-          isNsoSpecialActiveForSelection(temp_input_mode), temp_btn_map));
+          isNsoSpecialActiveForSelection(temp_input_mode), temp_btn_map),
+      mixedPort);
 }
 
 void QuickConfigMenu::renderRemapList(SSD1306AsciiWire& display) {
@@ -916,7 +980,7 @@ void QuickConfigMenu::renderRemapList(SSD1306AsciiWire& display) {
     display.print(F("->"));
 #endif
     display.print(remapRowTarget(item));
-    if (source_slot != 0xFF && transaction.remaps()[source_slot] != source_slot) {
+    if (source_slot != 0xFF && transaction.remaps()[source_slot] != defaultRemapTarget(source_slot)) {
       display.print(F("!"));
     }
     finishMenuListRow(display);

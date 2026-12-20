@@ -11,7 +11,7 @@ enum analog_stick_precision : uint8_t {
   ANALOG_STICK_PRECISION_16,    // xbox
 };
 
-typedef struct __attribute((packed, aligned(1))) {
+typedef struct __attribute__((packed, aligned(4))) {
   union {
     struct __attribute((packed, aligned(1))) {
       //config
@@ -118,6 +118,23 @@ typedef struct __attribute((packed, aligned(1))) {
 
   // Independent button bank for button-only peripherals. Legacy gamepad
   // actions, remap/turbo masks and the compact telemetry wire format stay 32-bit.
-  uint64_t extended_buttons;
+  // Explicit count + pad precede extended_buttons so every multi-byte field is
+  // naturally aligned on Cortex-M0+ with zero implicit padding bytes for memcmp.
   uint8_t extended_button_count;
+  uint8_t _reserved_pad;
+  union {
+    uint64_t extended_buttons;
+    // A rod has no extended buttons. Use that bank for its extra axes so
+    // trigger promotion, pressure remaps and keyboard output never see them.
+    // Clearing the bank on menu entry or disconnect neutralizes both axes.
+    struct {
+      int8_t motion_z;
+      uint8_t reel_speed;
+    };
+  };
 } controller_state_t;
+
+#ifdef __cplusplus
+static_assert(sizeof(controller_state_t) == 72, "controller_state_t must stay 72 bytes with no implicit padding");
+static_assert(alignof(controller_state_t) == 4, "controller_state_t must stay 4-byte aligned");
+#endif

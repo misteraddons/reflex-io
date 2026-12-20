@@ -4,7 +4,8 @@ Reflex Adapt Classic2USB - USB drive
 This read-only drive comes from the adapter itself.
 
   Classic2USB Manual.html   The Classic2USB guide from docs.misteraddons.com,
-                            without pictures. Open it in any browser. The
+                            without pictures. It is packed to fit, so open
+                            it in a current browser with JavaScript on. The
                             online guide is newer when the two differ.
   Changelog.txt             What changed in each firmware version.
   config/inputs/           MiSTer controller maps for the input modes that
@@ -21,6 +22,8 @@ This read-only drive comes from the adapter itself.
                             dated folder there, so MiSTer uses its defaults.
     reflex_adapt_manager.sh Self-contained MiSTer Adapt Manager: settings,
                             maps and verified published firmware updates.
+                            Packed to fit; it unpacks itself when run, and
+                            install_manager.sh installs it unpacked.
   reflex-adapt-manager.ini   Optional MiSTer Downloader entry for Manager
                             updates. Add it to your *downloader.ini file.
   GPL-3.0.txt               License for the Manager source embedded in its
@@ -46,7 +49,9 @@ invent releases or flash firmware automatically. Console output modes
 (including PS3) have no drive or management serial; use DInput or a MiSTer
 mode for Manager.
 
-The bundled script contains its Python source, catalog and map bundle.
+The bundled script contains its Python source, catalog and map bundle,
+compressed; sh reflex_adapt_manager.sh --reflex-adapt-unpack prints the
+full script.
 The offline manual records its documentation source and generation date.
 
 Installing the maps on a MiSTer

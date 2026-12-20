@@ -4,6 +4,10 @@
 #include <string.h>
 
 #include "../product_config.h"
+#include "../output/output_mode.h"
+#ifdef ADAPT_CAP_JVS_SLAVE_EGRESS
+#include "../output/jvs/jvs_button_labels.h"
+#endif
 
 // One remap table per input/output pair: entry i is the source slot i, its
 // value the slot it becomes. Slots 0-18 are buttons. Classic controllers also
@@ -20,6 +24,44 @@
 constexpr uint8_t REMAP_RECORD_BUTTONS = 19;
 constexpr uint8_t REMAP_DPAD_FIRST_SLOT = 19;
 constexpr uint8_t REMAP_DPAD_SLOTS = REMAP_MAX_BUTTONS - REMAP_RECORD_BUTTONS;
+
+inline constexpr uint8_t defaultRemapTargetForOutput(outputMode_t output,
+                                                     uint8_t source) {
+#ifdef ADAPT_CAP_JVS_SLAVE_EGRESS
+  if (output == OUTPUT_JVS) {
+    // Normalized pad order: South, East, West, North, LB, RB, LT, RT, LS, RS,
+    // Start, Back, Guide, Capture. Both HK sources are independently editable.
+    constexpr uint8_t targets[] = {3, 4, 0, 1, 5, 2, kJvsRemapOff, 5,
+                                   kJvsRemapOff, kJvsRemapOff, 10, 11,
+                                   kJvsRemapOff, kJvsRemapOff};
+    if (source < sizeof(targets)) return targets[source];
+  }
+#else
+  (void)output;
+#endif
+  return source;
+}
+
+inline constexpr uint8_t defaultRemapTarget(uint8_t source) {
+#ifdef ADAPT_BRIDGE_USB_TO_JVS
+  return defaultRemapTargetForOutput(OUTPUT_JVS, source);
+#else
+  return source;
+#endif
+}
+
+template<size_t N>
+inline void fillDefaultRemapsForOutput(outputMode_t output,
+                                       uint8_t (&remaps)[N]) {
+  for (uint8_t i = 0; i < N; ++i) {
+    remaps[i] = defaultRemapTargetForOutput(output, i);
+  }
+}
+
+template<size_t N>
+inline void fillDefaultRemaps(uint8_t (&remaps)[N]) {
+  for (uint8_t i = 0; i < N; ++i) remaps[i] = defaultRemapTarget(i);
+}
 
 inline constexpr bool remapSlotIsDpad(uint8_t slot) {
   return slot >= REMAP_DPAD_FIRST_SLOT && slot < REMAP_MAX_BUTTONS;

@@ -5,14 +5,16 @@
  * Based on ReflexMPG by Matheus Fraguas (sonik-br)
  *
  * Supports:
- * - SMS mode: SMS, Atari 2600/7800, C64, Amiga (TL + TR buttons), and the
- *   SMS Sports Pad (US, Sports switch) as a native mouse (sms_sports_pad.h)
+ * - SMS mode: SMS, Atari 2600/7800, C64, Amiga (TL + TR buttons), the
+ *   SMS Sports Pad (US, Sports switch) as a native mouse (sms_sports_pad.h),
+ *   and the SMS Paddle Control (HPD-200 & Export, experimental, sms_paddle.h)
  * - JPC mode: FM Towns, MSX, X68000, PC-88/98 (TL + TH buttons, TR as ground)
  */
 
 #include "../base/RZInputModule.h"
 #include "../shared/driving_paddle.h"
 #include "../shared/driving_motion.h"
+#include "sms_paddle.h"
 #include "sms_sports_pad.h"
 
 extern uint8_t spinner_speed;
@@ -47,6 +49,8 @@ class RZInputSms : public RZInputModule {
     uint8_t pendingWebhidRaw[8] = {};
     bool pendingWebhidRawDirty = false;
     SmsSportsPadPort sportsPad[input_ports];
+    SmsPaddlePort smsPaddle[input_ports];
+    uint32_t lastThDriveUs[input_ports] = { 0, 0 };
 
     static const int8_t drivingQuadTable[16];
     void stageWebhidRawData(uint8_t state, uint8_t select, uint8_t runCombo,
@@ -54,6 +58,7 @@ class RZInputSms : public RZInputModule {
                             int8_t drivingDelta);
     void flushPendingWebhidRawData();
     void queueDrivingMotion(outputMode_t output, uint8_t gain, bool reverse);
+    void serviceSmsPaddle(uint8_t port, uint32_t nowUs);
     void serviceSportsPad(uint8_t port, uint32_t nowUs);
 
   public:

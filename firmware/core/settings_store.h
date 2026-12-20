@@ -82,6 +82,18 @@ constexpr uint8_t WIN_OUTPUT_TRANSPORT_SHIFT = 3;
 constexpr uint8_t WIN_OUTPUT_TRANSPORT_MASK = 0x18;
 constexpr uint8_t WIN_OUTPUT_BT_PERSONA_SHIFT = 5;
 constexpr uint8_t WIN_OUTPUT_BT_PERSONA_MASK = 0xE0;
+
+// On Bluetooth-input products with auto sleep, bits 1..6 in the unused
+// SNES byte store minutes. Bit 7 distinguishes Off from an older record.
+constexpr uint8_t BT_AUTO_SLEEP_DEFAULT = 15;
+constexpr uint8_t BT_AUTO_SLEEP_OPTIONS[] = {0, 5, 10, 15, 30, 60};
+inline int32_t sanitizeBtAutoSleep(DeviceEnum, int32_t value) {
+  for (uint8_t minutes : BT_AUTO_SLEEP_OPTIONS) {
+    if (minutes == value) return value;
+  }
+  return BT_AUTO_SLEEP_DEFAULT;
+}
+
 // screensaver_mode keeps its 0-6 value in the low bits. The top bit blanks
 // the panel on idle instead, and bit 6 lets only the Adapt's own buttons and
 // menus wake it (controller input never does). Records written before either
@@ -469,6 +481,7 @@ enum class SettingId : uint8_t {
   MisterDisplay,
   HoldStartHotkey,
   StartHoldTime,
+  BtAutoSleep,
   Count,
 };
 

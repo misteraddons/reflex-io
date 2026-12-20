@@ -85,6 +85,11 @@ QuickConfigSaveSelection collectModeSaveSelection(
   selection.persistedInputMode = getPersistedInputModeForSave(newInputMode);
   // Both menu selections are staged together. An unchanged output is already
   // the current configured choice; an input change must not discard a new one.
+#if defined(ADAPT_CAP_JVS_DUAL_ROLE)
+  if (newOutputMode == OUTPUT_JVS) {
+    selection.newOutputMode = configuredOutputMode;
+  } else
+#endif
   selection.newOutputMode = sanitizeConfiguredOutputMode(newOutputMode);
   selection.needsReboot =
     (selection.newInputMode != deviceMode) ||
@@ -96,7 +101,7 @@ QuickConfigSaveSelection collectModeSaveSelection(
   selection.selectedSettings = selectedSettings;
   for (uint8_t i = 0; i < TURBO_BTN_COUNT; ++i) {
     selection.selectedSettings.turbo_rates[i] =
-      (tempRates[i] < TURBO_RATE_LAST) ? tempRates[i] : (uint8_t)TURBO_OFF;
+      static_cast<uint8_t>(sanitizeTurboRate(tempRates[i]));
   }
   sanitizePerModeSettings(selection.newInputMode, selection.selectedSettings);
   return selection;

@@ -16,8 +16,7 @@ void webhid_write_turbo_report(const uint8_t* buffer, uint16_t bufsize) {
   if (buffer[1] == 0xFF && bufsize >= 2 + TURBO_BTN_COUNT) {
     uint8_t turbo_rates[TURBO_BTN_COUNT];
     for (uint8_t i = 0; i < TURBO_BTN_COUNT; ++i) {
-      const uint8_t rate = buffer[2 + i];
-      turbo_rates[i] = (rate < TURBO_RATE_LAST) ? rate : (uint8_t)TURBO_OFF;
+      turbo_rates[i] = static_cast<uint8_t>(sanitizeTurboRate(buffer[2 + i]));
     }
     turbo.setAllRates(turbo_rates);
     saveTurboSettingsForMode(deviceMode, turbo_rates);
@@ -28,7 +27,7 @@ void webhid_write_turbo_report(const uint8_t* buffer, uint16_t bufsize) {
   uint8_t rate = buffer[2];
   if (btn_index >= TURBO_BTN_COUNT || rate >= TURBO_RATE_LAST) return;
 
-  webhid_set_turbo_rate(btn_index, rate);
+  webhid_set_turbo_rate(btn_index, static_cast<uint8_t>(sanitizeTurboRate(rate)));
   requestDeferredTurboSave();
 }
 

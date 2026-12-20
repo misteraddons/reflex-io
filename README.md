@@ -1,12 +1,12 @@
-# Reflex Adapt Classic2USB
+# Reflex Adapt
 
-Classic2USB is the RP2040 firmware for Reflex Adapt classic-controller USB
-adapters. Every supported input and output mode fits in one firmware image, so
-changing controllers or hosts does not need a reflash.
+Unified firmware repository for the Reflex Adapt family (**Adapt Classic**,
+**Adapt Modern**, and **Adapt JVS**). All supported input and output modes
+share one codebase, so changing controllers or hosts does not need a reflash.
 
 - **Firmware:** the [Releases](https://github.com/misteraddons/reflex-io/releases)
-  page holds each tested UF2.
-- **Setup and manual:** [docs.misteraddons.com](https://docs.misteraddons.com/products/reflex-adapt/classic2usb/).
+  page holds each tested release package.
+- **Setup and manuals:** [docs.misteraddons.com](https://docs.misteraddons.com/products/reflex-adapt/).
 - **MiSTer:** [`reflex_adapt_manager.sh`](tools/release_assets/adapt-manager/mister/Scripts/Reflex_Adapt/reflex_adapt_manager.sh)
   installs firmware, rollbacks and mappings.
 - **Browser tool:** [`web/Adapt.html`](web/Adapt.html) changes settings, remaps
@@ -18,20 +18,36 @@ changing controllers or hosts does not need a reflash.
 
 ## About this repository
 
-Each release publishes the source of its tested UF2, with the MiSTer and browser
-tools. Development happens in a private repository, so this one has one commit
-for each release.
+Each release publishes the source of its tested firmware alongside the MiSTer
+and browser tools. Development happens in a private repository, so this one has
+one commit for each release.
 
 ## Building
 
 You need [PlatformIO](https://platformio.org/) and Git.
 
+**Adapt Classic (`classic2usb`):**
 ```bash
 pio run -e classic2usb
 ```
+Output: `.pio/build/classic2usb/firmware.uf2`.
 
-The UF2 is `.pio/build/classic2usb/firmware.uf2`. A build embeds its own date and
-time, so it won't match a released UF2 byte for byte.
+**Adapt JVS (`jvsio2usb`, Host mode: Cabinet → USB):**
+```bash
+pio run -e jvsio2usb
+```
+Output: `.pio/build/jvsio2usb/firmware.uf2`.
+
+**Adapt Modern (`modern2usb`, RP2040 + ESP32 pair):**
+```bash
+pio run -e modern2usb
+pio run -d firmware/targets/modern2usb/esp32/blueretro -e esp32-wroom-32d-blueretro
+```
+Outputs: `.pio/build/modern2usb/firmware.bin` (RP2040 updater),
+`.pio/build/modern2usb/firmware.uf2` (RP2040 BOOTSEL recovery), and
+`firmware/targets/modern2usb/esp32/blueretro/.pio/build/esp32-wroom-32d-blueretro/firmware.bin`
+(ESP32 updater). A build embeds its own date and time, so it won't match a
+released binary byte for byte.
 
 ## License
 

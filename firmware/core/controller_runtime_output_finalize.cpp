@@ -5,6 +5,7 @@
 
 #include "analog_calibration_state.h"
 #include "classic_analog_range.h"
+#include "controller_axis_roles.h"
 #include "controller_button_pressure.h"
 #include "controller_frame_state.h"
 #include "controller_output_cache_state.h"
@@ -22,6 +23,9 @@
 #include "../input/jaguar/input_jaguar_runtime_state.h"
 #include "../menu/menu_ui_state.h"
 #include "../output/output_runtime_state.h"
+#ifdef ENABLE_OUTPUT_JVS
+#include "../output/jvs/out_jvs.h"
+#endif
 #include "../platform/latency_service_mask.h"
 #include "../platform/runtime/platform_input_transform_runtime.h"
 #include "n64_output_helpers.h"
@@ -211,11 +215,12 @@ void cacheProcessedControllerOutputStateInternal() {
     const uint8_t dpad_mode = mixedSettings ? mixedSettings->dpad_mode : ::dpad_mode;
     const uint8_t stick_invert = mixedSettings ? mixedSettings->stick_invert : ::stick_invert;
 #endif
+    const auto output = get_effective_output_mode();
     uint32_t buttons = applyNintendoPositionButtonMap(
       applyZButtonOutputMode(frame.digital_buttons, frame),
       effectivePositionButtonMap(
         deviceMode,
-        get_effective_output_mode(),
+        output,
         is_nso_special_active(),
         button_map_mode));
 
@@ -224,10 +229,14 @@ void cacheProcessedControllerOutputStateInternal() {
     int16_t rx = frame.RX;
     int16_t ry = frame.RY;
 
-    const uint8_t effectiveDpadMode = effective_dpad_mode_for_sticks(
+    uint8_t effectiveDpadMode = effective_dpad_mode_for_sticks(
       std::strcmp(frame.controller_type_name, "Fishing") == 0 ? uint8_t(0) : dpad_mode,
       frame.HAS_ANALOG_STICK_MAIN,
       frame.HAS_ANALOG_STICK_AUX);
+#ifdef ENABLE_INPUT_DREAMCAST
+    const bool fishing = controllerIsDreamcastFishing(frame);
+    if (fishing) effectiveDpadMode = DPAD_MODE_DPAD;
+#endif
     if (effectiveDpadMode == DPAD_MODE_LEFT_STICK ||
         effectiveDpadMode == DPAD_MODE_RIGHT_STICK) {
       int16_t dpad_x = 0;
@@ -251,12 +260,29 @@ void cacheProcessedControllerOutputStateInternal() {
     post_remap_buttons[i] = buttons;
 
     if (stick_invert & 0x01) ly = -ly;
-    if (stick_invert & 0x02) ry = -ry;
+    bool invertRightY = (stick_invert & 0x02) != 0;
+#ifdef ENABLE_INPUT_DREAMCAST
+    if (fishing) invertRightY = false;
+#endif
+#ifdef ENABLE_INPUT_PSX
+    // Console senders still apply the saved inversion to their right stick.
+    if ((output == OUTPUT_HID || output == OUTPUT_MISTER) &&
+        controllerHasNotchedHandles(frame)) invertRightY = false;
+#endif
+    if (invertRightY) ry = -ry;
 
     post_output_lx[i] = lx;
     post_output_ly[i] = ly;
     post_output_rx[i] = rx;
     post_output_ry[i] = ry;
+#ifdef ENABLE_INPUT_DREAMCAST
+    if (fishing) {
+      const bool sendsAxes = output == OUTPUT_HID || output == OUTPUT_MISTER;
+      post_output_l2[i] = sendsAxes ? frame.motion_z + 128 : 0;
+      post_output_r2[i] = sendsAxes ? frame.reel_speed : 0;
+      continue;
+    }
+#endif
     post_output_l2[i] = outputCacheAnalogTriggersActive(frame) ? frame.ANALOG_L2 : 0;
     post_output_r2[i] = outputCacheAnalogTriggersActive(frame) ? frame.ANALOG_R2 : 0;
   }
@@ -319,6 +345,13 @@ void __not_in_flash_func(rebuildDigitalButtonsForOutputFrame)(bool applyRemap,
     }
   }
 
+#ifdef ENABLE_OUTPUT_JVS
+  // Consume cabinet navigation at its physical source so custom remaps and
+  // chords cannot also send a gameplay action from the same Start/Back press.
+  if (outputMode == OUTPUT_JVS) {
+    jvsOutput.prepareOperatorControls(menuOwned);
+  }
+#endif
 #if !defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
   if (applyTurbo && !latencyServiceDisabled(LATENCY_SERVICE_TURBO_TRANSFORM)) {
     applyTurboTransforms();
@@ -343,7 +376,12 @@ void __not_in_flash_func(applyAnalogCalibrationToConnectedInputs)() {
   }
   for (uint8_t i = 0; i < max_devices && i < MAX_USB_OUT; ++i) {
     controller_state_t& frame = controllerFrame(i);
-    if (frame.connected) {
+#ifdef ENABLE_INPUT_DREAMCAST
+    // A calibration saved for the pad on this port includes right-stick
+    // offsets. The rod's secondary pair measures acceleration.
+    if (controllerIsDreamcastFishing(frame)) continue;
+#endif
+    if (frame.connected && !controllerHasNotchedHandles(frame)) {
       applyAnalogCalibrationToReport(frame);
     }
   }

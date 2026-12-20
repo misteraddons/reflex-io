@@ -40,12 +40,14 @@ bool handleMenuSubmenus(bool btnChangeJustPressed, bool btnNavigateJustPressed,
     return true;
   }
 
+#if ADAPT_POLICY_OLED_GAMES
   if (handleGamesSubmenu(games_submenu_cursor, games_submenu_active,
       selected_visible, scroll_offset, bottom_right,
       ctrl.downJust, ctrl.upJust, ctrl.aJust, ctrl.rightJust, ctrl.bJust,
       btnNavigateJustPressed, btnChangeJustPressed)) {
     return true;
   }
+#endif
 
   if (handleOledSubmenu(
       selected_visible, scroll_offset, bottom_right,

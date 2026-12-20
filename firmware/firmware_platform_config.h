@@ -63,7 +63,7 @@
   #define HDMI_2_11 PIN_HDMI2_11
   #define HDMI_2_12 PIN_HDMI2_12
   #define HDMI_2_13 PIN_HDMI2_13
-#elif defined(PRODUCT_JVSIO2USB)
+#elif defined(PRODUCT_JVSIO2USB) || defined(ADAPT_BOARD_JVSIO2USB_V11)
   // JVSIO2USB has no HDMI controller headers. Keep the legacy symbol surface
   // for dormant compile units, but park it on otherwise unconnected board GPIOs
   // so nothing can overlap the real board signals.

@@ -83,6 +83,11 @@ struct Ps3NativeUsbState {
     return true;
   }
 
+  static bool isControllerPowerOff(const uint8_t* data, uint16_t size) {
+    const uint8_t disable[] = {0x42, 0x0b, 0x00, 0x00};
+    return size == sizeof(disable) && memcmp(data, disable, sizeof(disable)) == 0;
+  }
+
   static uint32_t rumbleDurationMs(uint8_t duration) {
     // Wired DS3 vibration captures fit about 18.7 ms/unit. Use an 18.75 ms
     // compatibility scale; this is measured behavior, not a Sony timing spec.

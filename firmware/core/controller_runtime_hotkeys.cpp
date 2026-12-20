@@ -58,6 +58,9 @@ const char* homeLabel(outputMode_t output) {
 
 bool routedPort(uint8_t port, outputMode_t output) {
   if (output == OUTPUT_SWITCH2PRO) return port == switch2pro_output_source_port();
+#if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
+  if (output == OUTPUT_ROTARY_MOUSE) return port < 2;
+#endif
   return port < get_max_output_for_mode(output);
 }
 
@@ -207,7 +210,15 @@ uint32_t __not_in_flash_func(physicalHotkeyButtonsForController)(uint8_t index) 
     return 0;
   }
 
-  return pre_transform_hotkey_buttons[index] & HOTKEY_ALLOWED_BUTTONS;
+  uint32_t allowed = HOTKEY_ALLOWED_BUTTONS;
+#ifdef ENABLE_INPUT_PSX
+  if (strcmp(frame.controller_type_name, "Densha de Go") == 0) {
+    // Power and brake handles hold Up+Down, Left/Right, Triangle and L1..R2 at
+    // rest; ignore lever bits so Hold Start still sends Home/OSD cleanly.
+    allowed &= (INPUT_START | INPUT_SELECT | INPUT_A | INPUT_B | INPUT_X);
+  }
+#endif
+  return pre_transform_hotkey_buttons[index] & allowed;
 }
 
 bool __not_in_flash_func(applyHeldVirtualButtonHotkey)(uint8_t index,
@@ -300,7 +311,8 @@ void __not_in_flash_func(updateHeldControllerHotkeysBeforeTransforms)() {
 #if defined(ADAPT_CAP_DIRECTIONAL_HOTKEYS)
   updateDirectionalHotkeys();
 #endif
-#if defined(ADAPT_PRIMARY_EGRESS_DB15)
+#if defined(ADAPT_PRIMARY_EGRESS_DB15) || defined(ADAPT_BRIDGE_USB_TO_JVS)
+  // Cabinet outputs have no Home or Capture input. Keep Start and its directions.
   return;
 #endif
   static HeldVirtualHotkeyState homeHotkeyState[MAX_USB_OUT];
@@ -504,7 +516,7 @@ bool __not_in_flash_func(virtualControllerHotkeysRequireService)() {
 #if defined(ADAPT_CAP_DIRECTIONAL_HOTKEYS)
   return true; // Detect presses AND releases even with all legacy flags off.
 #endif
-#if defined(ADAPT_PRIMARY_EGRESS_DB15)
+#if defined(ADAPT_PRIMARY_EGRESS_DB15) || defined(ADAPT_BRIDGE_USB_TO_JVS)
   return false;
 #endif
 #if ADAPT_POLICY_START_UP_COIN

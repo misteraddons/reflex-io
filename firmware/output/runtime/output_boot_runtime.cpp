@@ -13,6 +13,7 @@
 #include "../../firmware_platform_config.h"
 #include "../../input/runtime/input_adapter_runtime.h"
 #include "../../input/runtime/input_frame_runtime.h"
+#include "../../input/usb_bt_composite/usb_bt_output_routing.h"
 #include "../../input/autodetect/input_autodetect_benchmark.h"
 #include "../../input/autodetect/input_autodetect_runtime_state.h"
 #include "input_usb_identity_runtime.h"
@@ -27,10 +28,10 @@ namespace {
 auto_output_boot_state_t getAutoOutputBootStateFromScratch() {
   auto_output_boot_state_t bootState = {
     .autoOutputProbeBoot =
-      (configuredOutputMode == OUTPUT_AUTO) &&
+      is_auto_output_mode_selected() &&
       (watchdog_hw->scratch[AUTO_PROBE_SCRATCH_STAGE] != (uint32_t)AUTO_PROBE_GENERIC),
     .autoOutputResolvedBoot =
-      (configuredOutputMode == OUTPUT_AUTO) &&
+      is_auto_output_mode_selected() &&
       (watchdog_hw->scratch[AUTO_DETECT_SCRATCH_MAGIC] == AUTO_DETECT_MAGIC) &&
       (sanitizeRuntimeOutputMode((outputMode_t)(
           watchdog_hw->scratch[AUTO_DETECT_SCRATCH_STATE] & 0xFFu)) != OUTPUT_AUTO)
@@ -168,7 +169,12 @@ auto_output_boot_state_t restoreAutoOutputBootState() {
   auto_output_boot_state_t bootState = getAutoOutputBootStateFromScratch();
 
   if (configuredOutputMode == OUTPUT_AUTO) {
-    restoreDetectedAutoOutputModeAtBoot();
+    if (is_auto_output_mode_selected()) {
+      restoreDetectedAutoOutputModeAtBoot();
+    } else {
+      autoDetectProbeStage = AUTO_PROBE_GENERIC;
+      autoDetectState = AUTO_STATE_IDLE;
+    }
   } else {
     autoDetectProbeStage = AUTO_PROBE_GENERIC;
     autoDetectState = AUTO_STATE_IDLE;
@@ -208,6 +214,13 @@ uint8_t bootUsbSlotCountForModeAndInput(outputMode_t mode, DeviceEnum inputMode,
   if (mode == OUTPUT_KEYBOARD) {
     return get_max_output_for_mode(mode);
   }
+#ifdef ENABLE_INPUT_USB_BT
+  if (inputMode == RZORD_USB && usbBtUsesSinglePlayerOutput(mode)) {
+    // All connected sources need the normal transforms, even though only the
+    // active source has a USB interface.
+    return portCount;
+  }
+#endif
   if (mode == OUTPUT_SWITCH2PRO) {
     // One USB player, driven by the earliest connected port. Every frame stays
     // prepared, as for Remote, so a lone P2 gets remaps and menu capture. The
@@ -271,7 +284,7 @@ outputMode_t finalizeBootOutputMode() {
 void connectConfiguredOutputUsb() {
   #ifdef ADAPT_OUTPUT_USB_DEVICE
   if (!productOutputTransportAllowsUsbConnect()) return;
-  #ifdef ENABLE_OUTPUT_JVS
+  #if defined(ENABLE_OUTPUT_JVS) && !defined(ADAPT_CAP_JVS_DUAL_ROLE)
   if (outputMode != OUTPUT_JVS)
   #endif
   {

@@ -37,7 +37,7 @@ inline uint8_t pointerMouseEncodeConfig(PointerMouseSource source,
       pointerMouseSanitizeSpeed(speed));
 }
 
-// The Mouse output reads Off as the left stick, so Off keeps a chosen speed:
+// Off keeps a chosen speed:
 // the marker and speed with no source bits, which every reader decodes as
 // Off. Off at the default speed stays 0, as before.
 inline uint8_t pointerMouseEncodeConfigKeepingSpeed(PointerMouseSource source,

@@ -9,6 +9,7 @@
 #include "psx_negcon_spinner.h"
 #include "psx_fishing_capture.h"
 #include "psx_fishing_reel.h"
+#include "psx_densha_de_go.h"
 #include "../../core/settings_store.h"
 #include "../../menu/menu_runtime_state.h"
 #include "../../platform/display_runtime_state.h"
@@ -53,6 +54,8 @@ const input_psx_config_t input_psx_config[] = {
 static constexpr uint16_t PSX_MEMCARD_FRAME_SIZE = 128;
 static constexpr uint16_t PSX_MEMCARD_FRAME_COUNT = 1024;
 static constexpr uint8_t PSX_MEMCARD_SLOTS_PER_PORT = 4;
+// Set at power-up and cleared by a successful write on cards that support it.
+static constexpr uint8_t PSX_MEMCARD_FLAG_NEW_CARD = 0x08;
 
 struct PSXMemoryCardInfo {
   bool present = false;
@@ -83,6 +86,7 @@ enum class PSXMemoryCardBlockResult {
   CHECKSUM_ERROR,
   READ_ERROR,
   WRITE_ERROR,
+  CARD_CHANGED,
 };
 
 void psxMemoryCardBridgeNoteActivity(uint16_t holdMs = 250, uint8_t portMask = 0x03);
@@ -167,6 +171,8 @@ class RZInputPSX : public RZInputModule {
       static constexpr uint32_t BEATMANIA_TURN_STEP_MS = 120;
       bool isWaiwai { false };
       bool isDancePad[logical_slots] { false };
+      bool isDenshaDeGo[logical_slots] { false };
+      psx_densha::State denshaState[logical_slots];
       // Up+Down without Left+Right must stay held for DANCE_PAD_ARM_HOLD_MS
       // before a port becomes a Dance Pad, so a leverless pad rolling between
       // Up and Down, or one bad reply, does not latch it. 150 ms is a
@@ -288,11 +294,10 @@ class RZInputPSX : public RZInputModule {
                                uint8_t addressOverride = 0x00);
     // `flag`, when given, receives the card's FLAG byte from the transfer.
     PSXMemoryCardBlockResult readPSXMemoryCardFrame(uint8_t port, uint8_t slot, uint16_t frame, uint8_t* buffer,
-                                                    uint8_t* flag = nullptr);
+                                                    uint8_t* flag = nullptr, bool holdPolling = true);
     PSXMemoryCardBlockResult writePSXMemoryCardFrame(uint8_t port, uint8_t slot, uint16_t frame, const uint8_t* buffer,
-                                                     uint8_t* flag = nullptr);
-    // A multitap on this physical port addresses four card slots.
-    bool multitapOnPort(uint8_t port) const { return multitapPhysicalPresent && multitapPhysicalPort == port; }
+                                                     uint8_t* flag = nullptr, bool holdPolling = true,
+                                                     bool rejectNewCard = false);
     void printDebugStatus(Print& out) const;
     void printDebugProbe(Print& out);
     // PSXDIAG: per-port /ACK timing, last raw reply and stick-change counts

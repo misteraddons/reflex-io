@@ -18,6 +18,9 @@
 #include "menu_runtime_state.h"
 #include "menu_ui_state.h"
 #include "menu_working_state.h"
+#if defined(ADAPT_CAP_JVS_DUAL_ROLE)
+#include "../features/jvs_dual_role/jvs_dual_role_runtime.h"
+#endif
 
 namespace {
 
@@ -82,13 +85,17 @@ bool should_hide_menu_item(menu_item_enum item) {
   if (item == menu_item_ok_back) {
     return !settingSupportedOnProduct(SettingId::MenuOkBack);
   }
-#ifdef PRODUCT_JVSIO2USB
+#if defined(ADAPT_CAP_JVS_DUAL_ROLE)
+  if (item == menu_item_jvs_status) return !jvsDualRoleIsMaster();
+#elif defined(ADAPT_CAP_JVS_INPUT_STATUS)
   if (item == menu_item_jvs_status) return false;
 #else
   if (item == menu_item_jvs_status) return true;
 #endif
-#if defined(ADAPT_BRIDGE_JVS_TO_USB)
+#if defined(ADAPT_CAP_JVS_MASTER_INGRESS)
   if (item == menu_item_jvs_panel) return true;
+#endif
+#if defined(ADAPT_CAP_JVS_INPUT_STATUS)
   // Quick Analog Setup owns controls testing; JVS Status opens axis diagnostics.
   if (item == menu_item_analog_test) return true;
 #endif
@@ -138,10 +145,9 @@ bool should_hide_menu_item(menu_item_enum item) {
       is_mode_specific_setting(item)) {
     return true;
   }
-#if !ADAPT_POLICY_USB_BT_OUTPUT_SETTINGS
-  // No Bluetooth output in this image, so nothing to choose.
+  // USB/BT output transport is Quick-only (like Output mode); System Settings
+  // owns device-wide Bluetooth pairing/bond/sleep and host preferences.
   if (item == menu_item_output_transport) return true;
-#endif
 #else
   if (item == menu_item_players ||
       item == menu_item_controller_leds ||
@@ -215,7 +221,7 @@ bool should_hide_menu_item(menu_item_enum item) {
     case menu_item_stick_invert:
       return !input_has_analog();
     case menu_item_analog_test:
-#ifdef PRODUCT_JVSIO2USB
+#if defined(ADAPT_CAP_JVS_INPUT_STATUS)
       return false;
 #else
       return !menuModeHasLiveAnalogDiagnostic(menu_input);

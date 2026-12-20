@@ -1,0 +1,244 @@
+{
+  "schema_version": 2,
+  "products": {
+    "classic2usb": {
+      "macro": "PRODUCT_CLASSIC2USB",
+      "platformio_env": "classic2usb",
+      "ingress": "ADAPT_PRIMARY_INGRESS_RETRO",
+      "egress": "ADAPT_PRIMARY_EGRESS_USB_HOST",
+      "bridge": "ADAPT_BRIDGE_CLASSIC_TO_USB",
+      "hardware_status": "defined",
+      "release_eligible": true,
+      "hardware_capabilities": [
+        "oled", "buzzer", "mode_button", "usb_host_stack"
+      ],
+      "required_pins": [
+        "PIN_MODE_BTN", "PIN_OLED_SDA", "PIN_OLED_SCL",
+        "PIN_HDMI1_01", "PIN_HDMI2_13"
+      ],
+      "settings_groups": [
+        "base", "display", "buzzer", "usb_output", "retro", "rotary",
+        "classic_merge", "usb_drive", "mister_status", "fixed_start_shortcuts"
+      ],
+      "checks": [["{python}", "tools/run_release_checks.py"], ["{python}", "tools/test_negcon_dinput_gain.py"]],
+      "post_build_checks": [
+        ["{python}", "tools/test_classic2usb_link_isolation.py"],
+        ["{python}", "tools/test_classic2usb_flash_reservation.py"]
+      ]
+    },
+    "modern2usb": {
+      "macro": "PRODUCT_MODERN2USB",
+      "platformio_env": "modern2usb",
+      "ingress": "ADAPT_PRIMARY_INGRESS_USB_DEVICE",
+      "egress": "ADAPT_PRIMARY_EGRESS_USB_HOST",
+      "bridge": "ADAPT_BRIDGE_USB_TO_USB",
+      "hardware_status": "defined",
+      "release_eligible": true,
+      "hardware_capabilities": [
+        "oled", "buzzer", "rgb_led", "mode_button", "reset_button",
+        "debug_uart", "usb_host_stack", "usb_auth_sidecar",
+        "onboard_usb_hub", "esp32_bridge"
+      ],
+      "required_pins": [
+        "PIN_MODE_BTN", "PIN_OLED_SDA", "PIN_OLED_SCL",
+        "PIN_USB_HOST_DP_DEFAULT", "PIN_ESP32_SPI_MISO",
+        "PIN_RGB_LED", "PIN_BUZZER"
+      ],
+      "settings_groups": [
+        "base", "display", "buzzer", "led", "usb_output", "usb_transport", "bt_sleep",
+        "classic_merge"
+      ],
+      "deployment": {
+        "rp2040_environment": "modern2usb",
+        "debug_environments": ["modern2usb_output_trial", "modern2usb_bt_output_bench", "modern2usb_x360_trace", "modern2usb_x360_poll", "modern2usb_x360_compare"],
+        "protocol_id": "MODERN2USB",
+        "base_vid": 5840,
+        "base_pid": 5216,
+        "legacy_base_pids": [5366],
+        "manifest_product": 1,
+        "manifest_mcu": 1,
+        "manifest_layout": 2,
+        "filesystem_size": 688128,
+        "maximum_image_size": 655360,
+        "esp32_transport": "rp2040_uart"
+      },
+      "checks": [
+        ["{python}", "tools/test_modern2usb_regressions.py", "--storage"],
+        ["{python}", "tools/test_ps_auth_sidecar.py"],
+        ["{python}", "tools/test_output_autodetect_runtime.py"],
+        ["{python}", "tools/test_menu_open_delivery.py"],
+        ["{python}", "tools/test_turbo_press_phase.py"]
+      ],
+      "post_build_checks": [
+        ["{python}", "tools/verify_modern2usb_update_artifact.py",
+         "--firmware", ".pio/build/modern2usb/firmware.bin",
+         "--linker", ".pio/build/modern2usb/memmap_default.ld",
+         "--uf2", ".pio/build/modern2usb/firmware.uf2"]
+      ]
+    },
+    "jvsio2usb": {
+      "macro": "PRODUCT_JVSIO2USB",
+      "platformio_env": "jvsio2usb",
+      "ingress": "ADAPT_PRIMARY_INGRESS_JVS",
+      "egress": "ADAPT_PRIMARY_EGRESS_USB_HOST",
+      "bridge": "ADAPT_BRIDGE_JVS_TO_USB",
+      "hardware_status": "defined",
+      "release_eligible": true,
+      "hardware_capabilities": [
+        "oled", "buzzer", "rgb_led", "mode_button", "reset_button", "debug_uart",
+        "usb_host_stack", "usb_auth_sidecar", "latency_harness"
+      ],
+      "required_pins": [
+        "PIN_MODE_BTN", "PIN_RESET_BTN", "PIN_OLED_SDA", "PIN_OLED_SCL",
+        "PIN_JVS_SENSE", "PIN_JVS_DE", "PIN_JVS_TX", "PIN_JVS_RX",
+        "PIN_USB_HOST_DP_DEFAULT", "PIN_BUZZER"
+      ],
+      "settings_groups": ["base", "display", "buzzer", "usb_output", "jvs"],
+      "checks": [
+        ["{python}", "tools/test_jvs_analog_policy.py"],
+        ["{python}", "tools/test_jvs_analog_storage.py"],
+        ["{python}", "tools/test_jvs_panel_map.py"],
+        ["{python}", "tools/test_jvsio2usb_system_menu.py"],
+        ["{python}", "tools/test_quick_menu_header.py"],
+        ["{python}", "tools/test_bounce_screensaver.py"],
+        ["{python}", "tools/test_idle_peripheral_activity.py", "--case", "jvs"],
+        ["{python}", "tools/test_jvs_panel_detect.py"],
+        ["{python}", "tools/test_jvs_remap_rows.py"],
+        ["{python}", "tools/test_adapt_arcade_panel.py"],
+        ["{python}", "host_tests/test_jvs_runtime_guards.py"],
+        ["{python}", "host_tests/test_jvs_multiboard_routing.py"],
+        ["{python}", "host_tests/test_jvs_analog_characterize.py"],
+        ["{python}", "host_tests/test_jvs_webhid_characterize.py"],
+        ["{python}", "tools/test_jvsio2usb_regressions.py"],
+        ["{python}", "tools/test_settings_journal.py"],
+        ["{python}", "tools/test_ps_auth_sidecar.py"],
+        ["{python}", "tools/test_output_autodetect_runtime.py"],
+        ["{python}", "tools/test_out_report_queue.py"],
+        ["{python}", "tools/test_jvs_deferred_saves.py"],
+        ["{python}", "tools/test_turbo_press_phase.py"],
+        ["{python}", "tools/test_menu_open_delivery.py"],
+        ["{python}", "tools/test_jvs_frame_reenumeration.py"],
+        ["{python}", "tools/test_adapt_manager_updater.py"]
+      ],
+      "post_build_checks": [
+        ["{python}", "tools/test_classic2usb_flash_reservation.py",
+         "--elf", ".pio/build/jvsio2usb/firmware.elf"],
+        ["{python}", "tools/verify_jvs_image_identity.py",
+         ".pio/build/jvsio2usb/firmware.uf2"]
+      ]
+    },
+    "usb2db15": {
+      "macro": "PRODUCT_USB2DB15",
+      "platformio_env": "usb2db15",
+      "ingress": "ADAPT_PRIMARY_INGRESS_USB_DEVICE",
+      "egress": "ADAPT_PRIMARY_EGRESS_DB15",
+      "bridge": "ADAPT_BRIDGE_USB_TO_DB15",
+      "hardware_status": "defined",
+      "release_eligible": true,
+      "hardware_capabilities": [
+        "oled", "mode_button", "reset_button", "rgb_led", "usb_host_stack"
+      ],
+      "required_pins": [
+        "PIN_MODE_BTN", "PIN_RESET_BTN", "PIN_OLED_SDA", "PIN_OLED_SCL",
+        "PIN_RGB_LED", "PIN_RGB_LED_COUNT", "PIN_TUSB_ID",
+        "PIN_USB2DB15_5V_SENSE", "PIN_DB15_UP", "PIN_DB15_DOWN",
+        "PIN_DB15_LEFT", "PIN_DB15_RIGHT", "PIN_DB15_B1", "PIN_DB15_B2",
+        "PIN_DB15_B3", "PIN_DB15_B4", "PIN_DB15_B5", "PIN_DB15_B6",
+        "PIN_DB15_START", "PIN_DB15_COIN"
+      ],
+      "settings_groups": ["base", "display", "led", "usb2db15"],
+      "checks": [
+        ["{python}", "tools/test_boot_bootloader_hold.py"],
+        ["{python}", "tools/test_quick_menu_header.py"],
+        ["{python}", "tools/test_usb2db15_workflow.py"],
+        ["{python}", "tools/test_dinput_direction_wizard.py"],
+        ["{python}", "tools/test_dinput_trigger_save_message.py"],
+        ["{python}", "tools/test_usb2db15_mapping_export.py"],
+        ["{python}", "tools/test_usb2db15_exact_map_contribution.py"],
+        ["{python}", "tools/test_sdl_gamecontrollerdb.py"],
+        ["{python}", "tools/test_sdl_controller_catalog.py"],
+        ["{python}", "tools/test_sdl_export_button_names.py"],
+        ["{python}", "tools/test_hid_signature_family.py"],
+        ["{python}", "tools/test_usb2db15_emulator.py"],
+        ["{python}", "tools/test_usb2db15_test_log.py"],
+        ["{python}", "tools/test_settings_journal.py"],
+        ["{python}", "tools/test_all_settings_flash_sweep.py", "--product", "usb2db15"],
+        ["{python}", "tools/test_usb2db15_settingsbench.py"],
+        ["{python}", "tools/test_usb2db15_setup_navigation.py"],
+        ["{python}", "tools/test_digital_stick.py"],
+        ["{python}", "tools/test_usb2db15_player_tuning.py"],
+        ["{python}", "tools/test_usb2db15_saved_profile.py"],
+        ["{python}", "tools/test_usb2db15_profile_flow.py"],
+        ["{python}", "tools/test_usb2db15_arcade_assignment_capture.py"],
+        ["{python}", "tools/test_usb2db15_learned_mapping.py"],
+        ["{python}", "tools/test_oled_usb2db15_home.py"],
+        ["{python}", "tools/test_usb2db15_oled_redraw.py"],
+        ["{python}", "tools/test_usb2db15_output_preview.py"],
+        ["{python}", "tools/test_usb2db15_trigger_promotion.py"],
+        ["{python}", "tools/test_usb2db15_session_flow.py"],
+        ["{python}", "tools/test_usb2db15_menu_ownership.py"],
+        ["{python}", "tools/test_usb2db15_reuse_save_offer.py"],
+        ["{python}", "tools/test_usb2db15_profile_fits_mode.py"],
+        ["{python}", "tools/test_usb2db15_tournament_restart.py"],
+        ["{python}", "tools/test_usb2db15_resume_other_controller.py"],
+        ["{python}", "tools/test_usb2db15_reconnect.py"],
+        ["{python}", "tools/test_usb2db15_teach_continuation.py"],
+        ["{python}", "tools/test_usb2db15_quick_remap_rows.py"],
+        ["{python}", "tools/test_usb2db15_usb_probe.py"],
+        ["{python}", "tools/test_usb2db15_usb_fault.py"],
+        ["{python}", "tools/test_usb2db15_tester.py"],
+        ["{python}", "tools/test_native_host_sequence_recovery.py"],
+        ["{python}", "tools/test_usb2db15_game_database.py"],
+        ["{python}", "tools/test_turbo_timing.py"],
+        ["{python}", "tools/test_out_report_queue.py"]
+      ],
+      "post_build_checks": [
+        ["{python}", "tools/test_usb2db15_mapping_export.py", "--layout-only"],
+        ["{python}", "tools/test_usb2db15_tester.py",
+         "--elf", ".pio/build/usb2db15/firmware.elf"]
+      ]
+    },
+    "usb2naomi": {
+      "macro": "PRODUCT_USB2NAOMI",
+      "platformio_env": "usb2naomi",
+      "ingress": "ADAPT_PRIMARY_INGRESS_USB_DEVICE",
+      "egress": "ADAPT_PRIMARY_EGRESS_MAPLE",
+      "bridge": "ADAPT_BRIDGE_USB_TO_MAPLE",
+      "hardware_status": "development",
+      "release_eligible": false,
+      "hardware_capabilities": ["usb_host_stack", "maple_port"],
+      "required_pins": [
+        "PIN_MAPLE_PLAYER", "PIN_MAPLE_SENSE", "PIN_MAPLE_A", "PIN_MAPLE_B",
+        "PIN_USB_VBUS_ENABLE", "PIN_USB_VBUS_FAULT", "PIN_USB_VBUS_ADC", "PIN_MAPLE_STATUS_LED"
+      ],
+      "settings_groups": ["base"],
+      "checks": [["{python}", "tools/test_usb2naomi.py"]]
+    },
+    "usb2classic": {
+      "macro": "PRODUCT_USB2CLASSIC",
+      "platformio_env": "usb2classic_stub",
+      "ingress": "ADAPT_PRIMARY_INGRESS_USB_DEVICE",
+      "egress": "ADAPT_PRIMARY_EGRESS_CLASSIC_CONSOLE",
+      "bridge": "ADAPT_BRIDGE_USB_TO_CLASSIC",
+      "hardware_status": "undefined",
+      "release_eligible": false,
+      "hardware_capabilities": [],
+      "required_pins": [],
+      "settings_groups": [],
+      "checks": []
+    },
+    "classic2classic": {
+      "macro": "PRODUCT_CLASSIC2CLASSIC",
+      "platformio_env": "classic2classic_stub",
+      "ingress": "ADAPT_PRIMARY_INGRESS_RETRO",
+      "egress": "ADAPT_PRIMARY_EGRESS_CLASSIC_CONSOLE",
+      "bridge": "ADAPT_BRIDGE_CLASSIC_TO_CLASSIC",
+      "hardware_status": "undefined",
+      "release_eligible": false,
+      "hardware_capabilities": [],
+      "required_pins": [],
+      "settings_groups": [],
+      "checks": []
+    }
+  }
+}

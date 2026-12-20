@@ -5,7 +5,10 @@
 
 #include "../output_mode.h"
 
-// Builds leave this signer out unless it is set to 1.
+// The Mayflash MagicBoots S5 signer is not supported: the PS5 challenges it
+// only after a power cycle that follows its pairing write, which Modern2USB's
+// hub cannot give (owner, 2026-11-22). The code stays; builds leave it out
+// unless this is set to 1.
 #ifndef PS_AUTH_S5_PS5_PROVIDER
 #define PS_AUTH_S5_PS5_PROVIDER 0
 #endif
@@ -75,8 +78,8 @@ struct PsAuthDongleStatus {
   uint32_t ps5_inflight_age_us;
 };
 
-// This signer answers as a DualSense, so the console must see that identity
-// and its feature reads go to the dongle live.
+// The Mayflash MagicBoots S5 signs as a DualSense, so the console must see
+// the DualSense identity and its feature reads go to the dongle live.
 enum PsAuthS5ProxyResult : uint8_t {
   PS_AUTH_S5_PROXY_PENDING = 0,
   PS_AUTH_S5_PROXY_READY = 1,
@@ -96,7 +99,7 @@ void ps_auth_dongle_ps5_identity_presented(bool dualsense);
 bool ps_auth_dongle_s5_proxy_start(uint8_t report_id, uint16_t len);
 uint8_t ps_auth_dongle_s5_proxy_poll(uint8_t* buffer, uint16_t* len);
 void ps_auth_dongle_s5_proxy_cancel();
-// 0 idle, 1-7 starting up, 8 ready, 9 failed.
+// 0 idle, 1-7 starting up, 8 ready, 9 failed (mayflash_s5_sidecar.inc).
 uint8_t ps_auth_dongle_s5_phase();
 // One "PSAUTH S5 ..." status line, without the line ending.
 size_t ps_auth_dongle_s5_format_status(char* buffer, size_t size);

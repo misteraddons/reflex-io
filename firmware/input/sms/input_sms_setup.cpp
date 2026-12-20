@@ -21,7 +21,9 @@ RZInputSms::~RZInputSms() {
     if (!physical_port_enabled(p)) continue;
     const input_sms_config_t& pins = input_sms_config[p];
     if (isJPC) pinMode(pins.tr, INPUT_PULLUP);
-    if (sportsPad[p].active) pinMode(pins.th, INPUT_PULLUP);
+    if (sportsPad[p].active || smsPaddle[p].kind == sms_paddle::Kind::Export) {
+      pinMode(pins.th, INPUT_PULLUP);
+    }
   }
 }
 
@@ -90,8 +92,12 @@ void RZInputSms::setup() {
     drivingPosition[p] = DRIVING_FALLBACK_CENTER;
     paddleDivider[p].reset();
     drivingActive[p] = false;
+    const uint32_t nowUs = micros();
     sportsPad[p] = {};
-    sportsPad[p].dueUs = micros() + sms_sports_pad::kProbeIntervalUs;
+    sportsPad[p].dueUs = nowUs + sms_sports_pad::kProbeIntervalUs;
+    smsPaddle[p] = {};
+    smsPaddle[p].dueUs = nowUs + sms_paddle::kInitialProbeDelayUs;
+    lastThDriveUs[p] = nowUs - sms_paddle::kThGuardUs;
   }
 }
 

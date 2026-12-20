@@ -93,7 +93,7 @@ const char* optionLabel(Step step, uint8_t index) {
 
 const char* promptFor(Step step) {
   switch (step) {
-    case StepOkBack: return "Menu OK button";
+    case StepOkBack: return "OLED OK button";
     case StepBrightness: return "Screen brightness";
     case StepSound: return "Sound";
     case StepIdleTimer: return "Screen idle after";

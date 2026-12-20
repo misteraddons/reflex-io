@@ -62,6 +62,145 @@ uint16_t readSmsSportsPadPacket(const input_sms_config_t& pins) {
   return packet;
 }
 
+bool waitForSmsPinLevel(uint8_t pin, uint8_t targetLevel, uint32_t timeoutUs) {
+  const uint32_t startUs = micros();
+  while (readSmsPin(pin) != targetLevel) {
+    if (static_cast<uint32_t>(micros() - startUs) >= timeoutUs) return false;
+    delayMicroseconds(sms_paddle::kPollStepUs);
+  }
+  return true;
+}
+
+// Detect and sample an HPD-200 Japanese SMS Paddle via its ~8 kHz TR clock.
+// Does not drive TH. Requires kHpdDetectEdges consecutive valid half-periods
+// and returns a strictly consecutive (TR low -> TR high) nibble pair.
+bool probeSmsHpd200Paddle(const input_sms_config_t& pins, uint8_t& outPos) {
+  uint8_t level = readSmsPin(pins.tr);
+  const uint32_t firstStart = micros();
+  while (readSmsPin(pins.tr) == level) {
+    if (static_cast<uint32_t>(micros() - firstStart) >= sms_paddle::kHpdFirstEdgeTimeoutUs) {
+      return false;
+    }
+    delayMicroseconds(sms_paddle::kPollStepUs);
+  }
+  level = (level == LOW) ? HIGH : LOW;
+  uint32_t lastEdgeUs = micros();
+  uint8_t lowNibble = 0;
+  bool haveLow = false;
+  bool havePair = false;
+  uint8_t pairPos = 0;
+
+  for (uint8_t edge = 0; edge < sms_paddle::kHpdDetectEdges; ++edge) {
+    delayMicroseconds(sms_paddle::kNibbleSettleUs);
+    const uint8_t sampled = readSmsLines(pins);
+    if (level == LOW) {
+      lowNibble = sampled;
+      haveLow = true;
+    } else if (haveLow) {
+      pairPos = sms_paddle::combineNibbles(lowNibble, sampled);
+      havePair = true;
+    }
+    while (readSmsPin(pins.tr) == level) {
+      if (static_cast<uint32_t>(micros() - lastEdgeUs) >= sms_paddle::kHpdEdgeTimeoutUs) {
+        return false;
+      }
+      delayMicroseconds(sms_paddle::kPollStepUs);
+    }
+    const uint32_t nowUs = micros();
+    const uint32_t halfUs = nowUs - lastEdgeUs;
+    if (!sms_paddle::isHpdHalfPeriodValid(halfUs)) return false;
+    lastEdgeUs = nowUs;
+    level = (level == LOW) ? HIGH : LOW;
+  }
+  if (!havePair && level == HIGH && haveLow) {
+    delayMicroseconds(sms_paddle::kNibbleSettleUs);
+    pairPos = sms_paddle::combineNibbles(lowNibble, readSmsLines(pins));
+    havePair = true;
+  }
+  if (!havePair) return false;
+  outPos = pairPos;
+  return true;
+}
+
+// Sample an already-identified HPD-200 paddle on a falling->rising TR cycle.
+bool readSmsHpd200Paddle(const input_sms_config_t& pins, uint8_t& outPos) {
+  if (!waitForSmsPinLevel(pins.tr, HIGH, sms_paddle::kHpdEdgeTimeoutUs)) return false;
+  if (!waitForSmsPinLevel(pins.tr, LOW, sms_paddle::kHpdEdgeTimeoutUs)) return false;
+  const uint32_t lowEdgeUs = micros();
+  delayMicroseconds(sms_paddle::kNibbleSettleUs);
+  const uint8_t lowNibble = readSmsLines(pins);
+  if (!waitForSmsPinLevel(pins.tr, HIGH, sms_paddle::kHpdEdgeTimeoutUs)) return false;
+  const uint32_t halfUs = micros() - lowEdgeUs;
+  if (!sms_paddle::isHpdHalfPeriodValid(halfUs)) return false;
+  delayMicroseconds(sms_paddle::kNibbleSettleUs);
+  const uint8_t highNibble = readSmsLines(pins);
+  outPos = sms_paddle::combineNibbles(lowNibble, highNibble);
+  return true;
+}
+
+// Probe or sample an Export SMS Paddle: TH falling edge triggers conversion
+// and presents the low nibble with TR mirroring TH low; TH rising edge
+// presents the high nibble with TR mirroring TH high.
+// On failure, completes a second TH low->high pair so any attached Sports Pad
+// returns cleanly to phase 0 without a mid-packet timeout.
+bool readSmsExportPaddle(const input_sms_config_t& pins, bool active,
+                         uint8_t& outLow, uint8_t& outHigh,
+                         uint16_t& outRecoveryPacket, bool& outDidRecovery,
+                         bool& outDroveTh) {
+  outDidRecovery = false;
+  outRecoveryPacket = 0;
+  outDroveTh = false;
+
+  if (!active) {
+    if (readSmsPin(pins.tr) != HIGH) return false;
+  } else {
+    if (!waitForSmsPinLevel(pins.tr, HIGH, sms_paddle::kExportHandshakeTimeoutUs)) return false;
+  }
+
+  outDroveTh = true;
+  driveSmsTh(pins.th, false);
+  const bool trWentLow = waitForSmsPinLevel(pins.tr, LOW, sms_paddle::kExportHandshakeTimeoutUs);
+  if (trWentLow) {
+    delayMicroseconds(sms_paddle::kNibbleSettleUs);
+    const uint8_t lowNibble = readSmsLines(pins);
+    driveSmsTh(pins.th, true);
+    const bool trWentHigh = waitForSmsPinLevel(pins.tr, HIGH, sms_paddle::kExportHandshakeTimeoutUs);
+    if (trWentHigh) {
+      delayMicroseconds(sms_paddle::kNibbleSettleUs);
+      outLow = lowNibble;
+      outHigh = readSmsLines(pins);
+      if (!active) releaseSmsTh(pins.th);
+      return true;
+    }
+    const uint8_t n1 = readSmsLines(pins);
+    driveSmsTh(pins.th, false);
+    delayMicroseconds(sms_paddle::kExportRecoveryWaitUs);
+    const uint8_t n2 = readSmsLines(pins);
+    driveSmsTh(pins.th, true);
+    delayMicroseconds(sms_paddle::kExportRecoveryWaitUs);
+    const uint8_t n3 = readSmsLines(pins);
+    if (!active) releaseSmsTh(pins.th);
+    outRecoveryPacket = static_cast<uint16_t>((lowNibble << 12) | (n1 << 8) | (n2 << 4) | n3);
+    outDidRecovery = true;
+    return false;
+  }
+
+  const uint8_t n0 = readSmsLines(pins);
+  driveSmsTh(pins.th, true);
+  delayMicroseconds(sms_paddle::kExportRecoveryWaitUs);
+  const uint8_t n1 = readSmsLines(pins);
+  driveSmsTh(pins.th, false);
+  delayMicroseconds(sms_paddle::kExportRecoveryWaitUs);
+  const uint8_t n2 = readSmsLines(pins);
+  driveSmsTh(pins.th, true);
+  delayMicroseconds(sms_paddle::kExportRecoveryWaitUs);
+  const uint8_t n3 = readSmsLines(pins);
+  if (!active) releaseSmsTh(pins.th);
+  outRecoveryPacket = static_cast<uint16_t>((n0 << 12) | (n1 << 8) | (n2 << 4) | n3);
+  outDidRecovery = true;
+  return false;
+}
+
 }  // namespace
 
 void __not_in_flash_func(RZInputSms::stageWebhidRawData)(uint8_t state, uint8_t select, uint8_t runCombo,
@@ -105,8 +244,17 @@ bool __not_in_flash_func(RZInputSms::poll)() {
 
     if (!isJPC) {
       const uint32_t nowUs = micros();
-      if (static_cast<int32_t>(nowUs - sportsPad[port].dueUs) >= 0) {
-        serviceSportsPad(port, nowUs);
+      if (!sportsPad[port].active &&
+          static_cast<int32_t>(nowUs - smsPaddle[port].dueUs) >= 0) {
+        serviceSmsPaddle(port, nowUs);
+      }
+      if (smsPaddle[port].active()) {
+        drivingStep[port] = 0;
+        continue;
+      }
+      const uint32_t afterPaddleUs = micros();
+      if (static_cast<int32_t>(afterPaddleUs - sportsPad[port].dueUs) >= 0) {
+        serviceSportsPad(port, afterPaddleUs);
       }
       if (sportsPad[port].active) {
         drivingStep[port] = 0;
@@ -259,6 +407,169 @@ void __attribute__((noinline)) RZInputSms::queueDrivingMotion(outputMode_t outpu
   }
 }
 
+// Runs from flash when a port's next SMS Paddle probe or read is due.
+// Detects HPD-200 (~8 kHz TR clock) first without driving TH, then Export
+// SMS Paddle (TH -> TR mirror handshake). Once active, samples at 250 Hz,
+// debounces TL onto button A, and maps the 8-bit position to LX and paddle.
+void __attribute__((noinline)) RZInputSms::serviceSmsPaddle(uint8_t port, uint32_t nowUs) {
+  using namespace sms_paddle;
+  if (port >= input_ports || port >= MAX_USB_OUT || !physical_port_enabled(port)) return;
+  if (sportsPad[port].active) return;
+
+  SmsPaddlePort& paddle = smsPaddle[port];
+  const input_sms_config_t& pins = input_sms_config[port];
+  controller_state_t& frame = inputFrame(port);
+
+  if (!paddle.active()) {
+    if (sportsPad[port].confirm > 0) {
+      paddle.dueUs = nowUs + kThGuardUs;
+      return;
+    }
+
+    sms_paddle::Kind detected = sms_paddle::Kind::None;
+    uint8_t sampledPos = 128;
+
+    if (probeSmsHpd200Paddle(pins, sampledPos)) {
+      detected = sms_paddle::Kind::Hpd200;
+    } else if (static_cast<uint32_t>(micros() - lastThDriveUs[port]) >= kThGuardUs) {
+      uint8_t lo = 0;
+      uint8_t hi = 0;
+      uint16_t recoveryPacket = 0;
+      bool didRecovery = false;
+      bool droveTh = false;
+      const bool ok = readSmsExportPaddle(pins, false, lo, hi, recoveryPacket, didRecovery, droveTh);
+      if (droveTh) lastThDriveUs[port] = micros();
+      if (didRecovery) {
+        sportsPad[port].tail = sms_sports_pad::padLikePacket(recoveryPacket)
+                                   ? sms_sports_pad::kNoTail
+                                   : static_cast<uint8_t>(recoveryPacket & 0x0F);
+      }
+      if (ok && !isGenesisStartLikePair(lo, hi)) {
+        detected = sms_paddle::Kind::Export;
+        sampledPos = combineNibbles(lo, hi);
+      }
+    } else {
+      paddle.dueUs = lastThDriveUs[port] + kThGuardUs;
+      return;
+    }
+
+    if (detected == sms_paddle::Kind::None) {
+      paddle.candidate = sms_paddle::Kind::None;
+      paddle.confirm = 0;
+      paddle.dueUs = micros() + kProbeIntervalUs;
+      return;
+    }
+
+    if (paddle.candidate != detected) {
+      paddle.candidate = detected;
+      paddle.confirm = 1;
+      paddle.dueUs = micros() + kPacketIntervalUs;
+      return;
+    }
+
+    paddle.dueUs = micros() + kPacketIntervalUs;
+    if (++paddle.confirm < kConfirmPackets) return;
+
+    const bool rawBtn = (readSmsPin(pins.tl) == LOW);
+    paddle = {};
+    paddle.kind = detected;
+    paddle.dueUs = micros() + kPacketIntervalUs;
+    paddle.position = sampledPos;
+    paddle.buttonRaw = rawBtn;
+    paddle.buttonPressed = rawBtn;
+    paddle.buttonStable = kButtonDebounceSamples;
+    if (detected == sms_paddle::Kind::Export) {
+      driveSmsTh(pins.th, true);
+      lastThDriveUs[port] = micros();
+    }
+
+    drivingActive[port] = false;
+    drivingStep[port] = 0;
+    sportsPad[port].confirm = 0;
+    sportsPad[port].tail = sms_sports_pad::kNoTail;
+    resetState(port);
+    frame.HAS_ANALOG_STICK_MAIN = 1;
+    frame.sticks_precision_bits = ANALOG_STICK_PRECISION_16;
+    frame.LX = positionToAxis16(sampledPos);
+    frame.LY = 0;
+    frame.RX = 0;
+    frame.RY = 0;
+    frame.paddle = sampledPos;
+    frame.digital_buttons = rawBtn ? INPUT_A : 0;
+    setInputFrameTypeName(frame, "SMS Paddle");
+    setInputFrameConnected(frame, true);
+    setUpdated(port);
+    return;
+  }
+
+  uint8_t sampledPos = paddle.position;
+  bool ok = false;
+  if (paddle.kind == sms_paddle::Kind::Hpd200) {
+    ok = readSmsHpd200Paddle(pins, sampledPos);
+  } else {
+    uint8_t lo = 0;
+    uint8_t hi = 0;
+    uint16_t recoveryPacket = 0;
+    bool didRecovery = false;
+    bool droveTh = false;
+    ok = readSmsExportPaddle(pins, true, lo, hi, recoveryPacket, didRecovery, droveTh);
+    if (droveTh) lastThDriveUs[port] = micros();
+    if (ok) sampledPos = combineNibbles(lo, hi);
+  }
+  paddle.dueUs = micros() + kPacketIntervalUs;
+
+  if (!ok) {
+    if (++paddle.leave >= kLeavePackets) {
+      const bool wasExport = (paddle.kind == sms_paddle::Kind::Export);
+      paddle = {};
+      paddle.dueUs = micros() + kProbeIntervalUs;
+      if (wasExport) releaseSmsTh(pins.th);
+      frame.HAS_ANALOG_STICK_MAIN = 0;
+      frame.sticks_precision_bits = ANALOG_STICK_PRECISION_8;
+      frame.LX = 0;
+      frame.LY = 0;
+      frame.RX = 0;
+      frame.RY = 0;
+      frame.paddle = 128;
+      setInputFrameConnected(frame, false);
+      setInputFrameTypeName(frame, "Atari/C64/SMS");
+      lastState[port] = 0xFF;
+      lastDrivingState[port] = static_cast<uint8_t>((readSmsPin(pins.up) << 1) | readSmsPin(pins.down));
+      setUpdated(port);
+    }
+    return;
+  }
+
+  paddle.leave = 0;
+  paddle.position = sampledPos;
+
+  const bool pressed = updateDebouncedButton(paddle, readSmsPin(pins.tl) == LOW);
+  const uint32_t buttons = pressed ? INPUT_A : 0;
+  const int16_t axisX = positionToAxis16(sampledPos);
+
+  bool changed = false;
+  if (!frame.connected) {
+    setInputFrameTypeName(frame, "SMS Paddle");
+    setInputFrameConnected(frame, true);
+    changed = true;
+  }
+  if (!frame.HAS_ANALOG_STICK_MAIN || frame.sticks_precision_bits != ANALOG_STICK_PRECISION_16) {
+    frame.HAS_ANALOG_STICK_MAIN = 1;
+    frame.sticks_precision_bits = ANALOG_STICK_PRECISION_16;
+    changed = true;
+  }
+  if (frame.LX != axisX || frame.paddle != sampledPos || frame.digital_buttons != buttons) {
+    frame.LX = axisX;
+    frame.LY = 0;
+    frame.RX = 0;
+    frame.RY = 0;
+    frame.paddle = sampledPos;
+    frame.digital_buttons = buttons;
+    changed = true;
+  }
+  if (changed) setUpdated(port);
+}
+
 // Runs from flash when a port's next Sports Pad packet is due. A port that
 // reads idle, all four lines low or what the last probe left is probed at
 // most every kProbeIntervalUs; consecutive all-zero packets identify a pad at
@@ -267,10 +578,15 @@ void __attribute__((noinline)) RZInputSms::queueDrivingMotion(outputMode_t outpu
 void __attribute__((noinline)) RZInputSms::serviceSportsPad(uint8_t port, uint32_t nowUs) {
   using namespace sms_sports_pad;
   if (port >= input_ports || port >= MAX_USB_OUT || !physical_port_enabled(port)) return;
+  if (smsPaddle[port].active() || smsPaddle[port].confirm > 0) return;
   SmsSportsPadPort& sports = sportsPad[port];
   const input_sms_config_t& pins = input_sms_config[port];
   controller_state_t& frame = inputFrame(port);
   if (!sports.active) {
+    if (static_cast<uint32_t>(nowUs - lastThDriveUs[port]) < sms_paddle::kThGuardUs) {
+      sports.dueUs = lastThDriveUs[port] + sms_paddle::kThGuardUs;
+      return;
+    }
     const uint8_t lines = readSmsLines(pins);
     if (drivingActive[port] || (lines != 0x0F && lines != 0 && lines != sports.tail)) {
       sports.confirm = 0;
@@ -279,6 +595,7 @@ void __attribute__((noinline)) RZInputSms::serviceSportsPad(uint8_t port, uint32
     }
     const uint16_t packet = readSmsSportsPadPacket(pins);
     releaseSmsTh(pins.th);
+    lastThDriveUs[port] = micros();
     sports.tail = padLikePacket(packet) ? kNoTail : static_cast<uint8_t>(packet & 0x0F);
     if (packet != 0) {
       sports.confirm = 0;
@@ -303,7 +620,8 @@ void __attribute__((noinline)) RZInputSms::serviceSportsPad(uint8_t port, uint32
   }
 
   const uint16_t packet = readSmsSportsPadPacket(pins);
-  sports.dueUs = nowUs + kPacketIntervalUs;
+  lastThDriveUs[port] = micros();
+  sports.dueUs = lastThDriveUs[port] + kPacketIntervalUs;
   int16_t dx = 0;
   int16_t dy = 0;
   if (padLikePacket(packet)) {

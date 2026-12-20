@@ -31,11 +31,7 @@ void QuickConfigMenu::refreshMixedMenuPorts() {
     memcpy(draft.controllerType, type,
            connected ? sizeof(draft.controllerType) : 1);
     if (mixed_menu_port == port && state != QC_CLOSED) {
-      mixed_menu_port = kNoMixedPort;
-      temp_input_mode = deviceMode;
-      state = QC_MAIN_MENU;
-      selected_index = port;
-      buildMixedMenuItems();
+      returnToMixedMenu(port);
     }
     needs_redraw = true;
   }
@@ -51,10 +47,9 @@ const char* QuickConfigMenu::mixedPortLabel(uint8_t port) const {
 void QuickConfigMenu::buildMixedMenuItems() {
   visible_count = 0;
   if (mixed_menu_port == kNoMixedPort) {
+    addVisibleItem(QCI_OUTPUT_MODE);
     addVisibleItem(QCI_MIXED_PORT_1);
     addVisibleItem(QCI_MIXED_PORT_2);
-    addVisibleItem(QCI_OUTPUT_MODE);
-    addVisibleItem(QCI_MIXED_SAVE);
     return;
   }
   const auto& frame = controllerFrameConst(mixed_menu_port);
@@ -125,9 +120,16 @@ void QuickConfigMenu::stageMixedPort() {
 void QuickConfigMenu::leaveMixedPort() {
   const uint8_t port = mixed_menu_port;
   stageMixedPort();
+  returnToMixedMenu(port);
+}
+
+void QuickConfigMenu::returnToMixedMenu(uint8_t port) {
   mixed_menu_port = kNoMixedPort;
   temp_input_mode = deviceMode;
-  selected_index = port;
+  state = QC_MAIN_MENU;
+  on_bottom_row = false;
+  bottom_right = false;
+  selected_index = port + 1;  // Output precedes the two physical ports.
   buildMixedMenuItems();
 }
 

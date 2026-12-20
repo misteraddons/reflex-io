@@ -76,6 +76,7 @@ uint8_t modern2usbBtOutputSourceSlot();
 bool modern2usbBtOutputAllowsUsbConnect();
 ProductOutputTransportPreference modern2usbBtOutputPreference();
 Modern2UsbActiveOutputTransport modern2usbBtOutputActiveTransport();
+uint8_t modern2usbBtOutputStartupGraceRemainingSeconds();
 uint8_t modern2usbBtOutputPersona();
 bool modern2usbBtOutputSetTestFrame(
     bool connected, uint32_t digital_buttons,

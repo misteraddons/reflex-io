@@ -92,6 +92,7 @@ private:
   bool recoverVmuPort(uint8_t port);
   void storeWebHidDebugFrame();
   static bool supportsMixedController(const MapleDeviceInfo& info);
+  static bool isFishingController(const MapleDeviceInfo& info);
   void printSerialDebug(uint32_t now);
   const char* getDebugStatus(uint8_t port);
   const char* getDeviceLabel(uint32_t func);

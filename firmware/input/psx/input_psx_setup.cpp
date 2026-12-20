@@ -201,7 +201,7 @@ void RZInputPSX::tryEnableRumble(uint8_t i) {
   // The caller retries on every poll while the host asks for rumble, and a
   // refusal must not hold both ports each time.
   if (nextRumbleConfigMs[i] != 0 &&
-      static_cast<int32_t>(millis() - nextRumbleConfigMs[i]) < 0) {
+      static_cast<uint32_t>(nextRumbleConfigMs[i] - millis() - 1u) < kPsxRumbleConfigRetryMs) {
     return;
   }
 
@@ -366,6 +366,11 @@ uint8_t RZInputPSX::konamiDpadSignature(uint8_t i, PsxControllerProtocol proto) 
 
   dpadHeldSinceConnect[i] &= static_cast<uint8_t>(psx[i]->getButtonWord());
   const uint8_t held = dpadHeldSinceConnect[i];
+  // Densha de Go! holds Up+Down permanently from connect (including Up+Down+Left+Right
+  // at Power Neutral), whereas Pop'n holds L+R+D without Up and GuitarFreaks holds L+R.
+  if (proto == PSPROTO_DIGITAL &&
+      (held & (PSB_PAD_UP | PSB_PAD_DOWN)) == (PSB_PAD_UP | PSB_PAD_DOWN))
+    return 0;
   if (proto == PSPROTO_DIGITAL && (held & SPECIALMASK_POPN) == SPECIALMASK_POPN)
     return SPECIALMASK_POPN;
   if (isGuitarFreaksSignature(psx[i], proto, held))
@@ -480,7 +485,7 @@ bool RZInputPSX::shouldDropController(uint8_t port) const {
     return true;
 
   if (startupGraceUntilMs[port] != 0 &&
-      (int32_t)(millis() - startupGraceUntilMs[port]) < 0)
+      static_cast<uint32_t>(startupGraceUntilMs[port] - millis() - 1u) < controllerStartupGraceMs())
     return false;
 
   return (millis() - lastSuccessfulReadMs[port]) >= controllerDisconnectGraceMs(port);
@@ -539,6 +544,8 @@ void RZInputPSX::resetPortHeuristics(uint8_t port) {
     return;
   }
   isDancePad[port] = explicitDancePadMode();
+  isDenshaDeGo[port] = false;
+  denshaState[port].reset();
   dancePadComboSinceMs[port] = 0;
   specialDpadMask[port] = 0;
   dpadHeldSinceConnect[port] = 0xFF;
@@ -557,7 +564,7 @@ void RZInputPSX::updateTransientDancePadOverride() {
   }
   bool anyDancePad = false;
   for (uint8_t i = 0; i < logical_slots; ++i) {
-    if (haveController[i] && isDancePad[i]) {
+    if (haveController[i] && (isDancePad[i] || isDenshaDeGo[i])) {
       anyDancePad = true;
       break;
     }

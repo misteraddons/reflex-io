@@ -27,7 +27,9 @@ constexpr uint16_t kReflexSharedMisterPid = 0x1460;
 const char* get_reflex_input_product_name() {
 #if ADAPT_POLICY_MIXED_RETRO_INPUT
   // KB+Mouse keeps its own name: its mice and keys are not the mixed pad.
-  if (inputMixedModeActive() && !output_effective_mode_is(OUTPUT_ROTARY_MOUSE)) return "ReflexMixed";
+  // Mixed ports moved to the DualShock 2 placement with their own serial
+  // (2026-12-09), so MiSTer maps saved for "ReflexMixed" no longer apply.
+  if (inputMixedModeActive() && !output_effective_mode_is(OUTPUT_ROTARY_MOUSE)) return "ReflexMixedDS2";
 #endif
   if (output_effective_mode_is(OUTPUT_MISTER_GUNCON)) return "ReflexPSGun";
   if (output_effective_mode_is(OUTPUT_MISTER_NEGCON)) return "ReflexPSWheel";
@@ -172,8 +174,10 @@ uint16_t get_reflex_mister_hid_pid() {
 uint16_t get_reflex_mister_hid_device_version() {
 #if ADAPT_POLICY_MIXED_RETRO_INPUT
   if (inputMixedModeActive()) {
-    return encode_bcd_device_version(bcd_device_version.revision, BCD_PLAT_NES,
-                                     BCD_MIXED_NES_DREAMCAST_PLATFORM_SUB);
+    // Both ports use the DualShock 2 rows (0x0147); each family's buttons are
+    // placed for them in mixed_dualshock_placement.h.
+    return encode_bcd_device_version(bcd_device_version.revision, BCD_PLAT_PSX,
+                                     BCD_DUALSHOCK2_PLATFORM_SUB);
   }
 #endif
 #if ADAPT_POLICY_ALWAYS_REFLEX_PSX_MISTER_IDENTITY

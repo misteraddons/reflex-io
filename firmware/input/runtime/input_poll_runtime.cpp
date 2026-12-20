@@ -20,6 +20,9 @@
 #ifdef ENABLE_INPUT_JVS
 #include "../jvs/jvs_host_runtime.h"
 #endif
+#if defined(ADAPT_CAP_JVS_DUAL_ROLE)
+#include "../../features/jvs_dual_role/jvs_dual_role_runtime.h"
+#endif
 #include "input_adapter_runtime.h"
 
 #if ADAPT_POLICY_DYNAMIC_MISTER_INPUT_IDENTITY && (defined(ENABLE_INPUT_SATURN) || defined(ENABLE_INPUT_PSX)) && defined(ADAPT_OUTPUT_USB_DEVICE)
@@ -174,7 +177,9 @@ bool shouldSkipInputPollForPinDebug() {
 }
 
 void serviceFastInputRuntimes() {
-  #ifdef ENABLE_INPUT_JVS
+  #if defined(ADAPT_CAP_JVS_DUAL_ROLE)
+  jvsDualRoleServiceFastInput();
+  #elif defined(ENABLE_INPUT_JVS)
   if (deviceMode == RZORD_JVS) {
     serviceJvsHostRuntime();
   }
