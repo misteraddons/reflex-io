@@ -1,0 +1,69 @@
+name: Controller support (Adapt Modern)
+description: Share a controller map, or report a controller that isn't detected or has wrong buttons.
+title: "[Controller] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        [Adding a controller](https://github.com/misteraddons/reflex-io/blob/main/ADDING_CONTROLLERS.md) shows how to make a map or save a debug file.
+  - type: input
+    id: controller
+    attributes:
+      label: Controller
+      description: Brand and model. Add the model number if it's printed on the controller.
+    validations:
+      required: true
+  - type: dropdown
+    id: request
+    attributes:
+      label: What do you need?
+      options:
+        - I have a map to share
+        - It's detected, but buttons or sticks are wrong
+        - It isn't detected
+    validations:
+      required: true
+  - type: dropdown
+    id: connection
+    attributes:
+      label: How is it connected?
+      options:
+        - USB cable
+        - Wireless USB receiver
+        - Bluetooth
+    validations:
+      required: true
+  - type: input
+    id: mode
+    attributes:
+      label: Mode switch
+      description: If the controller has one, which mode is it in?
+      placeholder: PC, PS3, Switch, X, D...
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware version
+      description: Shown on the Status page of Adapt.html.
+    validations:
+      required: true
+  - type: textarea
+    id: map
+    attributes:
+      label: Map file
+      description: Drop the .json file from Export JSON here, or paste its contents. If it has more than one map, say which controllers they are for.
+  - type: textarea
+    id: debug
+    attributes:
+      label: Debug file
+      description: Needed if the controller isn't detected. Drop the .txt file from Save Device Debug here. v1.1.0 doesn't have that button, so give the controller's USB ID (VID and PID) instead.
+  - type: textarea
+    id: details
+    attributes:
+      label: Anything else?
+      description: What you tried, what happened, or a photo of the controller.
+  - type: checkboxes
+    id: permission
+    attributes:
+      label: Using your map
+      options:
+        - label: You can include my map in the firmware under its GPL-3.0-or-later license.

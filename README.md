@@ -11,6 +11,8 @@ share one codebase, so changing controllers or hosts does not need a reflash.
   installs firmware, rollbacks and mappings.
 - **Browser tool:** [`web/Adapt.html`](web/Adapt.html) changes settings, remaps
   buttons and updates firmware.
+- **Adding a controller:** [ADDING_CONTROLLERS.md](ADDING_CONTROLLERS.md) shows
+  how to map, share or report a USB controller on Adapt Modern.
 - **Hardware:** [Reflex Adapt](https://misteraddons.com/collections/kits/products/reflex-adapt)
   and [HDMI controller adapters](https://misteraddons.com/products/hdmi-controller-adapters).
 - **Reflex Adapt V1:** the original firmware is in
