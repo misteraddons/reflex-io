@@ -11,8 +11,7 @@ records where its terms come from.
   and grants a range of licenses up front: MIT, BSD, Apache, GPL and LGPL in all
   versions, and every Creative Commons license. A custom license is offered on
   request.
-- Local copy: `firmware/targets/modern2usb/esp32/blueretro/components/queue_bss/liblfds/`.
-  All 386 files match the commit above byte for byte, and the 71 not copied are
+- Our copy is in the private ESP32 firmware source. All 386 files match the commit above byte for byte, and the 71 not copied are
   build support files.
 - In the ESP32 image: only the bounded single-producer, single-consumer queue.
 

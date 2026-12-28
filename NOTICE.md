@@ -39,7 +39,7 @@ licenses and are listed below.
 | [GP2040-CE / OpenStickCommunity](https://github.com/OpenStickCommunity/GP2040-CE) | PS4 key-bundle conventions, XInput/auth guidance, Xbox One/XGIP donor implementation details, and P5General mode (PR #1546 by besavior-team: the PS5 descriptor and report layout, the 0x03 feature report, and the F0/F1/F2 authentication exchange used with a P5General adapter) | `third_party/licenses/GP2040-CE-LICENSE`; SPDX headers in copied/ported files |
 | [SDL GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB) | Pinned Linux/USB SDL-backend mappings and controller names, compiled into the USB2DB15 USB-host controller table; the same rows are written by Modern2USB's BOOTSEL UF2 to RP2040 flash outside its application (`tools/modern2usb_sdl_table.py`) | zlib license; `third_party/licenses/SDL_GameControllerDB-LICENSE.txt` |
 | [TinyUSB](https://github.com/hathach/tinyusb) / [Adafruit TinyUSB Arduino](https://github.com/adafruit/Adafruit_TinyUSB_Arduino) | USB device/host stack and Arduino integration | `third_party/Adafruit_TinyUSB_Arduino/LICENSE` |
-| [BlueRetro by darthcloud](https://github.com/darthcloud/BlueRetro) | Modern2USB ESP32 Classic Bluetooth and BLE controller host, decoding, bonding, and feedback at pinned commit `e1a9831a875f5313a923160a1379a7ebbfaa2b11` | Apache-2.0; `firmware/targets/modern2usb/esp32/blueretro/LICENSE`. `firmware/targets/modern2usb/esp32/blueretro/UPSTREAM.md` lists the files we changed, and each carries a change notice on its first line. BlueRetro's own third-party files keep their notices: Zephyr (Apache-2.0), Espressif (Apache-2.0), Daniel Frejek (MIT), Hector Martin (GPL-2.0-only OR GPL-3.0-only OR MIT) and Thanos Siopoudis (Apache-2.0) |
+| [BlueRetro by darthcloud](https://github.com/darthcloud/BlueRetro) | Modern2USB ESP32 Classic Bluetooth and BLE controller host, decoding, bonding, and feedback at pinned commit `e1a9831a875f5313a923160a1379a7ebbfaa2b11` | Apache-2.0; `third_party/licenses/BlueRetro-LICENSE`. We changed some of its files. BlueRetro's own third-party files and their notices are in `third_party/licenses/BlueRetro-third-party-notices.md`: Zephyr (Apache-2.0), Espressif (Apache-2.0), Daniel Frejek (MIT), Hector Martin (GPL-2.0-only OR GPL-3.0-only OR MIT) and Thanos Siopoudis (Apache-2.0) |
 | [liblfds](https://liblfds.org/) 7.1.1, from [darthcloud/liblfds7.1.1](https://github.com/darthcloud/liblfds7.1.1) at commit `da3494fef10df4681e267d8b2b8cce2c90d5a9fa` | Modern2USB ESP32 image: the bounded single-producer, single-consumer queue behind BlueRetro's `queue_bss`, unmodified | Upstream ships no license file; `third_party/licenses/liblfds-license-statement.md` records its published terms |
 | [ESP-IDF by Espressif](https://github.com/espressif/esp-idf) 5.5.0, built through pioarduino 55.03.30-2 | Modern2USB ESP32 image: bootloader, system, drivers, HTTP server, NVS and OTA. The Bluetooth controller, Wi-Fi, PHY and coexistence libraries (`libbtdm_app`, `libcoexist`, `libcore`, `libespnow`, `libnet80211`, `libphy`, `libpp`, `librtc`) link as binaries, and upstream publishes no source for them | Apache-2.0; `third_party/licenses/ESP-IDF-LICENSE`, the same text as the `LICENSE` beside each binary library |
 | [Mbed TLS](https://github.com/Mbed-TLS/mbedtls) 3.6.3, through ESP-IDF | Modern2USB ESP32 image: `libmbedcrypto` for update signature checks, PS4 signing and Wi-Fi security | Apache-2.0 OR GPL-2.0-or-later; `third_party/licenses/mbedTLS-LICENSE` |
@@ -85,7 +85,6 @@ to its upstream. Source-adjacent license copies are retained for:
 
 - `third_party/Adafruit_TinyUSB_Arduino/LICENSE`
 - `third_party/Pico_PIO_USB/LICENSE`
-- `firmware/targets/modern2usb/esp32/blueretro/LICENSE`
 - libxsm3 source-adjacent license
 - U8g2 source-adjacent license
 
@@ -94,7 +93,7 @@ GP2040-CE, GIMX-firmwares, PsxNewLib, NintendoExtensionCtrl, sonik-br
 controller libraries, Doridian Joybus-PIO, DreamcastControllerUsbPico,
 SSD1306Ascii, BearSSL, Arduino-Pico, Toyoshima jvsio, hid-remapper, SDL GameControllerDB,
 the amccomb Windows Switch 2 Pro Controller (MIT), and the Modern2USB ESP32
-image's ESP-IDF, Mbed TLS, lwIP, wpa_supplicant, FreeRTOS Kernel, http_parser,
+image's BlueRetro, ESP-IDF, Mbed TLS, lwIP, wpa_supplicant, FreeRTOS Kernel, http_parser,
 SPIFFS, newlib and GCC runtime components. GameDB-GB, GameDB-GBC, and
 bucanero/dreamcast-saves use the GPL-3.0 license copies noted above.
 No license copy is bundled for the ndeadly research (none is declared

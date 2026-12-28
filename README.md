@@ -20,8 +20,9 @@ share one codebase, so changing controllers or hosts does not need a reflash.
 
 ## About this repository
 
-Each release publishes the source of its tested firmware alongside the MiSTer
-and browser tools. Development happens in a private repository, so this one has
+Each release publishes the source of its tested RP2040 firmware alongside the
+MiSTer and browser tools. The ESP32 firmware of Adapt Modern is closed source
+and comes ready to use with each release. Development happens in a private repository, so this one has
 one commit for each release.
 
 ## Building
@@ -40,16 +41,15 @@ pio run -e jvsio2usb
 ```
 Output: `.pio/build/jvsio2usb/firmware.uf2`.
 
-**Adapt Modern (`modern2usb`, RP2040 + ESP32 pair):**
+**Adapt Modern (`modern2usb`, RP2040):**
 ```bash
 pio run -e modern2usb
-pio run -d firmware/targets/modern2usb/esp32/blueretro -e esp32-wroom-32d-blueretro
 ```
-Outputs: `.pio/build/modern2usb/firmware.bin` (RP2040 updater),
-`.pio/build/modern2usb/firmware.uf2` (RP2040 BOOTSEL recovery), and
-`firmware/targets/modern2usb/esp32/blueretro/.pio/build/esp32-wroom-32d-blueretro/firmware.bin`
-(ESP32 updater). A build embeds its own date and time, so it won't match a
-released binary byte for byte.
+Outputs: `.pio/build/modern2usb/firmware.bin` (RP2040 updater) and
+`.pio/build/modern2usb/firmware.uf2` (RP2040 BOOTSEL recovery). For the ESP32,
+use the `ESP32.bin` from the matching
+[release](https://github.com/misteraddons/reflex-io/releases). A build embeds
+its own date and time, so it won't match a released binary byte for byte.
 
 ## License
 

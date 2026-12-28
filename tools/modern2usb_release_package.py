@@ -43,6 +43,7 @@ def pair_zip_filename(version: str | None = None) -> str:
 # Explicit inventory: disappearance of a license is an error, not a silently
 # smaller package. Paths match the source locations named by NOTICE.md.
 LICENSE_NAMES = (
+    "BlueRetro-LICENSE", "BlueRetro-third-party-notices.md",
     "arduino-pico-LICENSE", "BearSSL-LICENSE.txt", "bootsector-PS3PadMicro-LICENSE.txt",
     "bucanero-dreamcast-saves-GPL-3.0-LICENSE", "Cadence-Xtensa-MIT-LICENSE",
     "Doridian-Joybus-PIO-LICENSE", "DreamcastControllerUsbPico-LICENSE.md", "ESP-IDF-LICENSE",
@@ -60,7 +61,7 @@ LICENSE_NAMES = (
 NOTICE_PATHS = (
     "NOTICE.md", "LICENSE", "third_party/Adafruit_TinyUSB_Arduino/LICENSE",
     "third_party/Pico_PIO_USB/LICENSE", "firmware/src/U8g2/LICENSE",
-    "firmware/src/libxsm3/LICENSE.txt", "firmware/targets/modern2usb/esp32/blueretro/LICENSE",
+    "firmware/src/libxsm3/LICENSE.txt",
     *(f"third_party/licenses/{name}" for name in LICENSE_NAMES),
 )
 

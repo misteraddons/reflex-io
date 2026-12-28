@@ -14,6 +14,8 @@ third-party attribution and provenance.
 | `BearSSL-LICENSE.txt` | BearSSL | RSA-PSS-SHA256 library used by PS4 auth through Arduino-Pico |
 | `bootsector-PS3PadMicro-LICENSE.txt` | `bootsector/PS3PadMicro` | PS3 feature-report magic bytes reference |
 | `bucanero-dreamcast-saves-GPL-3.0-LICENSE` | `bucanero/dreamcast-saves` | Dreamcast VMU Backup CD folder/title lookup data used by Adapt.html |
+| `BlueRetro-LICENSE` | `darthcloud/BlueRetro` at `e1a9831a` | MODERN2USB ESP32 image: Bluetooth controller host |
+| `BlueRetro-third-party-notices.md` | Notices from files in `darthcloud/BlueRetro` | MODERN2USB ESP32 image: parts of BlueRetro written by others |
 | `Doridian-Joybus-PIO-LICENSE` | `Doridian/Joybus-PIO` | Joybus PIO transport reference wrapped by `JoybusLib` |
 | `DreamcastControllerUsbPico-LICENSE.md` | `sega-dreamcast/dreamcast-controller-usb-pico` | Dreamcast Maple PIO/source reference |
 | `Cadence-Xtensa-MIT-LICENSE` | ESP-IDF 5.5.0 `components/xtensa/include/xtensa_context.h` | Modern2USB ESP32 Xtensa port license and copyright notice |
