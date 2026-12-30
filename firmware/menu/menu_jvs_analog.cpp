@@ -388,7 +388,7 @@ void renderRoot() {
   if (!shouldRenderNow()) return;
   display.setFont(System5x7);
   display.set1X();
-  printLeftMenuTitle(display, "Axis Diagnostics");
+  printCenteredMenuTitle(display, "Axis Diagnostics");
   for (uint8_t row = 0; row < kVisibleRows; ++row) {
     const uint8_t item = rootScroll + row;
     if (item < kRootItemCount) {
@@ -397,6 +397,14 @@ void renderRoot() {
       clearRow(row + 1);
     }
   }
+}
+
+// A page row from the left edge; setRow() alone keeps the old column.
+void pageLine(uint8_t row, const char* text) {
+  display.setRow(row);
+  display.setCol(0);
+  clearRow(row);
+  display.print(text);
 }
 
 void renderMonitor() {
@@ -408,33 +416,19 @@ void renderMonitor() {
   display.setFont(System5x7);
   display.set1X();
   snprintf(line, sizeof(line), "JVS Analog %u-bit", board.analog_bits);
-  printLeftMenuTitle(display, line);
-  display.setRow(1);
-  display.setCol(0);
-  clearRow(1);
-  display.print(F("   NOW  MIN  MAX"));
+  printCenteredMenuTitle(display, line);
+  pageLine(1, "   NOW  MIN  MAX");
   for (uint8_t channel = 0; channel < JVS_ANALOG_CONFIG_CHANNELS; ++channel) {
-    display.setRow(channel + 2);
-    display.setCol(0);
-    clearRow(channel + 2);
     if (channel < state.analog_channels) {
       snprintf(line, sizeof(line), "A%u %04X %04X %04X",
                channel, state.analog_values[channel],
                liveMinimum[channel], liveMaximum[channel]);
-      display.print(line);
     } else {
       snprintf(line, sizeof(line), "A%u ---- ---- ----", channel);
-      display.print(line);
     }
+    pageLine(channel + 2, line);
   }
-  display.setRow(6);
-  display.setCol(0);
-  clearRow(6);
-  display.print(F("Nav=Reset"));
-  display.setRow(7);
-  display.setCol(0);
-  clearRow(7);
-  display.print(F("Select/Back=Exit"));
+  pageLine(7, "Left=Back Right=Reset");
 }
 
 void renderNeutralPrompt() {
@@ -442,17 +436,11 @@ void renderNeutralPrompt() {
   display.clear();
   display.setFont(System5x7);
   display.set1X();
-  printLeftMenuTitle(display, "-- Range Learn --");
-  display.setRow(2);
-  display.print(F("Center wheel/sticks"));
-  display.setRow(3);
-  display.print(F("Release all pedals"));
-  display.setRow(5);
-  display.print(F("Keep controls still"));
-  display.setRow(6);
-  display.print(F("Select = sample"));
-  display.setRow(7);
-  display.print(F("Back = cancel"));
+  printCenteredMenuTitle(display, "Learn Range");
+  pageLine(2, "Center wheel/sticks");
+  pageLine(3, "Release all pedals");
+  pageLine(5, "Keep controls still");
+  pageLine(7, "Left=Cancel  Right=OK");
 }
 
 void renderNeutralCapture() {
@@ -475,15 +463,12 @@ void renderNeutralCapture() {
   display.clear();
   display.setFont(System5x7);
   display.set1X();
-  printLeftMenuTitle(display, "-- Range Learn --");
-  display.setRow(2);
-  display.print(F("Hold controls still"));
-  display.setRow(4);
+  printCenteredMenuTitle(display, "Learn Range");
+  pageLine(2, "Hold controls still");
   snprintf(line, sizeof(line), "Samples %u/%u",
            neutralSampleCount, kNeutralSampleCount);
-  display.print(line);
-  display.setRow(7);
-  display.print(F("Back = cancel"));
+  pageLine(4, line);
+  pageLine(7, "Left=Cancel");
 }
 
 void renderSweep() {
@@ -492,24 +477,14 @@ void renderSweep() {
   char line[24] = {};
   display.setFont(System5x7);
   display.set1X();
-  printLeftMenuTitle(display, "Sweep full travel");
+  printCenteredMenuTitle(display, "Sweep Full Travel");
   for (uint8_t channel = 0; channel < JVS_ANALOG_CONFIG_CHANNELS; ++channel) {
-    display.setRow(channel + 1);
-    display.setCol(0);
-    clearRow(channel + 1);
     snprintf(line, sizeof(line), "A%u %04X - %04X",
              channel, workingConfig.minimum[channel],
              workingConfig.maximum[channel]);
-    display.print(line);
+    pageLine(channel + 1, line);
   }
-  display.setRow(6);
-  display.setCol(0);
-  clearRow(6);
-  display.print(F("Select = review"));
-  display.setRow(7);
-  display.setCol(0);
-  clearRow(7);
-  display.print(F("Back = discard"));
+  pageLine(7, "Left=Cancel  Right=OK");
 }
 
 void renderReview() {
@@ -518,7 +493,7 @@ void renderReview() {
   display.clear();
   display.setFont(System5x7);
   display.set1X();
-  printLeftMenuTitle(display, "-- Range Review --");
+  printCenteredMenuTitle(display, "Range Review");
   for (uint8_t channel = 0; channel < JVS_ANALOG_CONFIG_CHANNELS; ++channel) {
     const JvsAnalogTarget target =
         static_cast<JvsAnalogTarget>(workingConfig.target[channel]);
@@ -529,13 +504,10 @@ void renderReview() {
              target == JVS_ANALOG_TARGET_OFF
                  ? "Off"
                  : (calibrated ? "OK" : "Low travel"));
-    display.setRow(channel + 1);
-    display.print(line);
+    pageLine(channel + 1, line);
   }
-  display.setRow(6);
-  display.print(F("Select = use ranges"));
-  display.setRow(7);
-  display.print(F("Back = discard"));
+  pageLine(6, "Use these ranges?");
+  pageLine(7, "Left=Cancel  Right=OK");
 }
 
 void cancelWizard() {
@@ -564,7 +536,7 @@ void wizardLine(uint8_t row, const char* text) {
   wizardRowsSeen |= static_cast<uint8_t>(1u << row);
   if (strcmp(wizardRows[row], text) == 0) return;
   if (row == 0) {
-    printLeftMenuTitle(display, text);
+    printCenteredMenuTitle(display, text);
     snprintf(wizardRows[row], sizeof(wizardRows[row]), "%s", text);
     return;
   }
@@ -705,15 +677,15 @@ void renderWizard(bool select, bool next, bool back) {
   }
   if (!shouldRenderNow()) return;
   beginWizardFrame();
-  wizardLine(0, "-- Analog Setup --");
+  wizardLine(0, "Analog Setup");
   if (wizardLostCabinet) {
     wizardLine(2, "Cabinet data changed");
     wizardLine(3, "Setup discarded");
-    wizardLine(7, "Select/Nav = back");
+    wizardLine(7, "Press to go back");
   } else if (waiting) {
     wizardLine(2, "Waiting for JVS data");
     wizardLine(3, "Check JVS connection");
-    wizardLine(7, "Nav = cancel");
+    wizardLine(7, "Left=Cancel");
   } else if (wizardChoosingChannel) {
     wizardLine(1, "Multiple axes: choose");
     char line[24];
@@ -724,12 +696,12 @@ void renderWizard(bool select, bool next, bool back) {
       wizardLine(i + 2, line);
     }
     wizardLine(6, wizardChannelChoice == 4 ? "\x1f" "Cancel" : " Cancel");
-    wizardLine(7, "Nav=next Select=use");
+    wizardLine(7, "Left=Next  Right=OK");
   } else if (wizard.phase == JvsAnalogWizardPhase::Neutral) {
     wizardLine(2, wizard.layout == JvsAnalogLayout::WheelPedals ? "Center wheel" : "Center stick");
     wizardLine(3, wizard.layout == JvsAnalogLayout::WheelPedals ? "Release both pedals" : "Keep stick still");
-    wizardLine(5, wizardNeutralStarted ? "Reading rest position" : "Select = continue");
-    wizardLine(7, "Nav = cancel");
+    if (wizardNeutralStarted) wizardLine(5, "Reading rest position");
+    wizardLine(7, wizardNeutralStarted ? "Left=Cancel" : "Left=Cancel  Right=OK");
   } else if (wizard.phase == JvsAnalogWizardPhase::Review) {
     wizardLine(1, off ? "Auto ready" :
         wizard.layout == JvsAnalogLayout::WheelPedals ? "Wheel + Pedals ready" : "Joystick X/Y ready");
@@ -749,16 +721,15 @@ void renderWizard(bool select, bool next, bool back) {
       wizardLine(3, "Digital inputs work");
       wizardLine(4, "Analog axes centered");
     }
-    wizardLine(6, "Select = save");
-    wizardLine(7, "Nav = discard");
+    wizardLine(6, "Save this setup?");
+    wizardLine(7, "Left=Cancel  Right=OK");
   } else {
     wizardLine(2, wizard.prompt());
     wizardLine(3, "Sweep full travel");
     if (wizardResult == JvsAnalogWizardResult::NoMovement) wizardLine(5, "Move control farther");
     if (wizardResult == JvsAnalogWizardResult::AlreadyUsed) wizardLine(5, "Use a different axis");
     if (wizardResult == JvsAnalogWizardResult::WrongDirection) wizardLine(5, "Sweep both directions");
-    wizardLine(6, "Select = done");
-    wizardLine(7, "Nav = cancel");
+    wizardLine(7, "Left=Cancel  Right=OK");
   }
   endWizardFrame();
 }
@@ -829,7 +800,7 @@ void renderAnalogSetup(bool select, bool next, bool back) {
   }
   if (!shouldRenderNow()) return;
   beginWizardFrame();
-  wizardLine(0, "-- Analog Setup --");
+  wizardLine(0, "Analog Setup");
   const auto& config = jvsAnalogGetConfig();
   const auto& state = getJvsHostState();
   const auto& board = getJvsBoardInfo();
@@ -858,7 +829,7 @@ void renderAnalogSetup(bool select, bool next, bool back) {
     snprintf(line, sizeof(line), "%c%s", i == setupCursor ? kMenuCursorMark : ' ', labels[i]);
     wizardLine(i - first + 2, line);
   }
-  wizardLine(7, "Nav=next Select=open");
+  wizardLine(7, "Left=Next  Right=OK");
   endWizardFrame();
 }
 
@@ -876,7 +847,7 @@ void renderControls(bool select, bool next) {
   }
   if (!shouldRenderNow()) return;
   beginWizardFrame();
-  wizardLine(0, "-- Test Controls --");
+  wizardLine(0, "Test Controls");
   const auto& state = getJvsHostState();
   const auto& board = getJvsBoardInfo();
   const auto& config = jvsEffectiveAnalogConfig(0);
@@ -921,7 +892,7 @@ void renderControls(bool select, bool next) {
         (state.sw_state0[0] >> 6) & 1u);
     wizardLine(6, line);
   }
-  wizardLine(7, "Select=Learn Nav=Back");
+  wizardLine(7, "Left=Back Right=Learn");
   endWizardFrame();
 }
 
@@ -1071,10 +1042,10 @@ void renderJvsAnalogMenu(bool selectJustPressed, bool navigateJustPressed,
       return;
     }
     beginWizardFrame();
-    wizardLine(0, "-- Save paused --");
+    wizardLine(0, "Save Paused");
     wizardLine(2, holdSaveNotice);
-    wizardLine(5, "Select = continue");
-    wizardLine(7, "Nav = cancel");
+    wizardLine(4, "Continue?");
+    wizardLine(7, "Left=Cancel  Right=OK");
     endWizardFrame();
     return;
   }
@@ -1129,20 +1100,22 @@ void renderJvsAnalogMenu(bool selectJustPressed, bool navigateJustPressed,
       break;
 
     case JVS_ANALOG_PAGE_MONITOR:
-      if (select || back) {
+      if (back || navigateJustPressed) {
         page = JVS_ANALOG_PAGE_ROOT;
         clearScreen();
         buzzer.playMenuNav();
         return;
-      } else if (next || previous || controllerInput.leftJust) {
+      } else if (select || previous || controllerInput.downJust ||
+                 controllerInput.leftJust) {
         resetLiveExtrema();
         buzzer.playMenuNav();
       }
       renderMonitor();
       break;
 
+    // LEFT cancels here, as on every other page with a prompt.
     case JVS_ANALOG_PAGE_NEUTRAL_PROMPT:
-      if (back) {
+      if (back || navigateJustPressed) {
         page = JVS_ANALOG_PAGE_ROOT;
         clearScreen();
         return;
@@ -1154,7 +1127,7 @@ void renderJvsAnalogMenu(bool selectJustPressed, bool navigateJustPressed,
       break;
 
     case JVS_ANALOG_PAGE_NEUTRAL_CAPTURE:
-      if (back) {
+      if (back || navigateJustPressed) {
         workingConfig = beforeLearnConfig;
         page = JVS_ANALOG_PAGE_ROOT;
         clearScreen();
@@ -1165,7 +1138,7 @@ void renderJvsAnalogMenu(bool selectJustPressed, bool navigateJustPressed,
       break;
 
     case JVS_ANALOG_PAGE_SWEEP:
-      if (back) {
+      if (back || navigateJustPressed) {
         workingConfig = beforeLearnConfig;
         page = JVS_ANALOG_PAGE_ROOT;
         clearScreen();
@@ -1178,7 +1151,7 @@ void renderJvsAnalogMenu(bool selectJustPressed, bool navigateJustPressed,
       break;
 
     case JVS_ANALOG_PAGE_REVIEW:
-      if (back) {
+      if (back || navigateJustPressed) {
         workingConfig = beforeLearnConfig;
         page = JVS_ANALOG_PAGE_ROOT;
         clearScreen();

@@ -11,6 +11,8 @@ bool usbBtSinglePlayerOutput();
 uint8_t usbBtActivePlayer();
 uint8_t usbBtSinglePlayerSourcePort();
 bool usbBtHandoverPending();
+// 2P Merge has made one pad of two Joy-Con halves in the first player's slot.
+bool usbBtJoyconPairJoined();
 bool usbBtHandoverReportActive();
 
 class UsbBtHandoverReport {

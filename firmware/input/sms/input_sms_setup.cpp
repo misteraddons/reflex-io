@@ -95,6 +95,8 @@ void RZInputSms::setup() {
     const uint32_t nowUs = micros();
     sportsPad[p] = {};
     sportsPad[p].dueUs = nowUs + sms_sports_pad::kProbeIntervalUs;
+    msxMouse[p] = {};
+    msxMouse[p].dueUs = nowUs;
     smsPaddle[p] = {};
     smsPaddle[p].dueUs = nowUs + sms_paddle::kInitialProbeDelayUs;
     lastThDriveUs[p] = nowUs - sms_paddle::kThGuardUs;

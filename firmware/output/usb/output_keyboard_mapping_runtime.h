@@ -155,7 +155,7 @@ inline void apply_keyboard_frame_player2(const controller_state_t& frame) {
   }
 }
 
-// A native keyboard on this input slot (the Dreamcast keyboard) types its own
+// A native keyboard on this input slot (Dreamcast or Famicom) types its own
 // keys: they are added as they are, beside the slot's MAME keys. A menu owns
 // the controls, so it releases them too.
 inline void apply_classic_keyboard_keys(uint8_t port) {

@@ -56,7 +56,9 @@ AutoDetectResult AutoDetector::probeJoybus(const autodetect_pins_t& pins, uint8_
     }
     #endif
 
-    if (type == 0x0500 || type == 0x0001 || type == 0x0002
+    // The driver reads neither an N64 microphone (0x0001) nor a keyboard
+    // (0x0002). Selecting one only made Auto beep, drop it and scan again.
+    if (type == 0x0500
 #if defined(ENABLE_INPUT_N64) && defined(ENABLE_EXPERIMENTAL_CONSOLE_MOUSE)
         || type == 0x0200
 #endif

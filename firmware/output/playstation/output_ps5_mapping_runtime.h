@@ -1,4 +1,6 @@
 #pragma once
+
+#include "../../core/controller_axis_roles.h"
 #if defined(ADAPT_CAP_DIRECTIONAL_HOTKEYS)
 #include "../output_directional_hotkeys.h"
 #endif
@@ -63,18 +65,15 @@ inline void map_ps5_output(uint8_t port) {
   int8_t ry = convertAnalogPrecision(frame.RY, input_precision, output_precision);
 
   const uint8_t effective_dpad_mode = effective_dpad_mode_for_sticks(
-    std::strcmp(frame.controller_type_name, "Fishing") == 0 ? uint8_t(0) : dpad_mode,
+    controllerDpadMode(frame, dpad_mode),
     frame.HAS_ANALOG_STICK_MAIN,
     frame.HAS_ANALOG_STICK_AUX);
 
   if (effective_dpad_mode == DPAD_MODE_LEFT_STICK ||
       effective_dpad_mode == DPAD_MODE_RIGHT_STICK) {
-    int8_t dpad_x = 0;
-    int8_t dpad_y = 0;
-    if (frame.PAD_L) dpad_x = -127;
-    if (frame.PAD_R) dpad_x = 127;
-    if (frame.PAD_U) dpad_y = -127;
-    if (frame.PAD_D) dpad_y = 127;
+    // Opposed directions cancel, as they do on the hat.
+    const int8_t dpad_x = 127 * (frame.PAD_R - frame.PAD_L);
+    const int8_t dpad_y = 127 * (frame.PAD_D - frame.PAD_U);
 
     if (effective_dpad_mode == DPAD_MODE_LEFT_STICK) {
       lx = dpad_x;

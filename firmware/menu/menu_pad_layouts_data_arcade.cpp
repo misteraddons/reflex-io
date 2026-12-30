@@ -155,14 +155,14 @@ const uint8_t PAD_LAYOUT_DANCEPAD_COUNT = sizeof(padLayoutDancePad) / sizeof(Pad
   { GPAD_RIGHT,  2, 2 * 6, PAD_RIGHT_ON, PAD_RIGHT_OFF }, \
   { GPAD_DOWN,   3, 1 * 6, PAD_DOWN_ON, PAD_DOWN_OFF }
 
-// JVS input panel: P1-P4 over K1-K4 in the shared Reflex MiSTer order
-// (input/jvs/jvs_panel_layout.h).
+// Arcade panel: P1-P4 over K1-K4, each on its bit from
+// input/jvs/jvs_panel_layout.h.  JVS input and the virtual JVS output share it.
 #define PAD_LAYOUT_JVS_PANEL_6_ENTRIES \
   { GPAD_X,      1, 6 * 6, PAD_FACE_ON, PAD_FACE_OFF }, \
-  { GPAD_A,      1, 7 * 6, PAD_FACE_ON, PAD_FACE_OFF }, \
-  { GPAD_B,      1, 8 * 6, PAD_FACE_ON, PAD_FACE_OFF }, \
-  { GPAD_Y,      3, 6 * 6, PAD_FACE_ON, PAD_FACE_OFF }, \
-  { GPAD_R1,     3, 7 * 6, PAD_FACE_ON, PAD_FACE_OFF }, \
+  { GPAD_Y,      1, 7 * 6, PAD_FACE_ON, PAD_FACE_OFF }, \
+  { GPAD_R1,     1, 8 * 6, PAD_FACE_ON, PAD_FACE_OFF }, \
+  { GPAD_A,      3, 6 * 6, PAD_FACE_ON, PAD_FACE_OFF }, \
+  { GPAD_B,      3, 7 * 6, PAD_FACE_ON, PAD_FACE_OFF }, \
   { GPAD_R2,     3, 8 * 6, PAD_FACE_ON, PAD_FACE_OFF }
 
 #define PAD_LAYOUT_JVS_PANEL_7_ENTRIES \
@@ -171,17 +171,6 @@ const uint8_t PAD_LAYOUT_DANCEPAD_COUNT = sizeof(padLayoutDancePad) / sizeof(Pad
 
 #define PAD_LAYOUT_JVS_PANEL_8_ENTRIES \
   PAD_LAYOUT_JVS_PANEL_7_ENTRIES, \
-  { GPAD_L2,     3, 9 * 6, PAD_FACE_ON, PAD_FACE_OFF }
-
-// Virtual JVS output pad (USB2JVS): its fightstick art is unchanged.
-#define PAD_LAYOUT_VIRTUAL_JVS_PANEL_ENTRIES \
-  { GPAD_X,      1, 6 * 6, PAD_FACE_ON, PAD_FACE_OFF }, \
-  { GPAD_Y,      1, 7 * 6, PAD_FACE_ON, PAD_FACE_OFF }, \
-  { GPAD_R1,     1, 8 * 6, PAD_FACE_ON, PAD_FACE_OFF }, \
-  { GPAD_A,      3, 6 * 6, PAD_FACE_ON, PAD_FACE_OFF }, \
-  { GPAD_B,      3, 7 * 6, PAD_FACE_ON, PAD_FACE_OFF }, \
-  { GPAD_R2,     3, 8 * 6, PAD_FACE_ON, PAD_FACE_OFF }, \
-  { GPAD_L1,     1, 9 * 6, PAD_FACE_ON, PAD_FACE_OFF }, \
   { GPAD_L2,     3, 9 * 6, PAD_FACE_ON, PAD_FACE_OFF }
 
 const PadButton padLayoutJvs6[] = {
@@ -204,7 +193,7 @@ const uint8_t PAD_LAYOUT_JVS8_COUNT = sizeof(padLayoutJvs8) / sizeof(PadButton);
 
 const PadButton padLayoutVirtualJvs[] = {
   PAD_LAYOUT_JVS_COMMON_ENTRIES,
-  PAD_LAYOUT_VIRTUAL_JVS_PANEL_ENTRIES
+  PAD_LAYOUT_JVS_PANEL_8_ENTRIES
 };
 const uint8_t PAD_LAYOUT_VIRTUAL_JVS_COUNT =
     sizeof(padLayoutVirtualJvs) / sizeof(PadButton);
@@ -225,7 +214,6 @@ const uint8_t PAD_LAYOUT_JVS_DRIVING_COUNT =
     sizeof(padLayoutJvsDriving) / sizeof(PadButton);
 #endif
 
-#undef PAD_LAYOUT_VIRTUAL_JVS_PANEL_ENTRIES
 #undef PAD_LAYOUT_JVS_PANEL_8_ENTRIES
 #undef PAD_LAYOUT_JVS_PANEL_7_ENTRIES
 #undef PAD_LAYOUT_JVS_PANEL_6_ENTRIES

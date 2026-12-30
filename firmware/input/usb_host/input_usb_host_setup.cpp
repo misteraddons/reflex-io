@@ -1,6 +1,9 @@
 #include "Input_UsbHost.h"
 
 #ifdef ENABLE_INPUT_USB
+#ifdef ENABLE_XUSB_RECEIVER_COMPARE
+#include "input_usb/xusb_receiver_compare.h"
+#endif
 extern "C" volatile uint8_t tusb_interval_override;
 
 RZInputUsbHost::RZInputUsbHost() : RZInputModule() {}
@@ -32,8 +35,12 @@ void RZInputUsbHost::setup() {
 
   #if __has_include("pio_usb.h") && defined(PIO_USB_SUPPORTS_INTERVAL_OVERRIDE) && \
       !defined(ADAPT_USB_HOST_NATIVE_RHPORT)
-    #warning using PIO-USB 1 ms interval override
-    tusb_interval_override = 1;
+    #ifdef ENABLE_XUSB_RECEIVER_COMPARE
+      tusb_interval_override = xusb_compare::intervalMs();
+    #else
+      #warning using PIO-USB 1 ms interval override
+      tusb_interval_override = 1;
+    #endif
   #endif
 }
 

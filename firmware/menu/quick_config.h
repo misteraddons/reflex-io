@@ -161,10 +161,10 @@ enum QuickConfigItem : uint8_t {
   QCI_MOUSE_BUTTON5,
   QCI_MOUSE_PLAYERS,     // One mouse from P1, or one independent mouse per port
   QCI_ANALOG_SETUP,
-  QCI_JVS_MENU_HOLD,
-  QCI_JVS_HOME_HOTKEY,
+  QCI_JVS_MENU_HOLD,     // retired 2026-12-29 (System > Hotkeys, as on every
+  QCI_JVS_HOME_HOTKEY,   // product); kept so no later item moves
   QCI_PS2_REMOTE_OUTPUT,
-  QCI_JVS_HOLD_START,
+  QCI_JVS_HOLD_START,    // retired with them
   QCI_MOUSE_GAIN,        // Mouse output: a console mouse's pointer gain
 #if ADAPT_POLICY_MIXED_RETRO_INPUT
   QCI_MIXED_PORT_1,
@@ -288,11 +288,6 @@ private:
   uint8_t temp_negcon_digital = 0; // NEGCON_INPUT_* bits set to Digital, plus L_STICK
   uint8_t temp_negcon_gain = 0;    // kNegconGainQuarters index
   uint8_t temp_direction_hotkeys[3] = {};
-#if defined(ADAPT_CAP_JVS_INPUT_STATUS)
-  uint8_t temp_jvs_menu_hold = 0;
-  uint8_t temp_jvs_home_hotkey = 0;
-  uint8_t temp_jvs_hold_start = 0;
-#endif
   uint8_t temp_direction_hotkey_home = 0;  // Modern: 0=Auto, 1=Off, 2=On
   uint32_t temp_direction_hotkey_identity = 0;
   uint8_t temp_n64_range;    // 0=Raw, 1=Normalized, 2=Calibrated, 3=Learn
@@ -701,11 +696,11 @@ public:
   uint8_t getTempN64CStickMode() { return temp_n64_cstick; }
   uint8_t getTempN64AnalogRange() { return temp_n64_range; }
 
-  // Handle navigation down (reset/boot button or D-Pad Down)
-  void navigate() {
-    navigateDown();
-  }
+  // Handle the adapter's Reset/Boot button: down, or the next stick in the
+  // analog test.
+  void navigate();
 
+  // Handle navigation down (D-Pad Down)
   void navigateDown();
 
   // Handle navigation up (D-Pad Up)

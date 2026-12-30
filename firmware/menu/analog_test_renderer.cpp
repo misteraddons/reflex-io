@@ -137,16 +137,12 @@ void renderAnalogStickTraceScreen(const AnalogStickTraceScreen& screen) {
   drawAnalogTraceValues(*screen.trace, screen.octagonal,
                         screen.right_stick, screen.gamecube, screen.port);
   u8g2.setFont(u8g2_font_4x6_tr);
-  char footer[24];
-  if (screen.multiple_ports && screen.multiple_sticks) {
-    snprintf(footer, sizeof(footer), "UD:port <>:stick Mode");
-  } else if (screen.multiple_ports) {
-    snprintf(footer, sizeof(footer), "UD:port Mode:back");
-  } else if (screen.multiple_sticks) {
-    snprintf(footer, sizeof(footer), "<>:stick Mode:back");
-  } else {
-    snprintf(footer, sizeof(footer), "Mode:back");
-  }
+  // Reset works for every controller; the d-pad also switches where there is one.
+  const char* footer =
+    screen.multiple_ports && screen.multiple_sticks ? "Reset:next Mode:back"
+    : screen.multiple_ports ? "Reset:port Mode:back"
+    : screen.multiple_sticks ? "Reset:stick Mode:back"
+    : "Mode:back";
   u8g2.drawStr(0, 63, footer);
   u8g2.sendBuffer();
 #else
@@ -176,7 +172,7 @@ void renderAnalogValueTestScreen(const char* title, uint8_t port,
 
   u8g2.setFont(u8g2_font_4x6_tr);
   u8g2.drawStr(0, 63,
-               multiplePorts ? "UD:port Mode:back" : "Mode:back");
+               multiplePorts ? "Reset:port Mode:back" : "Mode:back");
   u8g2.sendBuffer();
 #else
   (void)title;

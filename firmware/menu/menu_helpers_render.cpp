@@ -22,14 +22,15 @@ uint8_t settingsTitleGlyphColumn(char value, uint8_t column) {
   if (column >= 5 || character < 0x20 || character >= 0x81) return 0;
   return readFontByte(System5x7 + FONT_WIDTH_TABLE + (character - 0x20) * 5u + column);
 }
+}  // namespace
 
-void printMenuTitle(SSD1306AsciiWire& target, const char* title, bool centered) {
+void printCenteredMenuTitle(SSD1306AsciiWire& target, const char* title) {
   const char* text = title ? title : "";
   const size_t length = strlen(text);
   const uint8_t visibleLength = static_cast<uint8_t>(
       length < kOledTextColumns ? length : kOledTextColumns);
-  const uint8_t x = centered ? static_cast<uint8_t>(
-      (128u - static_cast<uint16_t>(visibleLength) * 6u) / 2u) : 0;
+  const uint8_t x = static_cast<uint8_t>(
+      (128u - static_cast<uint16_t>(visibleLength) * 6u) / 2u);
   const bool inverted = target.invertMode();
   target.setInvertMode(false);
   target.setCursor(0, 0);
@@ -46,15 +47,6 @@ void printMenuTitle(SSD1306AsciiWire& target, const char* title, bool centered) 
   }
   target.setCursor(0, 1);
   target.setInvertMode(inverted);
-}
-}  // namespace
-
-void printCenteredMenuTitle(SSD1306AsciiWire& target, const char* title) {
-  printMenuTitle(target, title, true);
-}
-
-void printLeftMenuTitle(SSD1306AsciiWire& target, const char* title) {
-  printMenuTitle(target, title, false);
 }
 
 void printOledMarqueeText(SSD1306AsciiWire& target, const char* text,
@@ -104,11 +96,6 @@ void printOledMarqueeText(SSD1306AsciiWire& target, const char* text,
 }
 #else
 void printCenteredMenuTitle(SSD1306AsciiWire& target, const char* title) {
-  (void)target;
-  (void)title;
-}
-
-void printLeftMenuTitle(SSD1306AsciiWire& target, const char* title) {
   (void)target;
   (void)title;
 }
@@ -171,9 +158,14 @@ void printMenuValueRow(SSD1306AsciiWire& target, uint8_t row, bool selected,
 #ifdef USE_I2C_DISPLAY
   target.setCursor(0, row);
   beginMenuCursorRow(target, selected);
-  if (label) target.print(label);
-  if (value && value[0]) {
-    const size_t width = strlen(value) * 6;
+  // The row holds the mark, the label, a space and the value. A label too long
+  // for that gives way: the value is what the player came to read.
+  const size_t valueLength = value ? strlen(value) : 0;
+  const size_t taken = 1 + (valueLength ? valueLength + 1 : 0);
+  const size_t labelRoom = taken < kOledTextColumns ? kOledTextColumns - taken : 0;
+  for (size_t c = 0; label && label[c] && c < labelRoom; ++c) target.print(label[c]);
+  if (valueLength) {
+    const size_t width = valueLength * 6;
     const uint8_t x = width < 128 ? static_cast<uint8_t>(128 - width) : 0;
     while (target.col() < x) target.ssd1306WriteRamBuf(0);
     target.print(value);
@@ -250,6 +242,10 @@ void printMenuItem(uint8_t actual_index, uint8_t row, bool selected) {
 #endif
     case menu_item_mixed_ports:
     case menu_item_kiosk_mode:
+    case menu_item_jvs_status:
+    case menu_item_factory_reset:
+    case menu_item_bootloader:
+    case menu_item_about:
       submenu = true;
       beginMenuListRow(display, item->text, selected, submenu);
       break;

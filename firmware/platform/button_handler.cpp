@@ -1,6 +1,13 @@
 #include "button_handler.h"
 #include "button_handler_internal.h"
-#include "button_handler_product.h"
+#include "../product_config.h"
+
+// A board whose Reset/Left switch is wired to another controller names a header
+// with bool productResetButtonHeld().
+#ifdef ADAPT_REMOTE_RESET_BUTTON_HEADER
+#include "../core/firmware_support.h"
+#include ADAPT_REMOTE_RESET_BUTTON_HEADER
+#endif
 
 #ifdef ENABLE_SERIAL_UI_BUTTONS
 #include "../product_config.h"
@@ -46,10 +53,12 @@ SerialUiButtonResult startSerialUiButtonPress(SerialUiButton buttons, long durat
 #endif
 
 bool ButtonHandler::readButton() {
+#ifdef ADAPT_REMOTE_RESET_BUTTON_HEADER
+  if (this == &resetButton) return productResetButtonHeld();
+#endif
   if (pin == BUTTON_HANDLER_NO_PIN) {
     return false;
   }
-  prepareProductButtonRead(pin);
   const bool raw = digitalRead(pin);
   const bool physical = active_low ? !raw : raw;
 #ifdef ENABLE_SERIAL_UI_BUTTONS
@@ -107,6 +116,9 @@ void ButtonHandler::suppressUntilRelease() {
 }
 
 bool ButtonHandler::isPressed() {
+#ifdef ADAPT_REMOTE_RESET_BUTTON_HEADER
+  if (this == &resetButton) return current_state;
+#endif
   return pin == BUTTON_HANDLER_NO_PIN ? false : current_state;
 }
 

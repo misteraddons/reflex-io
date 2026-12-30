@@ -50,3 +50,31 @@ inline void setControllerPressureForMask(controller_state_t& frame, uint32_t mas
   if (mask & (1u << 30)) frame.ANALOG_PAD_L = value;
   if (mask & (1u << 31)) frame.ANALOG_PAD_R = value;
 }
+
+// Every pressure of a frame, with the flags that say which buttons have one.
+struct ButtonPressureSnapshot {
+  uint64_t buttons = 0;
+  uint32_t pad = 0;
+  bool main_buttons = false;
+  bool triggers = false;
+
+  void capture(const controller_state_t& frame) {
+    buttons = frame.analog_buttons;
+    pad = frame.analog_pad;
+    main_buttons = frame.HAS_ANALOG_MAIN_BUTTONS;
+    triggers = frame.HAS_ANALOG_TRIGGERS;
+  }
+
+  void restore(controller_state_t& frame) const {
+    frame.analog_buttons = buttons;
+    frame.analog_pad = pad;
+    frame.HAS_ANALOG_MAIN_BUTTONS = main_buttons;
+    frame.HAS_ANALOG_TRIGGERS = triggers;
+  }
+
+  bool matches(const controller_state_t& frame) const {
+    return frame.analog_buttons == buttons && frame.analog_pad == pad &&
+           bool(frame.HAS_ANALOG_MAIN_BUTTONS) == main_buttons &&
+           bool(frame.HAS_ANALOG_TRIGGERS) == triggers;
+  }
+};

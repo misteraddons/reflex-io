@@ -89,6 +89,11 @@ void reboot([[maybe_unused]] bool rediscoverMixedInput) {
 void markIntentionalReset(void) { productMarkIntentionalReset(); }
 
 void rebootToBootloader(void) {
+#if defined(ADAPT_CAP_NATIVE_USB_OFF)
+  // The ROM bootloader would start the native USB controller on a pair that
+  // another processor owns. That processor starts firmware updates itself.
+  return;
+#endif
   if (!prepareForFirmwareReset()) {
     return;
   }

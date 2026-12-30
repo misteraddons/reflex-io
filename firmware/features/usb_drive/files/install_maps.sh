@@ -1,5 +1,5 @@
 #!/bin/sh
-# Reflex Adapt Classic2USB: install its MiSTer controller maps.
+# Reflex Adapt Classic: install its MiSTer controller maps.
 #
 # Copies config/inputs/*.map from the adapter's USB drive to the MiSTer SD
 # card (/media/fat/config/inputs). A map you already have with different
@@ -20,7 +20,7 @@ for dir in "$here/../.." /media/usb*; do
   fi
 done
 if [ -z "$src" ]; then
-  echo "Classic2USB drive not found."
+  echo "Adapt Classic drive not found."
   echo "On the adapter, set System Settings > USB Drive to On and save,"
   echo "connect it to the MiSTer, then run this again."
   exit 1
@@ -43,5 +43,5 @@ for map in "$src"/*.map; do
   copied=$((copied + 1))
 done
 sync
-echo "Classic2USB maps from $src"
+echo "Adapt Classic maps from $src"
 echo "Installed $copied, already current $current. Reload the core to use them."

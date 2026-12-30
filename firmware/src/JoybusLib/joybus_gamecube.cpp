@@ -42,6 +42,11 @@ GCControllerState __not_in_flash_func(joybus_gc_recalibrate)(JoybusPIOInstance i
   return joybus_gc_read_state(instance, payload, 3, GC_STATE_2B_OVERHEAD);
 }
 
+bool joybus_gc_keyboard_poll(JoybusPIOInstance instance, uint8_t reply[8]) {
+  uint8_t payload[] = {0x54, 0x00, 0x00};
+  return joybus_pio_transmit_receive(instance, payload, 3, reply, 8) == 8;
+}
+
 GCWheelState __not_in_flash_func(gc_parse_wheel)(GCControllerState state) {
   GCWheelState output;
   output.buttons = state.buttons;

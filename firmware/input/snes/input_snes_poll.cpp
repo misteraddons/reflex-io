@@ -196,9 +196,9 @@ bool __not_in_flash_func(RZInputSnes::poll)() {
 
   if (!singlePort && getInternalMode() == 1 &&
       configured_nes_device_mode != sanitizeNesDeviceMode(menu_powerpad_mode)) {
-    // Quick Menu may change Pad/Power Pad/Vaus without recreating this module.
-    // setup() releases SnesLib ports before Vaus takes its data pins, and
-    // restores the normal NES pin set when Vaus is left.
+    // Quick Menu may change the NES Device without recreating this module.
+    // setup() releases SnesLib ports before Vaus, the keyboard or the Hyper
+    // Shot takes its pins, and restores the normal NES pin set afterwards.
     setup();
     setup2();
     return endPollCycle();
@@ -206,6 +206,20 @@ bool __not_in_flash_func(RZInputSnes::poll)() {
 
   if (!singlePort && vausModeActive()) {
     if (pollVaus(now_ms)) {
+      markPollUpdated();
+    }
+    return endPollCycle();
+  }
+
+  if (!singlePort && famicomKeyboardModeActive()) {
+    if (pollFamicomKeyboards(now_ms)) {
+      markPollUpdated();
+    }
+    return endPollCycle();
+  }
+
+  if (!singlePort && hyperShotModeActive()) {
+    if (pollHyperShot()) {
       markPollUpdated();
     }
     return endPollCycle();
@@ -338,13 +352,16 @@ bool __not_in_flash_func(RZInputSnes::poll)() {
         }
 
         port_controller_count[port] = snes[port]->getControllerCount();
+        if (snes[port]->getMultitapPorts() != (port == 0 ? snes_debug_tap0 : snes_debug_tap1)) {
+          multitapChanged(port);
+        }
       }
     }
   }
 
   // Update global controller count per physical port for display
   if (!singlePort || physical_port_enabled(0)) {
-    snes_port0_controller_count = (input_ports > 0) ? port_controller_count[0] : 0;
+    snes_port1_first_slot = portSlotCapacity[0];
     snes_debug_safe_poll0 = safe_poll_active;
   }
   if (!singlePort || physical_port_enabled(1)) {
@@ -360,7 +377,7 @@ bool __not_in_flash_func(RZInputSnes::poll)() {
   // Debug: capture raw ID and device type from first controller on each port
   if (input_ports > 0 && port_controller_count[0] > 0) {
     snes_debug_dtype0 = port_mouse_sample[0] ? SNES_DEVICE_MOUSE
-                      : port_fcnet_sample[0] ? SNES_DEVICE_NTT
+                      : port_fcnet_sample[0] ? (hori_active[0] ? SNES_DEVICE_NES : SNES_DEVICE_NTT)
                       : snes[0]->getSnesController(0).deviceType();
   } else if (input_ports > 0 && physical_port_enabled(0)) {
     snes_debug_id0 = 0xFF;
@@ -368,7 +385,7 @@ bool __not_in_flash_func(RZInputSnes::poll)() {
   }
   if (input_ports > 1 && port_controller_count[1] > 0) {
     snes_debug_dtype1 = port_mouse_sample[1] ? SNES_DEVICE_MOUSE
-                      : port_fcnet_sample[1] ? SNES_DEVICE_NTT
+                      : port_fcnet_sample[1] ? (hori_active[1] ? SNES_DEVICE_NES : SNES_DEVICE_NTT)
                       : snes[1]->getSnesController(0).deviceType();
   } else if (input_ports > 1 && physical_port_enabled(1)) {
     snes_debug_id1 = 0xFF;
@@ -381,8 +398,13 @@ bool __not_in_flash_func(RZInputSnes::poll)() {
     for (uint8_t port = 0; port < input_ports; ++port) {
       if (!physical_port_enabled(port)) continue;
       if (singlePort) i = port;
+      //each place on that port
+      for (uint8_t c = 0; c < portSlotCapacity[port]; ++c) {
+        if (i >= MAX_USB_OUT)
+          break;
+
       //nothing connected. skip but increment
-      if (port_controller_count[port] == 0) {
+      if (c >= port_controller_count[port] || snes[port]->isSocketEmpty(c)) {
         if (singlePortPolled && !inputFrameConst(i).connected) {
           clearInputFrameTypeName(i);
         }
@@ -399,11 +421,6 @@ bool __not_in_flash_func(RZInputSnes::poll)() {
         ++i;
         continue;
       }
-
-      //each controller on that port
-      for (uint8_t c = 0; c < port_controller_count[port]; ++c) {
-        if (i >= MAX_USB_OUT)
-          break;
 
       controller_state_t& frame = inputFrame(i);
       const SnesController& sc = port_mouse_sample[port] ? snes_mouse[port]
@@ -485,7 +502,9 @@ bool __not_in_flash_func(RZInputSnes::poll)() {
         continue;
       }
 
-      if (standardPadFastPathEligible(port, i, sc, port_controller_count[port], safe_poll_active)) {
+      const bool horiTrack = port_fcnet_sample[port] && hori_active[port];
+      if (standardPadFastPathEligible(port, i, sc, port_controller_count[port], safe_poll_active) &&
+          !horiTrack) {
         mapStandardPadFastPath(port, i, sc, now_ms);
         ++i;
         continue;
@@ -529,8 +548,13 @@ bool __not_in_flash_func(RZInputSnes::poll)() {
         }
       }
 
-      if (observedConnectedType || snesTransientType)
-        setClassicMouseInput(i, dtype[i] == SNES_DEVICE_MOUSE);
+      if (observedConnectedType || snesTransientType) {
+        if (horiTrack && dtype[i] == SNES_DEVICE_NES) {
+          if (publishHoriTrack(port, i)) typeChanged = true;
+        } else {
+          setClassicMouseInput(i, dtype[i] == SNES_DEVICE_MOUSE);
+        }
+      }
 
       if (observedType == SNES_DEVICE_MOUSE && dtype[i] == SNES_DEVICE_MOUSE) {
         queueClassicMouseMotion(i, sc.currentState.mouseX, sc.currentState.mouseY);
@@ -588,6 +612,10 @@ bool __not_in_flash_func(RZInputSnes::poll)() {
               // Always use physical button mapping (button_map_mode applied at USB output stage)
               frame.A = digitalPressed(SNES_B);  // NES A -> HID A
               frame.B = digitalPressed(SNES_Y);  // NES B -> HID B
+              if (horiTrack) {
+                frame.mouse_x = sc.currentState.mouseX;
+                frame.mouse_y = sc.currentState.mouseY;
+              }
             } else if (dtype[i] == SNES_DEVICE_VB) {
               // Virtual Boy reports physical A/B in the controller ID low
               // bits; the SNES A/B bit positions are right-dpad Right/Down.
@@ -825,6 +853,7 @@ bool __not_in_flash_func(RZInputSnes::poll)() {
           ? SNES_RUMBLETECH_POLL_INTERVAL_US
           : SNES_IDLE_POLL_INTERVAL_US);
   }
+  if (multitap_added) offerMultitapPlayers();
 
   return endPollCycle();
 }

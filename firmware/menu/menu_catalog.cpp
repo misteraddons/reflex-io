@@ -32,11 +32,7 @@ const menu_line_t menu_items[] = {
   { menu_item_bluetooth_devices, "Bluetooth" },
   { menu_item_web_config, "Web Config" },
   { menu_item_mapping_profiles, "Map Profiles" },
-#if defined(ADAPT_CAP_JVS_INPUT_STATUS)
-  { menu_item_auth_status, "Output/Auth Status" },
-#else
   { menu_item_auth_status, "Auth Status" },
-#endif
   { menu_item_device_leds, "Device LEDs" },
   { menu_item_diagnostics, "Diagnostics" },
 #if defined(ADAPT_FEATURE_N64_CAPTURE)
@@ -97,11 +93,7 @@ const menu_line_t menu_items[] = {
   { menu_item_usb2db15_multi_bind, "Multi-Bind" },
   { menu_item_usb2db15_game_selection, "Game Selection" },
 #endif
-#if ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS
   { menu_item_hotkeys, "Hotkeys" },
-#else
-  { menu_item_hotkeys, "Hotkey" },
-#endif
 #if ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS
   { menu_item_start_shortcuts, "Start Shortcuts" },
 #endif

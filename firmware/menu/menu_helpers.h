@@ -8,7 +8,6 @@ class SSD1306AsciiWire;
 #include "menu_item_defs.h"
 
 void printCenteredMenuTitle(SSD1306AsciiWire& target, const char* title);
-void printLeftMenuTitle(SSD1306AsciiWire& target, const char* title);
 void printOledMarqueeText(SSD1306AsciiWire& target, const char* text,
                           uint8_t max_chars, bool selected,
                           uint32_t marquee_start_ms = 0);

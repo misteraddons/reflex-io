@@ -12,6 +12,10 @@
 #include "settings_persistence_deferred.h"
 #include "../output/output_runtime_product_policy.h"
 #include "../output/output_runtime_state.h"
+#if defined(ENABLE_INPUT_USB_BT) && \
+    !defined(REFLEX_HOST_TEST_SHARED_PROFILE_FLASH)
+#include "../input/usb_bt_composite/Input_UsbBt.h"
+#endif
 
 #if defined(ADAPT_CAP_PER_DEVICE_OUTPUT_REMAPS) && \
     (defined(ARDUINO_ARCH_RP2040) || \
@@ -31,9 +35,17 @@ bool g_dirty = false;
 uint32_t g_revision = 1;
 SettingsPersistenceSafeWindow g_persistenceWindow{};
 
+// An identity lookup copies controller descriptors and hashes them, and a saved
+// map is needed several times per frame. Between lookups, trust the answer while
+// the same source owns the player.
+constexpr uint32_t kIdentityRecheckMs = 50;
+
 struct RuntimePortCache {
   uint32_t connection_token = 0;
   uint32_t revision = 0;
+  uint32_t checked_ms = 0;
+  uint32_t owner = 0;
+  uint8_t active_output = 0xFF;
   uint8_t output = 0xFF;
   bool valid = false;
   bool has_custom = false;
@@ -207,6 +219,46 @@ void markModified() {
   }
 }
 
+// Which physical controller feeds a player. It changes at once when another
+// pad takes the player over.
+uint32_t playerOwnerTag(uint8_t port) {
+#if defined(REFLEX_HOST_TEST_SHARED_PROFILE_FLASH)
+  return g_hostIdentities[port].token;
+#elif defined(ENABLE_INPUT_USB_BT)
+  const UsbBtSlotOwner owner = usbBtLogicalPlayerOwner(port);
+  return (static_cast<uint32_t>(owner.source) << 8) | owner.source_slot;
+#else
+  return port;
+#endif
+}
+
+// Most adapters save no per-controller map, so the frame loop can skip the
+// identity lookups.
+bool anyRemapSaved() {
+  static uint32_t countedRevision = 0;
+  static bool saved = false;
+  ensureLoaded();
+  if (countedRevision != g_revision) {
+    countedRevision = g_revision;
+    saved = false;
+    for (const UsbDeviceMappingProfile& entry : g_list.profiles) {
+      if (entryValid(entry) && (entry.flags & USB_DEVICE_MAPPING_HAS_REMAP)) {
+        saved = true;
+      }
+    }
+  }
+  return saved;
+}
+
+// A controller without its own entry uses the map shared by every controller.
+bool sharedMapIsDefault(uint8_t output) {
+  uint8_t shared[REMAP_MAX_BUTTONS];
+  readRemapsForPair(RZORD_USB, static_cast<outputMode_t>(output), shared);
+  uint8_t record[REMAP_RECORD_BUTTONS];
+  remapTableToRecord(record, shared);
+  return isDefaultRemapForOutput(output, record);
+}
+
 RuntimePortCache* refreshPortCache(uint8_t port) {
   if (port >= MAX_USB_OUT) return nullptr;
   RuntimePortCache& cache = g_portCache[port];
@@ -215,8 +267,15 @@ RuntimePortCache* refreshPortCache(uint8_t port) {
     cache = RuntimePortCache{};
     return nullptr;
   }
-  const outputMode_t resolvedOut =
-      normalizeDeviceMappingOutput(get_effective_output_mode());
+  const outputMode_t activeOut = get_effective_output_mode();
+  const uint32_t owner = playerOwnerTag(port);
+  const uint32_t now = millis();
+  if (cache.valid && cache.owner == owner && cache.revision == g_revision &&
+      cache.active_output == static_cast<uint8_t>(activeOut) &&
+      now - cache.checked_ms < kIdentityRecheckMs) {
+    return &cache;
+  }
+  const outputMode_t resolvedOut = normalizeDeviceMappingOutput(activeOut);
   UsbDeviceMappingKey key{};
   uint32_t token = 0;
   if (!usbDeviceMappingKeyForPlayer(port, resolvedOut, key, &token) ||
@@ -233,6 +292,9 @@ RuntimePortCache* refreshPortCache(uint8_t port) {
     cache.valid = true;
     cache.has_custom = usbDeviceMappingReadRemaps(key, cache.remaps);
   }
+  cache.owner = owner;
+  cache.active_output = static_cast<uint8_t>(activeOut);
+  cache.checked_ms = now;
   return &cache;
 }
 
@@ -332,7 +394,9 @@ bool usbDeviceMappingWriteRemaps(const UsbDeviceMappingKey& key,
   const bool isDefault = isDefaultRemapForOutput(key.output, record);
 
   int slot = findExactSlot(key);
-  if (isDefault) {
+  // While the shared map holds something else, defaults need an entry too:
+  // without one the controller would fall back to that shared map.
+  if (isDefault && sharedMapIsDefault(key.output)) {
     if (slot >= 0) {
       g_list.profiles[slot].flags &= ~USB_DEVICE_MAPPING_HAS_REMAP;
       for (uint8_t i = 0; i < REMAP_RECORD_BUTTONS; ++i) {
@@ -461,7 +525,7 @@ const uint8_t* usbDeviceMappingRuntimeRemapsForPort(
 }
 
 bool usbDeviceMappingAnyRuntimePortHasRemap() {
-  if (deviceMode != RZORD_USB) return false;
+  if (deviceMode != RZORD_USB || !anyRemapSaved()) return false;
   for (uint8_t port = 0; port < max_devices && port < MAX_USB_OUT; ++port) {
     RuntimePortCache* cache = refreshPortCache(port);
     if (cache != nullptr && cache->has_custom) return true;

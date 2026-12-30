@@ -132,8 +132,12 @@ void usb_host_service_request_start();
 bool usb_host_service_force_root_reset();
 bool usb_host_service_force_hub_port_reset(uint8_t port);
 bool usb_host_service_hub_recovery_active();
+// The onboard hub port being recovered, 0 when none is.
+uint8_t usb_host_service_hub_recovery_port();
 bool usb_host_service_start_requested();
 void usb_host_service_core1_task();
+// Passes of that task so far: a count that stands still is a hung core.
+uint32_t usb_host_service_core1_loop_count();
 bool usb_host_service_ready();
 bool usb_host_service_quiesce_for_flash(uint32_t timeout_ms);
 void usb_host_service_release_flash_quiesce();
@@ -142,6 +146,8 @@ UsbHostServiceStatus usb_host_service_status();
 UsbHostCallbackStatus usb_host_callback_status();
 // Devices TinyUSB has mounted so far (cheap; read every host-service pass).
 uint32_t usb_host_callback_mount_count();
+// The most current a device says it may draw, in mA. Declared, not measured.
+uint16_t usb_host_callback_max_power_ma(uint8_t daddr);
 UsbHostHubPortRecoveryStatus usb_host_hub_port_recovery_status();
 void usb_host_service_write_compact_status(Print& out);
 #ifdef ENABLE_XUSB_RECEIVER_COMPARE

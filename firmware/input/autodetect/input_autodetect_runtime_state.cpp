@@ -4,6 +4,8 @@
 
 #include <Arduino.h>
 
+#include "../../core/device_runtime_state.h"
+
 bool isAutoDetectMode = false;
 #ifdef ENABLE_INPUT_AUTODETECT
 bool pendingAutoDetectReboot = false;
@@ -33,6 +35,12 @@ void setInputAutoDetectModeActive(bool active) {
 
 bool inputAutoDetectModeActive() {
   return isAutoDetectMode;
+}
+
+bool inputAutoDetectLatched() {
+  return savedDeviceMode == RZORD_AUTODETECT && !isAutoDetectMode &&
+         deviceMode != RZORD_AUTODETECT && deviceMode > RZORD_NONE &&
+         deviceMode < RZORD_LAST;
 }
 
 void clearInputAutoDetectBootPending() {

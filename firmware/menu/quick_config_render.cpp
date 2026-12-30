@@ -14,6 +14,7 @@
 #include "analog_test_renderer.h"
 #include "menu_helpers.h"
 #include "menu_list_navigation.h"
+#include "menu_mode_labels.h"
 #include "menu_system_screens.h"
 #include "quick_config.h"
 #include "../core/n64_assignment_runtime.h"
@@ -22,6 +23,7 @@
 #endif
 #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
 #include "../features/usb2db15/usb2db15_arcade_session.h"
+#include "../features/usb2db15/usb2db15_players.h"
 #include "menu_usb2db15_tournament.h"
 #endif
 
@@ -344,7 +346,7 @@ bool QuickConfigMenu::renderMarqueeTick(SSD1306AsciiWire& display) {
 void QuickConfigMenu::renderMainMenu(SSD1306AsciiWire& display) {
 #if ADAPT_POLICY_MIXED_RETRO_INPUT
   if (mixedMenuRoot()) {
-    printLeftMenuTitle(display, "Mixed Quick Menu");
+    printCenteredMenuTitle(display, "Quick Menu");
     for (uint8_t i = 0; i < visible_count; ++i) {
       const QuickConfigItem item = visible_items[i];
       renderMixedQuickMenuRow(display, i + 1, getItemName(item), getItemValue(item),
@@ -389,8 +391,14 @@ void QuickConfigMenu::renderMainMenu(SSD1306AsciiWire& display) {
   {
     snprintf(title, sizeof(title), "P%u %.16s", player + 1, name);
   }
+#elif ADAPT_ARCADE_PLAYER_COUNT > 1
+  char title[32];
+  snprintf(title, sizeof(title), "P%u Settings", usb2db15MenuPlayer() + 1u);
 #else
-  const char* modeName = activeInputAdapterDescriptionOr("Mode");
+  // The name the Input Mode list uses; the short one where " Settings" would
+  // run past the 21 columns.
+  const char* modeName = getInputShortName(deviceMode);
+  if (strlen(modeName) > 12) modeName = getInputCompactName(deviceMode);
   char title[32];
   snprintf(title, sizeof(title), "%s Settings", modeName);
 #endif

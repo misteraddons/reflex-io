@@ -3,9 +3,7 @@
 #include "controller_button_pressure.h"
 #include "controller_selection_state.h"
 #include "usb_device_mapping_profiles.h"
-#ifdef ENABLE_INPUT_DREAMCAST
 #include "remap_pairs.h"
-#endif
 #include "../output/output_runtime_state.h"
 #include "../input/shared/input_button_bits.h"
 #include "../menu/menu_list_navigation.h"
@@ -61,7 +59,7 @@ void ButtonRemapMenu::open(DeviceEnum mode) {
 #if defined(ADAPT_CAP_PER_DEVICE_OUTPUT_REMAPS)
   if (mode == RZORD_USB) {
     (void)usbDeviceMappingReadForPlayer(
-        selectedControllerPlayer(), configuredOutputMode, temp_remap);
+        selectedControllerPlayer(), remapPairOutputFor(configuredOutputMode), temp_remap);
   }
 #endif
 }

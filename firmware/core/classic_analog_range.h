@@ -61,6 +61,8 @@ static inline bool classicModeHasRangeSetting(DeviceEnum mode) {
 }
 
 void resetClassicAnalogLearnState(DeviceEnum mode, uint8_t port);
+// On an identical, successful pad read, re-decode only if a center moved.
+bool classicAnalogRestChanged(uint8_t port);
 void recordClassicAnalogRangeAxis(DeviceEnum mode, uint8_t port, ClassicAnalogAxis axis,
                                   int16_t raw, int16_t calibrated);
 int8_t applyClassicAnalogLearnAxis(DeviceEnum mode, uint8_t port, ClassicAnalogAxis axis,

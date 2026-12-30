@@ -4,6 +4,33 @@ User-facing changes to Reflex Adapt firmware (Adapt Classic, Adapt Modern, and
 Adapt JVS) and its tools. Versions follow the scheme in the README's Versioning
 section. The release package's `release.md` repeats the section for its version.
 
+## 1.2.0
+
+### All models
+
+- Unified the menus and removed the pause when the screensaver starts or wakes.
+- Adapt.html now shows your controller and lights up the buttons you press.
+- Fixed swapped triggers, inverted sticks at full tilt and D-pad mode on GC Adapter output.
+
+### Adapt Classic
+
+- Added the XE-1AP and experimental support for Hori Track, GameCube keyboard, Wii drums and DJ Hero turntable.
+- GameCube Z works in Remap and Turbo. Hold X + Y + Start for three seconds to recenter.
+- Fixed SNES Multitap player numbers, stick drift and Input Auto turning off after a save.
+- Improved Dreamcast input and added fishing reel support on Xbox, PlayStation and Switch.
+
+### Adapt Modern
+
+- Fixed Button Remap. You can now pair two Joy-Cons as one controller.
+- Improved USB detection and Bluetooth reconnects. All 32 saved pads are now listed.
+- Fixed rumble on merged pads and sign-in after Xbox One wakes.
+- Added Kiosk mode. New setups default to DInput on PC. Saved settings stay as they are.
+
+### Adapt JVS
+
+- Fixed coin counting without a meter, button indicators and player order with a trackball board.
+- Slow boards get longer to start. JVS Status shows when a board doesn't answer.
+
 ## 1.1.0
 
 ### Adapt Modern (initial public release)

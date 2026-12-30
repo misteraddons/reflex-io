@@ -22,10 +22,11 @@ constexpr uint8_t kHotkeyRowCount = 7;
 #endif
 constexpr uint8_t kHotkeyValueSize = 12;
 
-const char* const kHotkeyHoldNames[] = {
-  "Press", "0.5s", "1.0s", "1.5s", "2.0s", "2.5s", "3.0s"
-};
+// A menu opens after one second at the least (platform_menu_runtime.cpp), so
+// the list starts there and a shorter saved time reads 1.0s.
+const char* const kHotkeyHoldNames[] = {"1.0s", "1.5s", "2.0s", "2.5s", "3.0s"};
 constexpr uint8_t kHotkeyHoldCount = sizeof(kHotkeyHoldNames) / sizeof(kHotkeyHoldNames[0]);
+constexpr uint8_t kHotkeyHoldFirst = 2;  // the setting counts 0.5 s steps
 // Hold Start: Off, then 0.5 s steps (default 1.0 s, owner 2026-11-26).
 const char* const kHoldStartNames[] = {
   "Off", "0.5s", "1.0s", "1.5s", "2.0s", "2.5s", "3.0s"
@@ -140,6 +141,12 @@ uint8_t holdStartChoice() {
       ? menu_start_hold_time : START_HOLD_TIME_DEFAULT;
 }
 
+uint8_t holdChoice() {
+  if (menu_hotkey_hold_time < kHotkeyHoldFirst) return 0;
+  const uint8_t index = menu_hotkey_hold_time - kHotkeyHoldFirst;
+  return index < kHotkeyHoldCount ? index : kHotkeyHoldCount - 1;
+}
+
 void renderHotkeyRows(uint8_t cursor) {
   if (hotkeyRenderSnapshotMatches(cursor)) {
     return;
@@ -151,27 +158,23 @@ void renderHotkeyRows(uint8_t cursor) {
 
   display.setFont(System5x7);
   display.set1X();
-  printCenteredMenuTitle(display, "Hotkey");
+  printCenteredMenuTitle(display, "Hotkeys");
 
   char value[kHotkeyValueSize];
 #if defined(ADAPT_CAP_DIRECTIONAL_HOTKEYS)
-  renderHotkeySettingRow(0, cursor, kHotkeyHoldTitle, kHotkeyHoldNames[menu_hotkey_hold_time <= 6 ? menu_hotkey_hold_time : 1]);
-  renderHotkeySettingRow(1, cursor, "Down+Start", menu_home_hotkey ? "OSD" : "Off");
+  renderHotkeySettingRow(0, cursor, kHotkeyHoldTitle, kHotkeyHoldNames[holdChoice()]);
+  renderHotkeySettingRow(1, cursor, "Start+Down", menu_home_hotkey ? "Home" : "Off");
   renderHotkeySettingRow(2, cursor, "Hold Start", kHoldStartNames[holdStartChoice()]);
   display.clear(0, 127, 4, 4);
   display.setCursor(0, 4);
   printMenuButton(display, "Back", cursor == 3);
   display.setCursor(0, 5);
-#if defined(ADAPT_CAP_CONTROLLER_HOTKEY_PROFILES)
-  display.print(F("Controller defaults"));
-#else
-  display.print(F("Other Start shortcuts"));
-#endif
+  display.print(F("Start+Left/Right/Up"));
   display.setCursor(0, 6);
-  display.print(F("are in Quick Settings"));
+  display.print(F("are in Quick Menu"));
   display.clearToEOL();
 #else
-  renderHotkeySettingRow(0, cursor, kHotkeyHoldTitle, kHotkeyHoldNames[menu_hotkey_hold_time <= 6 ? menu_hotkey_hold_time : 1]);
+  renderHotkeySettingRow(0, cursor, kHotkeyHoldTitle, kHotkeyHoldNames[holdChoice()]);
   formatHotkeyValue(value, sizeof(value), menu_menu_hotkey, menu_hotkey_combo);
   if (menu_hotkey_combo == 0) snprintf(value, sizeof(value), "Unset");
   renderHotkeySettingRow(1, cursor, "Quick Menu", value);
@@ -197,7 +200,7 @@ const char* holdChoiceLabel(uint8_t index) {
 }
 
 void chooseHold(uint8_t index) {
-  menu_hotkey_hold_time = index;
+  menu_hotkey_hold_time = index + kHotkeyHoldFirst;
 }
 
 const char* holdStartChoiceLabel(uint8_t index) {
@@ -299,7 +302,7 @@ bool handleHotkeysSubmenu(
   // The hold times are lists: Left/Right leave their rows alone.
   if (hotkeys_submenu_cursor == 0) {
     if (ctrlAJust || btnChangeJustPressed) {
-      openMenuChoiceList({kHotkeyHoldTitle, kHotkeyHoldCount, menu_hotkey_hold_time,
+      openMenuChoiceList({kHotkeyHoldTitle, kHotkeyHoldCount, holdChoice(),
                           holdChoiceLabel, chooseHold, invalidateHotkeyRenderSnapshot});
       buzzer.playMenuEnter();
       return true;

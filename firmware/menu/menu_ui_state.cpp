@@ -2,6 +2,9 @@
 
 #include "menu_ui_state.h"
 #include "../features/feature_module.h"
+#if ADAPT_ARCADE_PLAYER_COUNT > 1
+#include "../features/usb2db15/usb2db15_players.h"
+#endif
 
 bool sound_submenu_active = false;
 uint8_t sound_submenu_cursor = 0;
@@ -49,6 +52,10 @@ bool idleDimActive = false;
 bool idleBlankActive = false;
 
 bool menuScreensOwnControllerInput() {
+#if ADAPT_ARCADE_PLAYER_COUNT > 1
+  // A menu belongs to one player. Asked for the other one, it owns nothing.
+  if (usb2db15Player() != usb2db15MenuPlayer()) return false;
+#endif
   return isMenuOpen ||
          isQuickConfigOpen ||
          buttonRemapActive ||
@@ -69,3 +76,10 @@ bool menuScreensOwnControllerInput() {
 bool menuOwnsControllerInput() {
   return menuScreensOwnControllerInput() || featureModulesOwnControllerInput();
 }
+
+#if ADAPT_ARCADE_PLAYER_COUNT > 1
+bool menuOwnsPlayerInput(uint8_t player) {
+  const Usb2Db15PlayerScope current(player);
+  return menuOwnsControllerInput();
+}
+#endif

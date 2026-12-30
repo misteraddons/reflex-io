@@ -49,6 +49,7 @@ bool getRawAnalogInputSnapshot(DeviceEnum mode, uint8_t port,
 
 uint32_t raw_input_buttons[MAX_USB_OUT] = { 0 };
 uint32_t pre_remap_buttons[MAX_USB_OUT] = { 0 };
+ButtonPressureSnapshot pre_remap_pressure[MAX_USB_OUT];
 uint32_t held_across_menu_close[MAX_USB_OUT] = { 0 };
 uint32_t pre_transform_hotkey_buttons[MAX_USB_OUT] = { 0 };
 uint32_t post_remap_buttons[MAX_USB_OUT] = { 0 };

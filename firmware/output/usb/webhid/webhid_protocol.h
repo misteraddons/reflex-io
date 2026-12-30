@@ -11,6 +11,11 @@
 // in both directions; a bulk write without the marker leaves them unchanged.
 #define WEBHID_REMAP_DPAD_MARKER 0xD4
 #define WEBHID_REMAP_DPAD_OFFSET 25
+// Firmware with a map per controller puts this marker in byte 30 of the GET
+// report. The low bits name the player whose map the page edits, counted from
+// 1; 0 is the map every controller without its own uses.
+#define WEBHID_REMAP_OWNER_MARKER 0x80
+#define WEBHID_REMAP_OWNER_OFFSET 30
 
 #include <stdint.h>
 

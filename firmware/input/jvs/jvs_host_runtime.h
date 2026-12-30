@@ -66,6 +66,7 @@ struct JvsDebugSnapshot {
   uint32_t last_service_at_us;
   uint16_t sense_mv;
   uint8_t machine_state;
+  uint8_t fault_step;  // Where startup last failed, in machine_state numbers.
   uint8_t last_uart_rx_error_flags;
   uint8_t last_rx_byte;
   uint8_t last_tx_size;
@@ -73,6 +74,8 @@ struct JvsDebugSnapshot {
   uint8_t last_tx_debug[8];
   bool tx_active;
   bool rx_available;
+  bool wires_swapped;  // The board answers with D+ and D- swapped.
+  bool no_answer;  // The last start failed at the first thing a board is asked.
 };
 
 void initJvsHostRuntime();

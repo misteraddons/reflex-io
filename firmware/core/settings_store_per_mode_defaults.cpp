@@ -292,6 +292,9 @@ TurboInputMode getTurboInputModeForDeviceMode(DeviceEnum mode) {
     #ifdef ENABLE_INPUT_CDI
     case RZORD_CDI:       return TURBO_MODE_CDI;
     #endif
+    #ifdef ENABLE_INPUT_JVS
+    case RZORD_JVS:       return TURBO_MODE_JVS;
+    #endif
     default:              return TURBO_MODE_GENERIC;
   }
 }

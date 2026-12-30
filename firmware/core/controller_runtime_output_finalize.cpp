@@ -49,6 +49,7 @@ controller_state_t outputFinalizeRestoreFrames[MAX_USB_OUT];
 bool outputFinalizeRestoreFrameValid[MAX_USB_OUT] = {};
 bool outputFinalizeRestoreActive = false;
 uint32_t processedButtons[MAX_USB_OUT] = {};
+ButtonPressureSnapshot processedPressure[MAX_USB_OUT];
 bool processedButtonsValid[MAX_USB_OUT] = {};
 
 #ifdef ENABLE_INPUT_PSX
@@ -132,7 +133,8 @@ bool zOutputPolicyAppliesToCurrentMode() {
   }
 #endif
 #ifdef ENABLE_INPUT_GAMECUBE
-  if (deviceMode == RZORD_GAMECUBE) {
+  // A GameCube pad can share the Joybus driver with a Game Boy Advance.
+  if (deviceMode == RZORD_GAMECUBE || deviceMode == RZORD_GBA) {
     return true;
   }
 #endif
@@ -165,6 +167,41 @@ void applyTriggerModeToCachedButtons(const controller_state_t& frame, uint32_t& 
     buttons &= ~(INPUT_L2 | INPUT_R2);
   }
 }
+
+#ifdef ENABLE_INPUT_DREAMCAST
+// DInput and MiSTer send the reel on its own axis. Keyboard, mouse and remote
+// outputs have no trigger, so winding must not press a key there.
+bool outputSendsReelAsTrigger(outputMode_t output) {
+  switch (output) {
+    case OUTPUT_XINPUT:
+    case OUTPUT_XINPUT2P:
+    case OUTPUT_XINPUTW:
+    case OUTPUT_XID:
+    case OUTPUT_XBOXONE:
+    case OUTPUT_PS3:
+    case OUTPUT_PS4:
+    case OUTPUT_PS5:
+    case OUTPUT_SWITCH:
+    case OUTPUT_SWITCHPRO:
+    case OUTPUT_SWITCH2PRO:
+    case OUTPUT_PANTHERLORD:
+    case OUTPUT_GCWIIU:
+      return true;
+    default:
+      return false;
+  }
+}
+
+// The rod has no D-pad but repeats its joystick there, so an output with a
+// left stick would get every move twice. MiSTer keeps both: many of its cores
+// read directions only from the D-pad.
+__attribute__((noinline)) uint32_t rodDpadCopyToHide(const controller_state_t& frame) {
+  if (!controllerIsDreamcastFishing(frame)) return 0;
+  const outputMode_t output = get_effective_output_mode();
+  if (output != OUTPUT_HID && !outputSendsReelAsTrigger(output)) return 0;
+  return INPUT_PAD_U | INPUT_PAD_D | INPUT_PAD_L | INPUT_PAD_R;
+}
+#endif
 
 #ifdef ENABLE_INPUT_PSX
 // The decoder carries I/II on the trigger channels exactly when this output
@@ -236,6 +273,7 @@ void cacheProcessedControllerOutputStateInternal() {
 #ifdef ENABLE_INPUT_DREAMCAST
     const bool fishing = controllerIsDreamcastFishing(frame);
     if (fishing) effectiveDpadMode = DPAD_MODE_DPAD;
+    buttons &= ~(pre_remap_buttons[i] & rodDpadCopyToHide(frame));
 #endif
     if (effectiveDpadMode == DPAD_MODE_LEFT_STICK ||
         effectiveDpadMode == DPAD_MODE_RIGHT_STICK) {
@@ -256,10 +294,13 @@ void cacheProcessedControllerOutputStateInternal() {
       buttons &= ~(INPUT_PAD_U | INPUT_PAD_D | INPUT_PAD_L | INPUT_PAD_R);
     }
 
+#ifdef ENABLE_INPUT_DREAMCAST
+    const uint32_t mappedButtons = buttons;
+#endif
     applyTriggerModeToCachedButtons(frame, buttons);
     post_remap_buttons[i] = buttons;
 
-    if (stick_invert & 0x01) ly = -ly;
+    if (stick_invert & 0x01) ly = ly == INT16_MIN ? INT16_MAX : -ly;
     bool invertRightY = (stick_invert & 0x02) != 0;
 #ifdef ENABLE_INPUT_DREAMCAST
     if (fishing) invertRightY = false;
@@ -269,7 +310,7 @@ void cacheProcessedControllerOutputStateInternal() {
     if ((output == OUTPUT_HID || output == OUTPUT_MISTER) &&
         controllerHasNotchedHandles(frame)) invertRightY = false;
 #endif
-    if (invertRightY) ry = -ry;
+    if (invertRightY) ry = ry == INT16_MIN ? INT16_MAX : -ry;
 
     post_output_lx[i] = lx;
     post_output_ly[i] = ly;
@@ -280,6 +321,17 @@ void cacheProcessedControllerOutputStateInternal() {
       const bool sendsAxes = output == OUTPUT_HID || output == OUTPUT_MISTER;
       post_output_l2[i] = sendsAxes ? frame.motion_z + 128 : 0;
       post_output_r2[i] = sendsAxes ? frame.reel_speed : 0;
+      if (outputSendsReelAsTrigger(output)) {
+        controller_state_t sent = frame;
+        sent.digital_buttons = mappedButtons;
+        presentDreamcastReelAsTrigger(sent, triggerModeForFrame(frame) == TRIGGER_MODE_DIGITAL);
+        if (sent.HAS_ANALOG_TRIGGERS) {
+          post_output_l2[i] = sent.ANALOG_L2;
+          post_output_r2[i] = sent.ANALOG_R2;
+        } else {
+          post_remap_buttons[i] = sent.digital_buttons;
+        }
+      }
       continue;
     }
 #endif
@@ -324,12 +376,20 @@ void __not_in_flash_func(rebuildDigitalButtonsForOutputFrame)(bool applyRemap,
                                                               bool applyChordRemap,
                                                               bool applyTurbo,
                                                               bool applyVirtualHotkeys) {
+#if ADAPT_ARCADE_PLAYER_COUNT <= 1
   const bool menuOwned = menuOwnsControllerInput();
+#endif
   for (uint8_t i = 0; i < max_devices && i < MAX_USB_OUT; ++i) {
+#if ADAPT_ARCADE_PLAYER_COUNT > 1
+    const bool menuOwned = menuOwnsPlayerInput(i);
+#endif
     controller_state_t& frame = controllerFrame(i);
     const uint32_t heldThroughMenu = updateHeldAcrossMenuClose(i, menuOwned);
     if (frame.connected) {
+      // The transforms below ran on this frame after the poll. They start again
+      // from the controller's own state, or a remap would apply twice.
       frame.digital_buttons = pre_remap_buttons[i] & ~heldThroughMenu;
+      pre_remap_pressure[i].restore(frame);
       if (heldThroughMenu != 0) setControllerPressureForMask(frame, heldThroughMenu, 0);
       if (applyVirtualHotkeys) {
         frame.digital_buttons &= ~suppressedControllerHotkeySourceButtons(i);
@@ -338,6 +398,10 @@ void __not_in_flash_func(rebuildDigitalButtonsForOutputFrame)(bool applyRemap,
       const uint8_t trigger_mode = mixedControllerTriggerMode(i);
 #endif
       applyAnalogOnlyTriggerButtons(frame, trigger_mode, get_effective_output_mode());
+#ifdef ENABLE_INPUT_DREAMCAST
+      // Before remap, so a button mapped to the D-pad still reaches the host.
+      frame.digital_buttons &= ~rodDpadCopyToHide(frame);
+#endif
 #ifdef ENABLE_INPUT_PSX
       // Before turbo and remap, so they see only what the host will get.
       if (deviceMode == RZORD_PSX) applyNegconInputModesToOutputFrame(frame, heldThroughMenu);
@@ -406,6 +470,17 @@ void applyRotaryTuningToOutputFrames() {
 #endif
 }
 
+#ifdef ENABLE_INPUT_DREAMCAST
+void applyDreamcastReelToOutputFrames() {
+  if (!outputSendsReelAsTrigger(get_effective_output_mode())) return;
+  for (uint8_t i = 0; i < max_devices && i < MAX_USB_OUT; ++i) {
+    controller_state_t& frame = controllerFrame(i);
+    if (!controllerIsDreamcastFishing(frame)) continue;
+    presentDreamcastReelAsTrigger(frame, triggerModeForFrame(frame) == TRIGGER_MODE_DIGITAL);
+  }
+}
+#endif
+
 void __not_in_flash_func(applyOutputButtonModeMappingsToConnectedInputs)() {
 #if ADAPT_POLICY_MIXED_RETRO_INPUT && defined(ENABLE_INPUT_N64)
   if (inputMixedModeActive()) {
@@ -456,6 +531,19 @@ void __not_in_flash_func(clearJaguarRotaryDpadBeforeUsbSend)() {
 }
 
 void __not_in_flash_func(consumeMenuCapturedControllerOutput)() {
+#if ADAPT_ARCADE_PLAYER_COUNT > 1
+  // A menu or a setup page belongs to one player; the other one plays on.
+  menuOutputRestoreValid = false;
+  for (uint8_t i = 0; i < max_devices && i < MAX_USB_OUT; ++i) {
+    controller_state_t& frame = controllerFrame(i);
+    menuOutputRestoreFrameValid[i] = frame.connected && menuOwnsPlayerInput(i);
+    if (!menuOutputRestoreFrameValid[i]) continue;
+    menuOutputRestoreFrames[i] = frame;
+    neutralizeControllerFrameForMenu(frame);
+    menuOutputRestoreValid = true;
+  }
+  return;
+#endif
   if (!menuOwnsControllerInput()) {
     menuOutputRestoreValid = false;
     for (uint8_t i = 0; i < MAX_USB_OUT; ++i) {
@@ -522,6 +610,7 @@ void __not_in_flash_func(noteProcessedButtonsAfterTransforms)() {
     processedButtonsValid[i] = i < max_devices && controllerFrameConst(i).connected;
     if (processedButtonsValid[i]) {
       processedButtons[i] = controllerFrameConst(i).digital_buttons;
+      processedPressure[i].capture(controllerFrameConst(i));
     }
   }
 }
@@ -544,6 +633,9 @@ void __not_in_flash_func(restorePhysicalButtonsBeforeInputPoll)() {
     // Anything else written since that poll is newer than the snapshot.
     if (frame.connected && frame.digital_buttons == processedButtons[i]) {
       frame.digital_buttons = pre_remap_buttons[i];
+    }
+    if (frame.connected && processedPressure[i].matches(frame)) {
+      pre_remap_pressure[i].restore(frame);
     }
   }
 }

@@ -5,7 +5,7 @@
   "products": [
     {
       "id": "classic2usb",
-      "display_name": "Reflex Adapt Classic2USB",
+      "display_name": "Reflex Adapt Classic",
       "backend": "rp2040-uf2",
       "runtime_vid_pid": [
         "16d0:1460"
@@ -16,7 +16,7 @@
     },
     {
       "id": "jvsio2usb",
-      "display_name": "Reflex Adapt JVSIO2USB",
+      "display_name": "Reflex Adapt JVS",
       "backend": "rp2040-uf2",
       "runtime_vid_pid": [
         "16d0:1460"

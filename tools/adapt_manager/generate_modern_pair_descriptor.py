@@ -67,7 +67,7 @@ def main() -> int:
     except (OSError, ValueError) as error:
         print(f"FAIL: {error}", file=sys.stderr)
         return 1
-    print(f"PASS: Modern2USB pair descriptor {args.output}")
+    print(f"PASS: Adapt Modern pair descriptor {args.output}")
     return 0
 
 

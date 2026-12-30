@@ -5,6 +5,9 @@
 #include "../../core/classic_mouse_source.h"
 #include "../../core/controller_settings_state.h"
 #include "../../core/rumble_test_runtime.h"
+#include "../../core/stick_center.h"
+#include "../../output/output_capabilities.h"
+#include "../../output/output_runtime_state.h"
 #include "../shared/input_button_bits.h"
 #include "../../platform/latency_trace_gpio.h"
 #include "../../platform/latency_test.h"
@@ -23,6 +26,7 @@ DeviceEnum joybusAnalogModeForType(JoybusDeviceType_Enum type) {
     case JOYBUS_DEVICE_GCPAD:
     case JOYBUS_DEVICE_GCWIRELESS:
     case JOYBUS_DEVICE_GCWHEEL:
+    case JOYBUS_DEVICE_GCKEYBOARD:
       return RZORD_GAMECUBE;
     #endif
     #if defined(ENABLE_INPUT_GBA)
@@ -81,6 +85,8 @@ void RZInputGC64::flushPendingWebhidRawData() {
     const GBAState state = joybus[port]->getGBAState();
     raw[3] = (state >> 8) & 0xFF;
     raw[4] = state & 0xFF;
+  } else if (type == JOYBUS_DEVICE_GCKEYBOARD) {
+    memcpy(&raw[1], joybus[port]->getGCKeyboardCodes(), gamecube_keyboard::kReportKeys);
   }
   raw[9] = port;
   raw[10] = getInternalMode();
@@ -131,7 +137,17 @@ bool __not_in_flash_func(RZInputGC64::poll)() {
       latencyTest.observeRawButtons(
           0, static_cast<uint16_t>(joybus[port]->getN64PadPayload()), true);
     }
-    if (joybus[port]->stateChanged()) {
+    if (joybus[port]->hasFreshGCOrigin()) {
+      // What was learned belongs to the pad's old center.
+      resetClassicAnalogLearnState(RZORD_GAMECUBE, i);
+      stickCenter.update(i, false, 0, 0, 0, 0);
+    }
+    // The stick can finish settling without another button or axis change.
+    // A failed read retains the previous report and cannot confirm rest.
+    if (joybus[port]->stateChanged() || joybus[port]->hasFreshGCOrigin() ||
+        (joybus[port]->hasFreshPadReport() &&
+         (observed_type == JOYBUS_DEVICE_N64PAD || wii_analog_range == CLASSIC_ANALOG_RANGE_LEARN) &&
+         classicAnalogRestChanged(i))) {
       resetState(i);
       if (joybus[port]->deviceJustChanged()) {
         pollIntervalNeedsUpdate = true;
@@ -140,6 +156,9 @@ bool __not_in_flash_func(RZInputGC64::poll)() {
           wavebirdReceiverSeen[port] = true;
         } else if (observedType != JOYBUS_DEVICE_GCPAD) {
           wavebirdReceiverSeen[port] = false;
+        }
+        if (dtype[port] == JOYBUS_DEVICE_GCKEYBOARD || observedType == JOYBUS_DEVICE_GCKEYBOARD) {
+          releaseKeyboard(i);
         }
         dtype[port] = (wavebirdReceiverSeen[port] && observedType == JOYBUS_DEVICE_GCPAD)
                         ? JOYBUS_DEVICE_GCWIRELESS
@@ -169,6 +188,9 @@ bool __not_in_flash_func(RZInputGC64::poll)() {
             break;
           case JOYBUS_DEVICE_GBA:
             setInputFrameTypeName(i, "GBA");
+            break;
+          case JOYBUS_DEVICE_GCKEYBOARD:
+            setInputFrameTypeName(i, "GC Keyboard");
             break;
           case JOYBUS_DEVICE_NONE:
           default:
@@ -321,13 +343,17 @@ bool __not_in_flash_func(RZInputGC64::poll)() {
           frame.X = (buttons & GCB_X_BUTTON) != 0;
           frame.Y = (buttons & GCB_Y_BUTTON) != 0;
           frame.L1 = (buttons & GCB_L_TRIGGER) != 0;
-          frame.R1 = (buttons & GCB_Z_TRIGGER) != 0;
-          frame.SELECT = 0;
+          frame.R1 = 0;
+          // Remap, Turbo and 2P Merge list Z as Select. The GC Z Btn setting
+          // turns it into R1 at the end, for every output but the GC adapter.
+          frame.SELECT = (buttons & GCB_Z_TRIGGER) != 0;
+          // The R click gets its own DInput button on L3, as the L click has on L1.
+          frame.L3 = (buttons & GCB_R_TRIGGER) != 0 &&
+                     output_is_generic_mister_hid_mode(get_effective_output_mode());
 #if ADAPT_POLICY_MIXED_RETRO_INPUT
           if (!physical_port_enabled(1 - port)) {
-            // The per-mode GameCube remap and turbo tables use Select for Z.
-            frame.SELECT = frame.R1;
-            frame.R1 = 0;
+            // Mixed ports report a DualShock 2, where L3 is a stick click.
+            frame.L3 = 0;
           }
 #endif
           frame.L2 = (buttons & GCB_L_TRIGGER) != 0;
@@ -358,6 +384,11 @@ bool __not_in_flash_func(RZInputGC64::poll)() {
         {
           break;
         }
+        case JOYBUS_DEVICE_GCKEYBOARD:
+        {
+          publishKeyboard(port, i, frame);
+          break;
+        }
       }
       decodedSticks[port].capture(frame);
       setUpdated(i);
@@ -378,6 +409,7 @@ bool __not_in_flash_func(RZInputGC64::poll)() {
     bool found_8ms = false;
     bool found_n64 = false;
     bool found_1ms = false;
+    bool found_keyboard = false;
     for (uint8_t port = 0; port < input_ports; ++port) {
       switch (dtype[port]) {
         case JOYBUS_DEVICE_NONE:
@@ -389,6 +421,9 @@ bool __not_in_flash_func(RZInputGC64::poll)() {
           break;
         case JOYBUS_DEVICE_GCWIRELESS:
           found_8ms = true;
+          break;
+        case JOYBUS_DEVICE_GCKEYBOARD:
+          found_keyboard = true;
           break;
         case JOYBUS_DEVICE_N64PAD:
         case JOYBUS_DEVICE_N64MOUSE:
@@ -408,6 +443,8 @@ bool __not_in_flash_func(RZInputGC64::poll)() {
       pollInterval = N64_COMPAT_POLL_INTERVAL_US;
     } else if (found_1ms) {
       pollInterval = 1000;
+    } else if (found_keyboard) {
+      pollInterval = 4000;
     }
   }
 

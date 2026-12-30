@@ -1,6 +1,39 @@
 #include "Input_GC64.h"
+#include "../../core/classic_keyboard_state.h"
 
 RZInputGC64::RZInputGC64() : RZInputModule() {}
+
+RZInputGC64::~RZInputGC64() {
+  for (uint8_t i = 0; i < input_ports; ++i) {
+    if (dtype[i] == JOYBUS_DEVICE_GCKEYBOARD) releaseKeyboard(i);
+  }
+  releaseInputPortObjects(joybus);
+}
+
+// The keyboard's two functions stay in flash: poll() runs from RAM and would
+// otherwise take a copy.
+//
+// A keyboard drives no controller buttons: the frame stays connected and
+// empty, and its keys go to the keyboard store.
+void __attribute__((noinline)) RZInputGC64::publishKeyboard(uint8_t port, uint8_t slot,
+                                                            controller_state_t& frame) {
+  frame.HAS_BTN_START = false;
+  frame.HAS_BTN_SELECT = false;
+  frame.HAS_ANALOG_MAIN_BUTTONS = false;
+  frame.HAS_ANALOG_DPAD = false;
+  frame.analog_sticks = 0;
+  frame.analog_buttons = 0;
+  frame.analog_pad = 0;
+  uint8_t modifiers = 0;
+  uint8_t keys[6];
+  gamecube_keyboard::toHid(joybus[port]->getGCKeyboardCodes(), &modifiers, keys);
+  setClassicKeyboardKeys(slot, modifiers, keys);
+}
+
+void __attribute__((noinline)) RZInputGC64::releaseKeyboard(uint8_t slot) {
+  clearClassicKeyboardKeys(slot);
+  clearClassicKeyboardText(slot);
+}
 
 uint8_t RZInputGC64::getInternalMode() {
   switch (deviceMode) {

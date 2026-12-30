@@ -948,7 +948,7 @@ void modern2usbAnalogRenderTestScreen(bool modeButtonJustPressed,
     }
   }
   display.setFont(System5x7);
-  printLeftMenuTitle(display, "Analog Test");
+  printCenteredMenuTitle(display, "Analog Test");
   if (!status.connected) {
     display.setRow(3);
     display.setCol(0);

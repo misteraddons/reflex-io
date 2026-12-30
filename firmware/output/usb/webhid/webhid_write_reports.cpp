@@ -6,8 +6,10 @@
 #include "../../../core/remap_pairs.h"
 #include "../../../core/settings_store.h"
 #include "../../../core/settings_store_internal.h"
+#include "../../../core/usb_device_mapping_profiles.h"
 #include "../../output_runtime_state.h"
 #include "webhid_protocol.h"
+#include "webhid_runtime_reports.h"
 #include "webhid_write_reports.h"
 
 void webhid_write_turbo_report(const uint8_t* buffer, uint16_t bufsize) {
@@ -45,6 +47,17 @@ void webhid_write_remap_report(const uint8_t* buffer, uint16_t bufsize) {
   // A full remap store keeps the old map, so the reread shows what is saved.
   uint8_t remaps[REMAP_MAX_BUTTONS];
   memcpy(remaps, active_remaps, REMAP_MAX_BUTTONS);
+#if defined(ADAPT_CAP_PER_DEVICE_OUTPUT_REMAPS)
+  // Edit the shown controller's own map, starting from what it uses now.
+  const uint8_t player = webhid_remap_player();
+  const bool ownMap = deviceMode == RZORD_USB &&
+                      usbDeviceMappingHasIdentityForPlayer(player);
+  // In the JVS board role the running output is not the one saved for USB.
+  const outputMode_t output = remapPairOutputFor(configuredOutputMode);
+  if (ownMap) {
+    (void)usbDeviceMappingReadForPlayer(player, output, remaps);
+  }
+#endif
   if (buffer[1] == 0xFF && bufsize >= 2 + REMAP_RECORD_BUTTONS) {
 #ifdef ENABLE_INPUT_DREAMCAST
     // Older Adapt pages fill hidden Dreamcast rows with identity.
@@ -69,6 +82,12 @@ void webhid_write_remap_report(const uint8_t* buffer, uint16_t bufsize) {
       }
     }
 #endif
+#if defined(ADAPT_CAP_PER_DEVICE_OUTPUT_REMAPS)
+    if (ownMap) {
+      (void)usbDeviceMappingWriteForPlayer(player, output, remaps);
+      return;
+    }
+#endif
     if (!remapsFitForPair(deviceMode, configuredOutputMode, remaps)) return;
     memcpy(active_remaps, remaps, REMAP_MAX_BUTTONS);
     (void)saveButtonRemaps();
@@ -80,6 +99,13 @@ void webhid_write_remap_report(const uint8_t* buffer, uint16_t bufsize) {
   if (btn_index >= REMAP_MAX_BUTTONS || !webhidRemapValueAllowed(btn_index, target)) return;
 
   remaps[btn_index] = target;
+#if defined(ADAPT_CAP_PER_DEVICE_OUTPUT_REMAPS)
+  if (ownMap) {
+    // This store already groups quick edits into one flash write.
+    (void)usbDeviceMappingWriteForPlayer(player, output, remaps);
+    return;
+  }
+#endif
   if (!remapsFitForPair(deviceMode, configuredOutputMode, remaps)) return;
   active_remaps[btn_index] = target;
   requestDeferredRemapSave();

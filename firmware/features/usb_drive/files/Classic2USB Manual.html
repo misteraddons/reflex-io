@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Reflex Adapt Classic2USB manual (offline)</title>
+<meta name="classic-guide-sha256" content="486273c3a01f655290d02c2ef72253bae67769a573e8cfa59176c1cf932b18dc">
+<title>Reflex Adapt Classic manual (offline)</title>
 <style>
 :root{--fg:#1d2127;--bg:#fff;--muted:#5d6670;--line:#d8dde3;--code:#f2f4f6;--link:#0b62c4;
 --note:#2f6fdb;--tip:#11865a;--warn:#c27a00;--danger:#c0362c}
@@ -39,30 +40,30 @@ padding:.5rem 1rem;margin:1rem 0}
 <body>
 <main>
 <header>
-<h1>Reflex Adapt Classic2USB</h1>
-<p class="meta">Offline copy of the Classic2USB guide from https://docs.misteraddons.com/, without images.
-Generated 2026-12-13 from docs commit 946871b 2026-12-13. The online guide is newer when the two differ.</p>
+<h1>Reflex Adapt Classic</h1>
+<p class="meta">Offline guide for firmware 1.2.0, without images. Generated 2026-12-29
+from docs commit 72754db 2026-12-29 at https://docs.misteraddons.com/ with additional instructions from the firmware manual.</p>
 <nav class="toc"><ol>
-<li><a href="#overview">Reflex Adapt Classic2USB</a></li>
-<li><a href="#quick-start">Classic2USB Quick Start</a></li>
-<li><a href="#choosing-an-output">Choosing a Classic2USB Output</a></li>
-<li><a href="#mister-setup">Classic2USB MiSTer Setup and Mapping</a></li>
-<li><a href="#core-compatibility">Classic2USB MiSTer Core Compatibility</a></li>
-<li><a href="#hosts-pc">Classic2USB on Windows and Linux</a></li>
-<li><a href="#hosts-switch">Classic2USB on Switch and Switch 2</a></li>
-<li><a href="#hosts-playstation">Classic2USB on PlayStation</a></li>
-<li><a href="#hosts-xbox">Classic2USB on Xbox</a></li>
-<li><a href="#hosts-other">Classic2USB on other hosts</a></li>
-<li><a href="#how-to">Classic2USB How-To Guides</a></li>
-<li><a href="#troubleshooting">Classic2USB Troubleshooting</a></li>
+<li><a href="#overview">Reflex Adapt Classic</a></li>
+<li><a href="#quick-start">Adapt Classic Quick Start</a></li>
+<li><a href="#choosing-an-output">Choosing an Adapt Classic Output</a></li>
+<li><a href="#mister-setup">Adapt Classic MiSTer Setup and Mapping</a></li>
+<li><a href="#core-compatibility">Adapt Classic MiSTer Core Compatibility</a></li>
+<li><a href="#hosts-pc">Adapt Classic on Windows and Linux</a></li>
+<li><a href="#hosts-switch">Adapt Classic on Switch and Switch 2</a></li>
+<li><a href="#hosts-playstation">Adapt Classic on PlayStation</a></li>
+<li><a href="#hosts-xbox">Adapt Classic on Xbox</a></li>
+<li><a href="#hosts-other">Adapt Classic on other hosts</a></li>
+<li><a href="#how-to">Adapt Classic How-To Guides</a></li>
+<li><a href="#troubleshooting">Adapt Classic Troubleshooting</a></li>
 <li><a href="#adapt-html">Adapt.html</a></li>
-<li><a href="#n64-memory">Classic2USB N64 Memory Reference</a></li>
-<li><a href="#psx-memory-card">Classic2USB PlayStation Memory Card Reference</a></li>
-<li><a href="#dreamcast-vmu">Classic2USB Dreamcast VMU Reference</a></li>
-<li><a href="#settings">Classic2USB Settings Reference</a></li>
-<li><a href="#system-settings">Classic2USB System Settings</a></li>
-<li><a href="#hotkeys">Classic2USB Controller Hotkeys</a></li>
-<li><a href="#input-reference">Classic2USB input modes</a></li>
+<li><a href="#n64-memory">Adapt Classic N64 Memory Reference</a></li>
+<li><a href="#psx-memory-card">Adapt Classic PlayStation Memory Card Reference</a></li>
+<li><a href="#dreamcast-vmu">Adapt Classic Dreamcast VMU Reference</a></li>
+<li><a href="#settings">Adapt Classic Settings Reference</a></li>
+<li><a href="#system-settings">Adapt Classic System Settings</a></li>
+<li><a href="#hotkeys">Adapt Classic Controller Hotkeys</a></li>
+<li><a href="#input-reference">Adapt Classic input modes</a></li>
 <li><a href="#input-modes-nes">NES input mode</a></li>
 <li><a href="#input-modes-snes">SNES input mode</a></li>
 <li><a href="#input-modes-n64">N64 input mode</a></li>
@@ -81,18 +82,23 @@ Generated 2026-12-13 from docs commit 946871b 2026-12-13. The online guide is ne
 <li><a href="#input-modes-japanese-pc">MSX / FM Towns / X68000 input mode</a></li>
 <li><a href="#input-modes-atari-driving">Atari Driving input mode</a></li>
 <li><a href="#input-modes-intellivision-colecovision">Intellivision / ColecoVision input modes</a></li>
-<li><a href="#button-maps">Classic2USB button maps for MiSTer cores</a></li>
-<li><a href="#output-reference">Classic2USB output modes</a></li>
-<li><a href="#firmware-changes">Classic2USB Firmware Changes</a></li>
-<li><a href="#technical-reference">Classic2USB Technical Reference</a></li>
+<li><a href="#button-maps">Adapt Classic button maps for MiSTer cores</a></li>
+<li><a href="#output-reference">Adapt Classic output modes</a></li>
+<li><a href="#firmware-changes">Adapt Classic Firmware Changes</a></li>
+<li><a href="#technical-reference">Adapt Classic Technical Reference</a></li>
 </ol></nav>
 </header>
 <section id="overview">
-<h1 id="overview--reflex-adapt-classic2usb">Reflex Adapt Classic2USB</h1>
+<h1 id="overview--reflex-adapt-classic">Reflex Adapt Classic</h1>
 <div class="product-photos product-photos--single">
 
 </div>
-<p>Classic2USB is the RP2040-based Reflex Adapt model that connects original game controllers to MiSTer, computers and supported consoles over USB. Its firmware is built on <a href="https://github.com/sonik-br/RetroZordAdapter">RetroZord</a> by Sonik (<a href="https://github.com/sonik-br">sonik-br</a>).</p>
+<p>Adapt Classic is the RP2040-based Reflex Adapt model that connects original game controllers to MiSTer, computers and supported consoles over USB. Its firmware is built on <a href="https://github.com/sonik-br/RetroZordAdapter">RetroZord</a> by Sonik (<a href="https://github.com/sonik-br">sonik-br</a>).</p>
+<div class="admonition note">
+<p class="admonition-title">Formerly Classic2USB</p>
+<p>Adapt Classic was called Classic2USB until December 2026. It is the same adapter with
+the same firmware. Some menus and the name it shows over USB still say Classic2USB.</p>
+</div>
 <p><a class="md-button md-button--primary" href="#quick-start">Open the quick start</a>
 <a class="md-button" href="https://docs.misteraddons.com/products/reflex-adapt/">All Reflex Adapt models</a></p>
 <h2 id="overview--what-you-need">What you need</h2>
@@ -251,27 +257,27 @@ Generated 2026-12-13 from docs commit 946871b 2026-12-13. The online guide is ne
 </tbody>
 </table>
 <p>See <a href="#input-reference--native-mice">Native mice</a> for direct console mouse support details and hardware limits.</p>
-<p>Assisted detection uses the listed held control to distinguish electrically simple controller families. Hold it until the OLED identifies the mode. If an assisted-detect controller is unplugged, tap <strong>Reset</strong> to reboot Classic2USB before returning to Auto detection.</p>
+<p>Assisted detection uses the listed held control to distinguish electrically simple controller families. Hold it until the OLED identifies the mode. If an assisted-detect controller is unplugged, tap <strong>Reset</strong> to reboot Adapt Classic before returning to Auto detection.</p>
 <p></p>
 <p>Two further input modes, <a href="#input-modes-intellivision-colecovision">INTV and Coleco</a>, are manual-only and hidden until you enable them in System Settings → <strong>Mode lists</strong>. They need your own DIY adapter; do not use a Genesis, Atari or Japanese PC adapter, whose wiring differs. Neither has been hardware tested.</p>
 <h2 id="overview--outputs">Outputs</h2>
 <p>Leave <strong>Output</strong> on <strong>Auto</strong>. Auto identifies the host and picks its output: XInput on Windows, and DInput (the generic USB game-controller output) on MiSTer and other generic hosts. Xbox One/Series and native PS5 output are not supported. See <a href="#choosing-an-output">Choosing an output</a> for each host and the <a href="#output-reference">output reference</a> for each output.</p>
 <h2 id="overview--help">Help</h2>
-<p>Start with <a href="#troubleshooting">Troubleshooting</a>. To ask a question or report a problem, use the <a href="https://discord.gg/g36PFMaRbP">Classic2USB Discord group</a>.</p>
+<p>Start with <a href="#troubleshooting">Troubleshooting</a>. To ask a question or report a problem, use the <a href="https://discord.gg/g36PFMaRbP">Adapt Classic Discord group</a>.</p>
 <p>Firmware releases and source: <a href="https://github.com/misteraddons/reflex-io/releases">misteraddons/reflex-io on GitHub</a>.</p>
 </section>
 <section id="quick-start">
-<h1 id="quick-start--classic2usb-quick-start">Classic2USB Quick Start</h1>
+<h1 id="quick-start--adapt-classic-quick-start">Adapt Classic Quick Start</h1>
 <p>You need:</p>
 <ul>
-<li>Classic2USB</li>
+<li>Adapt Classic</li>
 <li>A USB data cable. Charge-only cables will not work.</li>
 <li>The controller cable for your console, and the controller</li>
 <li>A computer if you need to check a blank display or install firmware</li>
 </ul>
-<p>Classic2USB has two buttons: <strong>Reset</strong> on the left and <strong>Mode</strong> on the right.</p>
+<p>Adapt Classic has two buttons: <strong>Reset</strong> on the left and <strong>Mode</strong> on the right.</p>
 <h2 id="quick-start--1-plug-in">1. Plug in</h2>
-<p>Connect the USB cable from Classic2USB's <strong>USB device port</strong> to a computer or to the system you will play on.</p>
+<p>Connect the USB cable from Adapt Classic's <strong>USB device port</strong> to a computer or to the system you will play on.</p>
 <p>If the Reflex home screen appears, firmware is installed. Skip to step 3
 unless you want to update it.</p>
 <p>If the screen stays blank, tap <strong>Mode</strong> to wake it. If it stays dark, connect
@@ -290,17 +296,19 @@ released and check which drive appears.</p>
 wake, see <a href="#troubleshooting--the-screen-stays-blank">The screen stays blank</a>.</p>
 <h2 id="quick-start--flash-firmware">2. Flash firmware</h2>
 <div class="admonition note">
-<p class="admonition-title">Use the Classic2USB file</p>
-<p>Use the Classic2USB <code>.uf2</code> file from the
-<a href="https://github.com/misteraddons/reflex-io/releases">Reflex Adapt releases</a>.
+<p class="admonition-title">Use the Adapt Classic file</p>
+<p>Download <code>Adapt-Classic-FWvX.Y.Z.zip</code> from the
+<a href="https://github.com/misteraddons/reflex-io/releases">Reflex Adapt releases</a>
+and unzip it. The firmware is the <code>.uf2</code> file inside. Up to 1.0.2 the releases
+had that file on its own, named <code>ReflexClassic2USB_vX.Y.Z.uf2</code>.
 Do not use a Reflex Adapt Original or generic Raspberry Pi Pico file.</p>
 </div>
 <ol>
-<li>Unplug Classic2USB.</li>
+<li>Unplug Adapt Classic.</li>
 <li>Hold <strong>Reset</strong> and plug the USB cable back in, then release Reset. A unit
    with no firmware does this without holding Reset. The <code>RPI-RP2</code> drive
    appears.</li>
-<li>Copy the Classic2USB <code>.uf2</code> file to the <code>RPI-RP2</code> drive.</li>
+<li>Copy the Adapt Classic <code>.uf2</code> file to the <code>RPI-RP2</code> drive.</li>
 <li>Wait. The drive closes by itself, the adapter restarts and the Reflex home
    screen appears.</li>
 </ol>
@@ -315,7 +323,7 @@ connects in DInput. On Windows, check that System Settings → <strong>PC Mode</
 is set to <strong>DInput</strong>. On MiSTer, <a href="https://docs.misteraddons.com/products/reflex-adapt/manager/">Reflex Adapt Manager</a> installs
 released firmware.</p>
 <h2 id="quick-start--3-connect-to-the-host">3. Connect to the host</h2>
-<p>Plug Classic2USB into the system you will play on: MiSTer, a PC or a console.
+<p>Plug Adapt Classic into the system you will play on: MiSTer, a PC or a console.
 Connect it directly while setting up, not through a hub.</p>
 <p>Leave <strong>Output</strong> on <strong>Auto</strong>. The adapter identifies the host and picks an
 output for it. It can restart once while it does this; that is normal.
@@ -494,12 +502,8 @@ full list of downloads.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>ReflexClassic2USB_vX.Y.Z.uf2</code></td>
-<td>Firmware image</td>
-</tr>
-<tr>
-<td><code>Classic2USB-Manual.pdf</code></td>
-<td>Reference manual PDF</td>
+<td><code>Adapt-Classic-FWvX.Y.Z.zip</code></td>
+<td>Firmware image <code>Adapt-Classic-FWvX.Y.Z.uf2</code> and the manual <code>Adapt-Classic-Manual.pdf</code></td>
 </tr>
 <tr>
 <td><code>Adapt.html</code></td>
@@ -517,7 +521,7 @@ Manager are on the adapter's drive, in <code>config/inputs</code> and
 </details>
 </section>
 <section id="choosing-an-output">
-<h1 id="choosing-an-output--choosing-a-classic2usb-output">Choosing a Classic2USB Output</h1>
+<h1 id="choosing-an-output--choosing-an-adapt-classic-output">Choosing an Adapt Classic Output</h1>
 <p><strong>Leave Output on Auto</strong> unless you have a reason to change it. Auto identifies most hosts by itself. Set a manual output when you want a specific mode or when the host is one Auto cannot identify.</p>
 <p>To change it, tap <strong>Mode</strong>, choose <strong>Output</strong>, pick a mode, then Save. Every mode is described in <a href="#output-reference">Output modes</a>.</p>
 <h2 id="choosing-an-output--output-by-host">Output by host</h2>
@@ -682,7 +686,7 @@ Manager are on the adapter's drive, in <code>config/inputs</code> and
 <tr>
 <td><strong>PC Mode</strong></td>
 <td>After it identifies Windows</td>
-<td>DInput in 1.0.3, XInput in 1.0.2</td>
+<td>DInput in 1.1.0 and later, XInput in 1.0.2</td>
 </tr>
 <tr>
 <td><strong>MiSTer Mode</strong></td>
@@ -700,7 +704,7 @@ Manager are on the adapter's drive, in <code>config/inputs</code> and
 <p><a class="md-button" href="#output-reference">Output modes</a> <a class="md-button" href="#troubleshooting">Troubleshooting</a></p>
 </section>
 <section id="mister-setup">
-<h1 id="mister-setup--classic2usb-mister-setup-and-mapping">Classic2USB MiSTer Setup and Mapping</h1>
+<h1 id="mister-setup--adapt-classic-mister-setup-and-mapping">Adapt Classic MiSTer Setup and Mapping</h1>
 <p>Leave <strong>Output = Auto</strong> and <strong>MiSTer Mode = DInput</strong>. For most controllers this
 selects DInput (DirectInput), which keeps analog controls, Adapt.html and
 serial management available. For a neGcon, JogCon or GunCon, Auto selects a
@@ -709,7 +713,7 @@ serial management available. For a neGcon, JogCon or GunCon, Auto selects a
 <ol>
 <li>Update MiSTer with Downloader or Update All. This keeps its controller
    database, GameControllerDB, current.</li>
-<li>Connect Classic2USB and leave <strong>Input = Auto</strong>. For
+<li>Connect Adapt Classic and leave <strong>Input = Auto</strong>. For
    <a href="#input-modes-intellivision-colecovision--detection">Intellivision and ColecoVision</a>,
    select the input manually and map the controls in the core.</li>
 <li>Check <strong>Output = Auto</strong> and <strong>MiSTer Mode = DInput</strong>. On firmware 1.0.2,
@@ -733,7 +737,7 @@ disk can change MiSTer's mount numbering, so turn System Settings →
 <strong>USB Drive</strong> Off if your own USB storage moves. See
 <a href="#system-settings">System Settings</a>.</p>
 <h2 id="mister-setup--how-mister-mapping-works">How MiSTer mapping works</h2>
-<p>Classic2USB mapping has three layers:</p>
+<p>Adapt Classic mapping has three layers:</p>
 <ol>
 <li>The firmware reads the controller into one common layout. It keeps the
    controls that only that controller has.</li>
@@ -743,7 +747,7 @@ disk can change MiSTer's mount numbering, so turn System Settings →
    core-specific <code>.map</code> file can then add a layout that the core cannot work
    out from MiSTer's standard SNES-style controls.</li>
 </ol>
-<p>GameControllerDB covers most Classic2USB inputs. Intellivision and ColecoVision
+<p>GameControllerDB covers most Adapt Classic inputs. Intellivision and ColecoVision
 require manual mapping. Avoid a blanket Nintendo <code>A/B</code> or <code>X/Y</code> swap.
 MiSTer names its common controls in SNES terms,
 while GameControllerDB entries translate each physical controller separately.</p>
@@ -752,7 +756,7 @@ usually maps the primary stick to both <code>leftx/lefty</code> and <code>asysx/
 using either convention receive the same movement.</p>
 <h2 id="mister-setup--gamecontrollerdb">GameControllerDB</h2>
 <ul>
-<li>MiSTer reads the Classic2USB rows from
+<li>MiSTer reads the Adapt Classic rows from
   <code>/media/fat/linux/gamecontrollerdb/gamecontrollerdb.txt</code>. The file is
   maintained outside the Reflex Adapt project and updated by the normal
   Downloader or Update All run.</li>
@@ -771,7 +775,7 @@ using either convention receive the same movement.</p>
 <li>When a local map exists, MiSTer applies it after GameControllerDB.</li>
 </ul>
 <h2 id="mister-setup--official-core-maps">Official core maps</h2>
-<p>These map files are supplied for the documented Classic2USB input modes. The
+<p>These map files are supplied for the documented Adapt Classic input modes. The
 <a href="#core-compatibility">core compatibility tables</a> show which controller and
 core pairings need a file. They also list every official map with its
 download; those downloads are the complete, current set.</p>
@@ -839,7 +843,7 @@ base <code>.map</code> files.</p>
 <strong>Analog</strong>. GameCube and Wii analog-trigger controllers default to
 <strong>Analog+Digital</strong>. Select the option that suits the core and its mapping.</p>
 <h3 id="mister-setup--analog-trigger-usb-profiles">Analog-trigger USB profiles</h3>
-<p>Classic2USB can change USB identity when analog triggers are active. The
+<p>Adapt Classic can change USB identity when analog triggers are active. The
 <a href="#technical-reference--usb-identities">technical reference</a> lists the USB
 names and version numbers for each PlayStation profile.</p>
 <ul>
@@ -861,7 +865,7 @@ names and version numbers for each PlayStation profile.</p>
 <h2 id="mister-setup--special-playstation-controllers">Special PlayStation controllers</h2>
 <p>neGcon, JogCon and GunCon each have a dedicated MiSTer output:</p>
 <ol>
-<li>With <strong>Output = Auto</strong> and <strong>MiSTer Mode = DInput</strong>, Classic2USB switches to
+<li>With <strong>Output = Auto</strong> and <strong>MiSTer Mode = DInput</strong>, Adapt Classic switches to
    the matching MiSTer output when it detects one of these controllers on
    MiSTer.</li>
 <li>Otherwise, set <strong>Output</strong> in Quick Settings to <strong>MiSTer neGcon</strong>,
@@ -882,13 +886,13 @@ names and version numbers for each PlayStation profile.</p>
   Set <strong>I Button</strong>, <strong>II Button</strong> or <strong>L Button</strong> to <strong>Digital</strong> in Quick
   Settings when a core needs a button press instead.</p>
 </li>
-<li><strong>JogCon:</strong> select the JogCon mode you want in Classic2USB Quick Settings;
+<li><strong>JogCon:</strong> select the JogCon mode you want in Adapt Classic Quick Settings;
   the modes are on the <a href="#input-modes-playstation">PlayStation input page</a>.</li>
 <li><strong>GunCon:</strong> GameControllerDB includes validated mappings for the supported
   light-gun cores. See <a href="#mister-setup--light-guns">Light guns</a> for polling and calibration.</li>
 </ol>
 <h2 id="mister-setup--light-guns">Light guns</h2>
-<p>The GunCon is the only light gun Classic2USB supports, and it needs a CRT.
+<p>The GunCon is the only light gun Adapt Classic supports, and it needs a CRT.
 Select its output as described under
 <a href="#mister-setup--special-playstation-controllers">Special PlayStation controllers</a>. MiSTer's
 own documentation notes that the Adapt path performs better than a GunCon 2
@@ -940,7 +944,7 @@ the SD card, then calibrate again.</p>
 <p>Sources: <a href="https://mister-devel.github.io/MkDocs_MiSTer/basics/faq/#what-about-light-guns">MiSTer light gun guidance</a>
 and the <a href="https://github.com/NolanNicholson/GunCon2-MiSTer">GunCon2-MiSTer calibration instructions</a>.</p>
 <h2 id="mister-setup--dinput-rumble">DInput rumble</h2>
-<p>Classic2USB's DInput rumble uses the same report format as the Google Stadia
+<p>Adapt Classic's DInput rumble uses the same report format as the Google Stadia
 controller, so MiSTer's Stadia driver must recognize the Reflex VID:PID. The
 adapter's firmware already supports it.</p>
 <ul>
@@ -954,7 +958,7 @@ adapter's firmware already supports it.</p>
   devices still depend on the selected core sending a force-feedback effect.</li>
 </ul>
 <h2 id="mister-setup--core-artwork-on-the-oled">Core artwork on the OLED</h2>
-<p>Classic2USB and MiSTer Serial builds that support artwork can display
+<p>Adapt Classic and MiSTer Serial builds that support artwork can display
 Venice1200's i2c2oled core images. In a Reflex Adapt Manager that has
 <strong>Core Art setup / updates</strong>, use the setup action to rebuild existing artwork,
 or the download/update action to obtain the PIX collection. The initial
@@ -972,7 +976,7 @@ whole OLED. <strong>Inputs</strong> displays normal controller feedback.</p>
 <p>See <a href="#troubleshooting--mister-gets-the-wrong-buttons">MiSTer gets the wrong buttons</a>.</p>
 </section>
 <section id="core-compatibility">
-<h1 id="core-compatibility--classic2usb-mister-core-compatibility">Classic2USB MiSTer Core Compatibility</h1>
+<h1 id="core-compatibility--adapt-classic-mister-core-compatibility">Adapt Classic MiSTer Core Compatibility</h1>
 
 <p>Find your controller in the left column and the core across the top.</p>
 <p>Use <strong>Output = Auto</strong> with <strong>MiSTer Mode = DInput</strong>. Run Downloader or Update All
@@ -1557,7 +1561,7 @@ overrides the database.</p>
 </table>
 </div>
 <h2 id="core-compatibility--computer-cores">Computer cores</h2>
-<p>No computer core has a Classic2USB row of its own. This covers Amiga, C64,
+<p>No computer core has an Adapt Classic row of its own. This covers Amiga, C64,
 Atari 800, MSX, ao486, Spectrum and X68000.</p>
 <ul>
 <li>The gamepads listed above use their default mapping (~) for the D-pad and
@@ -1566,7 +1570,7 @@ Atari 800, MSX, ao486, Spectrum and X68000.</p>
 </ul>
 <h2 id="core-compatibility--official-map-files">Official map files</h2>
 <p>Copy the file to <code>/media/fat/config/inputs/</code> on the MiSTer SD card. Each file
-is bound to the Classic2USB identity of one input mode and one core. These
+is bound to the Adapt Classic identity of one input mode and one core. These
 downloads are the complete, current set. The other ways to install them are
 on the <a href="#mister-setup--official-core-maps">MiSTer setup page</a>.</p>
 <p><a href="https://docs.misteraddons.com/products/reflex-adapt/manager/">Reflex Adapt Manager</a> 0.5.0 and later install the same ten maps
@@ -1650,7 +1654,7 @@ C to Stop and R to Coin, and nothing in the database reaches Play.</p>
   for twist and analog controls. On firmware 1.0.2, manually selecting DInput
   with analog I or II requires an <a href="#mister-setup--special-playstation-controllers">extra core map</a>.</li>
 <li><strong>JogCon:</strong> a PlayStation pad with a dial, so any core sees a normal
-  four-button pad. Select the JogCon mode in Classic2USB Quick Settings; the
+  four-button pad. Select the JogCon mode in Adapt Classic Quick Settings; the
   PSX core reads the dial through its own identity.</li>
 <li><strong>GunCon:</strong> a light gun with a trigger and two buttons and no D-pad. It is
   mapped for the light-gun cores listed and cannot play the others.</li>
@@ -1730,14 +1734,14 @@ console table show which pairings still need a hardware check.</p>
 <h2 id="core-compatibility--reporting-a-result">Reporting a result</h2>
 <p>If an ○ or ~ cell works, or a ✓ cell does not, say which controller, core and
 MiSTer version you used in the
-<a href="https://discord.gg/g36PFMaRbP">Classic2USB Discord group</a>. Include the OLED's
+<a href="https://discord.gg/g36PFMaRbP">Adapt Classic Discord group</a>. Include the OLED's
 input mode and whether <code>/media/fat/config/inputs/</code> holds a file for the
 same identity, because a local map overrides the database.</p>
 </section>
 <section id="hosts-pc">
-<h1 id="hosts-pc--classic2usb-on-windows-and-linux">Classic2USB on Windows and Linux</h1>
+<h1 id="hosts-pc--adapt-classic-on-windows-and-linux">Adapt Classic on Windows and Linux</h1>
 <h2 id="hosts-pc--windows">Windows</h2>
-<p>Leave <strong>Output</strong> on <strong>Auto</strong>. On a new or factory-reset adapter, Windows gets <strong>DInput</strong> in firmware 1.0.3 and <strong>XInput</strong> in 1.0.2. Updating keeps your saved <strong>PC Mode</strong>.</p>
+<p>Leave <strong>Output</strong> on <strong>Auto</strong>. On a new or factory-reset adapter, Windows gets <strong>DInput</strong> in firmware 1.1.0 and later, and <strong>XInput</strong> in 1.0.2. Updating keeps your saved <strong>PC Mode</strong>.</p>
 <p>On the adapter, System Settings → <strong>PC Mode</strong> chooses what Auto uses on Windows:</p>
 <table>
 <thead>
@@ -1779,11 +1783,11 @@ same identity, because a local map overrides the database.</p>
 <p><a class="md-button" href="#choosing-an-output">Choosing an output</a> <a class="md-button" href="#troubleshooting">Troubleshooting</a></p>
 </section>
 <section id="hosts-switch">
-<h1 id="hosts-switch--classic2usb-on-switch-and-switch-2">Classic2USB on Switch and Switch 2</h1>
+<h1 id="hosts-switch--adapt-classic-on-switch-and-switch-2">Adapt Classic on Switch and Switch 2</h1>
 <h2 id="hosts-switch--set-up">Set up</h2>
 <ol>
 <li>On the console, turn on <strong>Pro Controller Wired Communication</strong>. On Switch it is under the console's System Settings → Controllers and Sensors. On Switch 2 it is under the console's System Settings → Controllers &amp; Accessories. See <a href="https://en-americas-support.nintendo.com/app/answers/detail/a_id/26315/~/how-to-enable%2Fdisable-pro-controller-wired-communication">Nintendo's instructions</a>.</li>
-<li>On the adapter, leave <strong>Output</strong> on <strong>Auto</strong>. Connect Classic2USB with a USB data cable. Auto picks <strong>Switch Pro</strong>. It can restart once while it does this.</li>
+<li>On the adapter, leave <strong>Output</strong> on <strong>Auto</strong>. Connect Adapt Classic with a USB data cable. Auto picks <strong>Switch Pro</strong>. It can restart once while it does this.</li>
 <li>Plug in the controller. With Switch Pro, two controllers are two players.</li>
 </ol>
 <p>The adapter's home screen shows the result. If the console does not respond, set <strong>Output</strong> to <strong>Switch Pro</strong> by hand and <strong>Device</strong> to <strong>Switch Pro</strong> on the adapter, then reconnect.</p>
@@ -1882,7 +1886,7 @@ same identity, because a local map overrides the database.</p>
 <p><a class="md-button" href="#troubleshooting">Troubleshooting</a> <a class="md-button" href="#output-reference">Output modes</a></p>
 </section>
 <section id="hosts-playstation">
-<h1 id="hosts-playstation--classic2usb-on-playstation">Classic2USB on PlayStation</h1>
+<h1 id="hosts-playstation--adapt-classic-on-playstation">Adapt Classic on PlayStation</h1>
 <h2 id="hosts-playstation--ps3">PS3</h2>
 <p><strong>Status:</strong> reported working on a console. Game-driven rumble on a PS3 console is unconfirmed.</p>
 <p>Leave <strong>Output</strong> on <strong>Auto</strong>; it picks <strong>PS3</strong>, one player. PS3 output uses the native wired DualShock 3 protocol.</p>
@@ -1906,7 +1910,7 @@ same identity, because a local map overrides the database.</p>
 <p><a class="md-button" href="#output-reference">Output modes</a> <a class="md-button" href="#troubleshooting">Troubleshooting</a></p>
 </section>
 <section id="hosts-xbox">
-<h1 id="hosts-xbox--classic2usb-on-xbox">Classic2USB on Xbox</h1>
+<h1 id="hosts-xbox--adapt-classic-on-xbox">Adapt Classic on Xbox</h1>
 <h2 id="hosts-xbox--xbox-360">Xbox 360</h2>
 <p><strong>Status:</strong> untested on a console.</p>
 <p>Leave <strong>Output</strong> on <strong>Auto</strong>; it picks <strong>Xbox 360</strong>, one player. No key upload is needed.</p>
@@ -1918,7 +1922,7 @@ same identity, because a local map overrides the database.</p>
 <p><a class="md-button" href="#output-reference">Output modes</a> <a class="md-button" href="#troubleshooting">Troubleshooting</a></p>
 </section>
 <section id="hosts-other">
-<h1 id="hosts-other--classic2usb-on-other-hosts">Classic2USB on other hosts</h1>
+<h1 id="hosts-other--adapt-classic-on-other-hosts">Adapt Classic on other hosts</h1>
 <p>Compatibility notes from earlier firmware builds:</p>
 <ul>
 <li><strong>Polymega:</strong> Auto does not identify it. Select <strong>Xbox 360</strong> by hand.</li>
@@ -1929,7 +1933,7 @@ same identity, because a local map overrides the database.</p>
 <p><a class="md-button" href="#choosing-an-output">Choosing an output</a></p>
 </section>
 <section id="how-to">
-<h1 id="how-to--classic2usb-how-to-guides">Classic2USB How-To Guides</h1>
+<h1 id="how-to--adapt-classic-how-to-guides">Adapt Classic How-To Guides</h1>
 <p>All of these start in Quick Settings: tap <strong>Mode</strong> on the home screen. A row appears only when the connected controller and output can use it.</p>
 <p><strong>Your edits are not kept until you Save</strong>: choose <strong>Save</strong> on the bottom row, or hold <strong>Mode</strong> for 1.5 seconds. See <a href="#settings--open-navigate-and-save">Open, navigate and save</a>.</p>
 <p>In these steps, <strong>OK</strong> and <strong>Back</strong> are the controller's confirm and cancel buttons. By default OK is A, Cross or I, and Back is B, Circle or II. System Settings → <strong>OK/Back</strong> changes them. On the adapter, tap <strong>Mode</strong> for OK.</p>
@@ -2050,7 +2054,7 @@ same identity, because a local map overrides the database.</p>
 <p><a class="md-button" href="#settings">Settings reference</a> <a class="md-button" href="#troubleshooting">Troubleshooting</a></p>
 </section>
 <section id="troubleshooting">
-<h1 id="troubleshooting--classic2usb-troubleshooting">Classic2USB Troubleshooting</h1>
+<h1 id="troubleshooting--adapt-classic-troubleshooting">Adapt Classic Troubleshooting</h1>
 <p><strong>First, read the home screen.</strong> It shows the input and the output in use. Most problems come from a mode set by hand, so returning to Auto fixes many of them.</p>
 <p>The adapter has two buttons: <strong>Reset</strong> on the left and <strong>Mode</strong> on the right.</p>
 <h2 id="troubleshooting--get-back-to-auto">Get back to Auto</h2>
@@ -2080,11 +2084,11 @@ same identity, because a local map overrides the database.</p>
 </tr>
 <tr>
 <td><code>RPI-RP2</code> on a new unit</td>
-<td>This is the firmware update drive. Some early US units shipped without firmware. <a href="#quick-start--flash-firmware">Install Classic2USB firmware</a>.</td>
+<td>This is the firmware update drive. Some early US units shipped without firmware. <a href="#quick-start--flash-firmware">Install Adapt Classic firmware</a>.</td>
 </tr>
 <tr>
 <td><code>RPI-RP2</code> on a unit that worked before</td>
-<td>Reconnect without pressing either button. If it still starts in update mode, <a href="#quick-start--flash-firmware">reinstall Classic2USB firmware</a>.</td>
+<td>Reconnect without pressing either button. If it still starts in update mode, <a href="#quick-start--flash-firmware">reinstall Adapt Classic firmware</a>.</td>
 </tr>
 <tr>
 <td>No drive</td>
@@ -2161,7 +2165,7 @@ same identity, because a local map overrides the database.</p>
 <li>Reconnect after changing input mode, so that MiSTer sees the new identity.</li>
 <li>Install any missing official maps: in <a href="https://docs.misteraddons.com/products/reflex-adapt/manager/">Reflex Adapt Manager</a>, open <strong>MiSTer setup / mappings</strong> and choose <strong>Install missing Classic2USB mappings</strong>.</li>
 <li>Use <strong>Restore official Classic2USB mappings</strong> only when you intend to replace a changed official map file.</li>
-<li>To start over, choose <strong>Remove all Classic2USB mappings</strong>. It moves every Classic2USB map, including your own, into a dated folder so MiSTer uses its default mapping.</li>
+<li>To start over, choose <strong>Remove all Classic2USB mappings</strong>. It moves every Adapt Classic map, including your own, into a dated folder so MiSTer uses its default mapping.</li>
 <li>If the extra USB drive changes the number of your own USB storage, set System Settings → <strong>USB Drive</strong> to Off.</li>
 </ul>
 <p>See <a href="#mister-setup">MiSTer setup and mapping</a> and <a href="#core-compatibility">Core compatibility</a>.</p>
@@ -2252,7 +2256,7 @@ same identity, because a local map overrides the database.</p>
 <li><strong>N64 Transfer Pak</strong> support does not reach N64 cartridge EEPROM, SRAM or Flash saves. MBC2 save RAM is not supported.</li>
 </ul>
 <h2 id="troubleshooting--where-to-get-help">Where to get help</h2>
-<p>Ask in the <a href="https://discord.gg/g36PFMaRbP">Classic2USB Discord group</a>. To report a problem, include:</p>
+<p>Ask in the <a href="https://discord.gg/g36PFMaRbP">Adapt Classic Discord group</a>. To report a problem, include:</p>
 <ul>
 <li>The firmware version and <strong>Built</strong> date from System Settings → <strong>About</strong>.</li>
 <li>The input mode, output mode, host and controller model.</li>
@@ -2264,13 +2268,13 @@ same identity, because a local map overrides the database.</p>
 <section id="adapt-html">
 <h1 id="adapt-html--adapthtml">Adapt.html</h1>
 <p>Adapt.html, the browser-based device manager, configures and tests
-Classic2USB from one web page. No installation is required.</p>
+Adapt Classic from one web page. No installation is required.</p>
 <ul>
 <li><a href="https://docs.misteraddons.com/tools/adapt/" rel="noopener" target="_blank">Open Adapt.html</a></li>
 <li><a href="https://docs.misteraddons.com/tools/adapt/Adapt.html">Download Adapt.html for offline use</a></li>
 </ul>
 <p>Use an Adapt.html version matching the firmware. The hosted page works with
-Classic2USB only and does not contain firmware.</p>
+Adapt Classic only and does not contain firmware.</p>
 <p>Your data stays on your computer. The page talks to the adapter directly from
 your browser. The website does not need an account or upload your settings,
 saves, or keys. The page may contact GitHub only when checking for a firmware
@@ -2288,7 +2292,7 @@ release.</p>
 </ul>
 <h2 id="adapt-html--connect">Connect</h2>
 <ol>
-<li>Put Classic2USB in DInput (DirectInput, the generic USB game-controller
+<li>Put Adapt Classic in DInput (DirectInput, the generic USB game-controller
    output). If the adapter shows <code>Win XIn</code>, set <strong>System Settings → PC Mode</strong>
    to <strong>DInput</strong> on the adapter. You can also choose <strong>Output = DInput</strong>.</li>
 <li>Close other Adapt.html tabs and serial tools.</li>
@@ -2328,16 +2332,17 @@ lists no stable release, nothing is wrong with your adapter.</p>
 <p class="admonition-title">Do not interrupt an update</p>
 <p>Disconnecting power during the transfer can leave the adapter in recovery
 mode. To recover, hold <strong>Reset</strong> while connecting USB to re-enter the
-RP2040 bootloader, then copy a known-good Classic2USB UF2.</p>
+RP2040 bootloader, then copy a known-good Adapt Classic UF2.</p>
 </div>
 <p>The steps below check the newest published GitHub release.</p>
 <ol>
-<li>Connect Classic2USB to Adapt.html.</li>
+<li>Connect Adapt Classic to Adapt.html.</li>
 <li>Open <strong>Status</strong> (or <strong>Device Info</strong> on earlier builds) and select <strong>Check Update</strong>.</li>
 <li>Review the detected product, installed version, release version, and release
    notes.</li>
-<li>Select <strong>Download UF2</strong>, then <strong>Choose UF2 file</strong> and pick that file.
-   Adapt.html checks it against the hash GitHub publishes for it.</li>
+<li>Select <strong>Download Firmware (.zip)</strong>, then <strong>Choose Firmware (.zip / .uf2)</strong>
+   and pick that file. You don't need to unzip it. Adapt.html checks it against
+   the hash GitHub publishes for it.</li>
 <li>Select <strong>Update Firmware</strong> and confirm. The adapter restarts in its
    bootloader.</li>
 <li>Tick the box that names your adapter and click <strong>Write to RPI-RP2</strong> within
@@ -2349,16 +2354,16 @@ RP2040 bootloader, then copy a known-good Classic2USB UF2.</p>
 </ol>
 <p>Notes:</p>
 <ul>
-<li>Choosing a UF2 file also works with no internet, with a warning that no
+<li>Choosing a file also works with no internet, with a warning that no
   published hash was checked.</li>
 <li>If the browser cannot write to the drive, copy the UF2 to the RPI-RP2 drive
   yourself. Canceling the picker retains the pending write.</li>
-<li>Adapt.html accepts only a Classic2USB UF2.</li>
+<li>Adapt.html accepts only Adapt Classic firmware, as <code>.zip</code> or <code>.uf2</code>.</li>
 <li><strong>Check Update</strong> reads the official Reflex Adapt release. The browser cannot
   download the file by itself, which is why you choose it.</li>
 </ul>
 <p>To update by hand instead, use the <strong>Bootloader</strong> command and copy the
-Classic2USB <code>.uf2</code> to the RP2040 boot drive, as in the
+Adapt Classic <code>.uf2</code> to the RP2040 boot drive, as in the
 <a href="#quick-start--flash-firmware">quick start</a>.</p>
 <h2 id="adapt-html--memory-card-safety">Memory-card safety</h2>
 <ul>
@@ -2371,13 +2376,13 @@ Classic2USB <code>.uf2</code> to the RP2040 boot drive, as in the
 <p>Details: <a href="#n64-memory">N64 memory</a> · <a href="#psx-memory-card">PlayStation memory cards</a> · <a href="#dreamcast-vmu">Dreamcast VMU</a></p>
 </section>
 <section id="n64-memory">
-<h1 id="n64-memory--classic2usb-n64-memory-reference">Classic2USB N64 Memory Reference</h1>
+<h1 id="n64-memory--adapt-classic-n64-memory-reference">Adapt Classic N64 Memory Reference</h1>
 <div class="admonition warning">
 <p class="admonition-title">Back up first</p>
 <p>Always download a full backup of your Controller Pak before replacing,
 deleting, or uploading individual notes.</p>
 </div>
-<p>Classic2USB reads and writes N64 Controller Paks and Transfer Paks through the
+<p>Adapt Classic reads and writes N64 Controller Paks and Transfer Paks through the
 Memory Cards tab of <a href="#adapt-html">Adapt.html</a>, the browser-based device
 manager.</p>
 <ul>
@@ -2389,16 +2394,16 @@ manager.</p>
 <a href="#dreamcast-vmu">Dreamcast VMU</a></p>
 <h2 id="n64-memory--what-you-need">What you need</h2>
 <ul>
-<li>An N64 controller on Classic2USB, with the Controller Pak or Transfer Pak in
+<li>An N64 controller on Adapt Classic, with the Controller Pak or Transfer Pak in
   its accessory slot.</li>
 <li>A browser that Adapt.html supports; see
   <a href="#adapt-html--browser-requirements">Browser requirements</a>.</li>
-<li>Classic2USB connected in <strong>DInput</strong>. Adapt.html needs DInput or another
+<li>Adapt Classic connected in <strong>DInput</strong>. Adapt.html needs DInput or another
   management-capable output mode.</li>
 </ul>
 <h2 id="n64-memory--open-the-memory-card-tools">Open the memory-card tools</h2>
 <ol>
-<li>Connect Classic2USB in DInput, then connect to it in Adapt.html.</li>
+<li>Connect Adapt Classic in DInput, then connect to it in Adapt.html.</li>
 <li>Open the Memory Cards tab.</li>
 <li>The first time, the browser asks for serial-port (Web Serial) permission.
    Choose the adapter's serial port.</li>
@@ -2436,7 +2441,7 @@ be restored later.</p>
 save.</p>
 <ol>
 <li>Open the memory-card tools with the cartridge in the Transfer Pak.
-   Classic2USB reads the cartridge header and reports the ROM and save sizes.</li>
+   Adapt Classic reads the cartridge header and reports the ROM and save sizes.</li>
 <li>Back up the save.</li>
 <li>Write a save, or erase the save. An uploaded save must match the
    cartridge-reported save size.</li>
@@ -2494,27 +2499,27 @@ save.</p>
 <p>Transfer Pak save data is transferred in 32-byte blocks.</p>
 </section>
 <section id="psx-memory-card">
-<h1 id="psx-memory-card--classic2usb-playstation-memory-card-reference">Classic2USB PlayStation Memory Card Reference</h1>
+<h1 id="psx-memory-card--adapt-classic-playstation-memory-card-reference">Adapt Classic PlayStation Memory Card Reference</h1>
 <div class="admonition warning">
 <p class="admonition-title">Back up first</p>
 <p>Always download a full backup of your memory card before replacing,
 deleting, or uploading individual saves.</p>
 </div>
-<p>Classic2USB reads and writes PlayStation memory cards through the Memory Cards
+<p>Adapt Classic reads and writes PlayStation memory cards through the Memory Cards
 tab of <a href="#adapt-html">Adapt.html</a>, the browser-based device manager.</p>
 <p>Other memory accessories: <a href="#n64-memory">N64 Controller Pak and Transfer Pak</a> ·
 <a href="#dreamcast-vmu">Dreamcast VMU</a></p>
 <h2 id="psx-memory-card--what-you-need">What you need</h2>
 <ul>
-<li>A PlayStation memory card on a Classic2USB PlayStation input port.</li>
+<li>A PlayStation memory card on an Adapt Classic PlayStation input port.</li>
 <li>A browser that Adapt.html supports; see
   <a href="#adapt-html--browser-requirements">Browser requirements</a>.</li>
-<li>Classic2USB connected in <strong>DInput</strong>. Adapt.html needs DInput or another
+<li>Adapt Classic connected in <strong>DInput</strong>. Adapt.html needs DInput or another
   management-capable output mode.</li>
 </ul>
 <h2 id="psx-memory-card--open-the-memory-card-tools">Open the memory-card tools</h2>
 <ol>
-<li>Connect Classic2USB in DInput, then connect to it in Adapt.html.</li>
+<li>Connect Adapt Classic in DInput, then connect to it in Adapt.html.</li>
 <li>Open the Memory Cards tab.</li>
 <li>The first time, the browser asks for serial-port (Web Serial) permission.
    Choose the adapter's serial port.</li>
@@ -2549,7 +2554,7 @@ presence and geometry.</p>
 </ol>
 <h2 id="psx-memory-card--limits">Limits</h2>
 <ul>
-<li>Classic2USB can address up to four card slots (A through D) on each
+<li>Adapt Classic can address up to four card slots (A through D) on each
   PlayStation input port.</li>
 <li>A replacement save must have the same name as the save it replaces.</li>
 <li>An upload needs enough free blocks on the card.</li>
@@ -2590,13 +2595,13 @@ presence and geometry.</p>
 </table>
 </section>
 <section id="dreamcast-vmu">
-<h1 id="dreamcast-vmu--classic2usb-dreamcast-vmu-reference">Classic2USB Dreamcast VMU Reference</h1>
+<h1 id="dreamcast-vmu--adapt-classic-dreamcast-vmu-reference">Adapt Classic Dreamcast VMU Reference</h1>
 <div class="admonition warning">
 <p class="admonition-title">Back up first</p>
 <p>Always download a full backup of your VMU before replacing, deleting, or
 uploading individual saves.</p>
 </div>
-<p>Classic2USB reads and writes Dreamcast VMUs (Visual Memory Units, the
+<p>Adapt Classic reads and writes Dreamcast VMUs (Visual Memory Units, the
 Dreamcast memory card) through the Memory Cards tab of
 <a href="#adapt-html">Adapt.html</a>, the browser-based device manager.</p>
 <p>Other memory accessories: <a href="#n64-memory">N64 Controller Pak and Transfer Pak</a> ·
@@ -2607,14 +2612,14 @@ Dreamcast memory card) through the Memory Cards tab of
 <li><strong>Input = Dreamcast</strong>. VMU access does not work with mixed ports.</li>
 <li>A browser that Adapt.html supports; see
   <a href="#adapt-html--browser-requirements">Browser requirements</a>.</li>
-<li>Classic2USB connected in <strong>DInput</strong>. Adapt.html needs DInput or another
+<li>Adapt Classic connected in <strong>DInput</strong>. Adapt.html needs DInput or another
   management-capable output mode.</li>
 </ul>
 <h2 id="dreamcast-vmu--open-the-memory-card-tools">Open the memory-card tools</h2>
 <ol>
 <li>Set <strong>Input</strong> to <strong>Dreamcast</strong>. Switch out of mixed ports before you open
    the VMU tab.</li>
-<li>Connect Classic2USB in DInput, then connect to it in Adapt.html.</li>
+<li>Connect Adapt Classic in DInput, then connect to it in Adapt.html.</li>
 <li>Open the Memory Cards tab.</li>
 <li>The first time, the browser asks for serial-port (Web Serial) permission.
    Choose the adapter's serial port.</li>
@@ -2685,11 +2690,11 @@ presence and geometry.</p>
 </tr>
 </tbody>
 </table>
-<p>Classic2USB reports the VMU size from the device. Adapt.html uses that
+<p>Adapt Classic reports the VMU size from the device. Adapt.html uses that
 reported size instead of assuming a fixed card shape.</p>
 </section>
 <section id="settings">
-<h1 id="settings--classic2usb-settings-reference">Classic2USB Settings Reference</h1>
+<h1 id="settings--adapt-classic-settings-reference">Adapt Classic Settings Reference</h1>
 <p><strong>Quick Settings</strong> hold the options for the controller you are using. This page explains the adapter buttons and menu navigation, then lists every Quick Settings row. <a href="#system-settings">System Settings</a> apply to the whole adapter and have their own page.</p>
 <p>A row appears only when the selected controller, the connected hardware and the USB output can use it. A missing row usually means it does not apply; see <a href="#settings--why-is-a-setting-missing">Why is a setting missing?</a></p>
 <h2 id="settings--open-navigate-and-save">Open, navigate and save</h2>
@@ -2873,7 +2878,7 @@ reported size instead of assuming a fixed card shape.</p>
 <li>A confirmed native mouse can select KB+Mouse under the <a href="#output-reference--kbmouse-output">Auto mouse conditions</a>.</li>
 <li>PS4 requires your own authentication keys.</li>
 <li>The MiSTer outputs are for matching controller and core setups. They are not general gamepad substitutes.</li>
-<li>Xbox One/Series and native PS5 are <strong>not supported Classic2USB console outputs</strong>.</li>
+<li>Xbox One/Series and native PS5 are <strong>not supported Adapt Classic console outputs</strong>.</li>
 </ul>
 <h2 id="settings--buttons-and-two-controller-play">Buttons and two-controller play</h2>
 <h3 id="settings--turbo">Turbo</h3>
@@ -3008,7 +3013,26 @@ reported size instead of assuming a fixed card shape.</p>
 </ul>
 <p>On GameCube controllers, Learn also treats the digital trigger click as proof of full travel. A controller whose analog trigger tops out early can still fill the OLED gauge and the output range.</p>
 <p>N64 uses learned normalization automatically and has no manual Stick Range row.</p>
-<h3 id="settings--deadzone">Deadzone</h3>
+<p>Wii Classic/Classic Pro sticks are the exception to unrestricted range expansion:
+<code>Learn</code> caps each axis at <strong>-75/+75 relative to its automatically learned center</strong>.
+Larger cardinal observations cannot raise that cap, allowing diagonal notches
+to reach full output on both axes. Full output arrives earlier in the stick's
+travel. This applies to both sticks; Nunchuk, triggers, and <code>Raw</code>/<code>Norm</code>/<code>Cal</code>
+retain their existing range policies.</p>
+<p>N64 sticks always use <code>Learn</code>, and it also learns each <strong>corner</strong>. Cardinals
+learn freely as above; each diagonal learns how far that corner reaches (from 55
+up to a cap of 65 raw) and maps it to the shape of a new OEM N64 stick, whose
+corners come out longer than its cardinals. Round-gate third-party sticks (for
+example Brawler 64) and worn OEM sticks therefore reach full diagonal speed in
+N64 games without losing cardinal travel. Sweep each corner once after plugging
+in; until then a corner runs slightly hot, never slow.</p>
+<p>GameCube <code>Learn</code> works the same way for both the main stick and the C-stick.
+Cardinals begin at 80 raw, so even a short-travel direction reaches full output,
+and expand as the stick is pushed further, keeping straight-line travel
+proportional to that controller's gate. Each diagonal learns its corner (from 55
+up to a cap of 60 raw) and maps it to <strong>full output on both axes</strong>, so every
+gate notch reaches the maximum. Full output arrives before the end of diagonal
+travel. Use <code>Raw</code> when a game needs the controller's original octagon values.</p><h3 id="settings--deadzone">Deadzone</h3>
 <ul>
 <li><strong>Values:</strong> 0–30%, in 5% steps</li>
 <li><strong>Default:</strong> 0%</li>
@@ -3121,7 +3145,7 @@ reported size instead of assuming a fixed card shape.</p>
 <p>GC Adapter is not a native GameCube NSO controller. See <a href="#hosts-switch">Switch and Switch 2</a>.</p>
 <h3 id="settings--nes-device">NES Device</h3>
 <ul>
-<li><strong>Values:</strong> Pad, PowerPad, Vaus NES, Vaus FC</li>
+<li><strong>Values:</strong> Pad, PowerPad, Vaus NES, Vaus FC, Keyboard, HyperShot</li>
 <li><strong>Default:</strong> Pad</li>
 <li><strong>Shown when:</strong> NES input</li>
 </ul>
@@ -3347,10 +3371,10 @@ reported size instead of assuming a fixed card shape.</p>
 <p>For button names, cables and compatibility, see <a href="#input-reference">Input modes</a>.</p>
 <h2 id="settings--system-settings">System Settings</h2>
 <p>System Settings apply to the whole adapter: host preferences, USB Drive, display, sound, hotkeys, Kiosk and Factory Reset. Hold <strong>Mode</strong> for 1.5 seconds on the home screen to open them, then see the <a href="#system-settings">System Settings reference</a>.</p>
-<p><a class="md-button" href="#overview">Classic2USB overview</a> <a class="md-button" href="#system-settings">System Settings</a> <a class="md-button" href="#input-reference">Input modes</a> <a class="md-button" href="#output-reference">Output modes</a></p>
+<p><a class="md-button" href="#overview">Adapt Classic overview</a> <a class="md-button" href="#system-settings">System Settings</a> <a class="md-button" href="#input-reference">Input modes</a> <a class="md-button" href="#output-reference">Output modes</a></p>
 </section>
 <section id="system-settings">
-<h1 id="system-settings--classic2usb-system-settings">Classic2USB System Settings</h1>
+<h1 id="system-settings--adapt-classic-system-settings">Adapt Classic System Settings</h1>
 <p>System Settings apply to the whole adapter. Options for one controller are in Quick Settings; see the <a href="#settings">Settings reference</a>.</p>
 <h2 id="system-settings--open-and-save">Open and save</h2>
 <ol>
@@ -3383,7 +3407,7 @@ reported size instead of assuming a fixed card shape.</p>
 <tr>
 <td><strong>PC Mode</strong></td>
 <td>DInput, XInput, KB+Mouse, PS3, PS4, Switch Pro</td>
-<td>DInput in 1.0.3, XInput in 1.0.2</td>
+<td>DInput in 1.1.0 and later, XInput in 1.0.2</td>
 <td>The output Auto uses after it identifies Windows. See <a href="#system-settings--host-preferences">Host preferences</a>.</td>
 </tr>
 <tr>
@@ -3738,11 +3762,11 @@ reported size instead of assuming a fixed card shape.</p>
 </ol>
 <h2 id="system-settings--bootloader">Bootloader</h2>
 <p><strong>Bootloader</strong> restarts the adapter in firmware update mode, the RP2040 bootloader. The adapter then appears as a USB drive.</p>
-<p>A confirmation opens first: <strong>Mode</strong> enters and <strong>Reset</strong> cancels. Copy only a Classic2USB <code>.uf2</code> file to that drive. See <a href="#quick-start--flash-firmware">Flash firmware</a>.</p>
+<p>A confirmation opens first: <strong>Mode</strong> enters and <strong>Reset</strong> cancels. Copy only an Adapt Classic <code>.uf2</code> file to that drive. See <a href="#quick-start--flash-firmware">Flash firmware</a>.</p>
 <p><a class="md-button" href="#settings">Settings reference</a> <a class="md-button" href="#hotkeys">Controller hotkeys</a> <a class="md-button" href="#troubleshooting">Troubleshooting</a></p>
 </section>
 <section id="hotkeys">
-<h1 id="hotkeys--classic2usb-controller-hotkeys">Classic2USB Controller Hotkeys</h1>
+<h1 id="hotkeys--adapt-classic-controller-hotkeys">Adapt Classic Controller Hotkeys</h1>
 <p>Hotkeys are Start shortcuts: hold <strong>Start</strong> and press a D-pad direction to send a host button such as Home. They are <strong>fixed presets</strong>. The adapter picks them for the connected controller and the output, and they cannot be edited.</p>
 <h2 id="hotkeys--the-shortcuts-most-people-need">The shortcuts most people need</h2>
 <table>
@@ -4077,11 +4101,11 @@ reported size instead of assuming a fixed card shape.</p>
 <li>Dreamcast already has analog LT/RT, so its shortcuts add LB/RB.</li>
 <li>A Japanese PC controller must be able to report Start plus the direction at the same time. Some cannot; use the controls your pad supports.</li>
 </ul>
-<p>What each action does still depends on the output and the host. Classic2USB does not support native PS5 output; see <a href="#choosing-an-output">Choosing an output</a>.</p>
+<p>What each action does still depends on the output and the host. Adapt Classic does not support native PS5 output; see <a href="#choosing-an-output">Choosing an output</a>.</p>
 <p><a class="md-button" href="#settings">Settings reference</a> <a class="md-button" href="#settings--open-navigate-and-save">Adapter buttons and menus</a> <a class="md-button" href="#system-settings">System Settings</a></p>
 </section>
 <section id="input-reference">
-<h1 id="input-reference--classic2usb-input-modes">Classic2USB input modes</h1>
+<h1 id="input-reference--adapt-classic-input-modes">Adapt Classic input modes</h1>
 <p>Each controller family has its own input mode and its own page. The rest of
 this page covers behavior every controller shares.</p>
 <h2 id="input-reference--input-modes">Input modes</h2>
@@ -4179,7 +4203,7 @@ reaches. The <a href="#settings">settings reference</a> explains every setting.<
 </ul>
 <p>The table above shows which way each mode uses. An assisted mode stays active until you restart the adapter or change the mode.
 If you unplug an assisted-detect controller, tap <strong>Reset</strong> to restart
-Classic2USB before you return to Auto detection.</p>
+Adapt Classic before you return to Auto detection.</p>
 <p>How <strong>Output = Auto</strong> identifies the host is under
 <a href="#choosing-an-output--how-auto-picks">How Auto picks</a>.</p>
 <h2 id="input-reference--quick-settings">Quick Settings</h2>
@@ -4195,7 +4219,7 @@ controller all allow it. Two pads on the same port can show different rows.</p>
   <a href="#settings--open-navigate-and-save">open, navigate and save</a> the menu.</li>
 </ul>
 <h2 id="input-reference--button-remapping-and-turbo">Button remapping and turbo</h2>
-<p>Classic2USB normalizes controller input before it sends it to the selected
+<p>Adapt Classic normalizes controller input before it sends it to the selected
 <a href="#output-reference">output</a>.</p>
 <ul>
 <li>The remap view is labeled <strong>Input &gt; Output</strong>. The left name is the physical
@@ -4436,7 +4460,7 @@ restart. If Auto picks the wrong console, choose each port's console in
 <p>Multitaps, the PlayStation, 3DO and PC Engine mice, and IR controllers need
 both ports on the same console.</p>
 <h2 id="input-reference--native-mice">Native mice</h2>
-<p>Classic2USB reads SNES, Saturn, Sega/Mega Drive, PlayStation, N64, 3DO, PC
+<p>Adapt Classic reads SNES, Saturn, Sega/Mega Drive, PlayStation, N64, 3DO, PC
 Engine and Dreamcast mice directly. This support is preliminary.</p>
 <ul>
 <li>Select <a href="#output-reference--kbmouse-output">KB+Mouse output</a> for relative
@@ -4450,7 +4474,7 @@ Engine and Dreamcast mice directly. This support is preliminary.</p>
 <li>Do not assume every mouse or host has been qualified.</li>
 </ul>
 <h2 id="input-reference--light-guns">Light guns</h2>
-<p>The GunCon is the only light gun Classic2USB supports, and it needs a CRT. The
+<p>The GunCon is the only light gun Adapt Classic supports, and it needs a CRT. The
 NES Zapper, Super Scope and SMS Light Phaser are not supported: those guns read
 the display too close to the video timing to survive a USB conversion.</p>
 <ul>
@@ -4528,7 +4552,121 @@ Player 1 for the first controller.</p>
 <li><strong>Arkanoid Vaus:</strong> the adapter cannot detect a Vaus. It is used only when you
   select <strong>Vaus NES</strong> or <strong>Vaus FC</strong> (Famicom) under <strong>NES Device</strong>.</li>
 </ul>
-<h2 id="input-modes-nes--quick-settings">Quick Settings</h2>
+<h2 id="input-modes-nes--family-basic-keyboard-hvc-007">Family BASIC keyboard (HVC-007)</h2>
+<p>Experimental: this has not been tested with a real keyboard yet.</p>
+<p><strong>The Famicom adapter alone cannot read this keyboard.</strong> Two of the keyboard's
+signals are not connected in it and two others are joined. It also needs the
+<a href="#input-modes-nes--famicom-expansion-plug">rewired plug</a> below between the adapter and the
+keyboard.</p>
+<ol>
+<li>Set <strong>Input</strong> to <strong>NES</strong> and <strong>Output</strong> to <strong>KB+Mouse</strong>.</li>
+<li>In the Quick Menu, set <strong>NES Device</strong> to <strong>Keyboard</strong>.</li>
+</ol>
+<p>The keyboard shows as <strong>FC Keyboard</strong> with a keyboard picture on Home, and
+types as a USB keyboard. Auto does not detect it, Mixed Ports does not read it,
+and pads are not read while Keyboard is selected.</p>
+<p>Keys that a US keyboard also has send that key. The others:</p>
+<table>
+<thead>
+<tr>
+<th>Keyboard</th>
+<th>Sends</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>STOP</td>
+<td>Backspace</td>
+</tr>
+<tr>
+<td>CTR / GRPH / KANA</td>
+<td>Left Ctrl / Left Alt / Caps Lock</td>
+</tr>
+<tr>
+<td>CLR/HOME</td>
+<td>Home</td>
+</tr>
+<tr>
+<td>@ / ^ / ¥</td>
+<td>Tab / = / \</td>
+</tr>
+<tr>
+<td>: / _</td>
+<td>' / `</td>
+</tr>
+</tbody>
+</table>
+<p>Some sets of three keys make this keyboard report a fourth one that nobody
+pressed, for example A + S + D also gives R. The adapter does not send those
+false keys: the third key waits until you let go of another one. Two keys at a
+time always work.</p>
+<h2 id="input-modes-nes--konami-hyper-shot">Konami Hyper Shot</h2>
+<p>Untested. It needs the Famicom adapter and the same
+<a href="#input-modes-nes--famicom-expansion-plug">rewired plug</a> as the keyboard, in either port.</p>
+<ol>
+<li>Set <strong>Input</strong> to <strong>NES</strong>.</li>
+<li>In the Quick Menu, set <strong>NES Device</strong> to <strong>HyperShot</strong>.</li>
+</ol>
+<p><strong>Run</strong> is A and <strong>Jump</strong> is B, for Player 1 and Player 2. The adapter cannot
+tell whether a Hyper Shot is plugged in, so both players show as connected
+while it is selected.</p>
+<h2 id="input-modes-nes--famicom-expansion-plug">Famicom expansion plug</h2>
+<p>For the Family BASIC keyboard and the Hyper Shot. Nobody has built this plug
+yet, so check it with a meter first. The keyboard side needs a 15-pin male
+connector and the adapter side a 15-pin female one. Connect:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">Keyboard or Hyper Shot pin</th>
+<th style="text-align: right;">Famicom adapter pin</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+</tr>
+<tr>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">4</td>
+</tr>
+<tr>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">5</td>
+</tr>
+<tr>
+<td style="text-align: right;"><strong>6</strong></td>
+<td style="text-align: right;"><strong>13</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">7</td>
+</tr>
+<tr>
+<td style="text-align: right;"><strong>10</strong></td>
+<td style="text-align: right;"><strong>9</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;"><strong>11</strong></td>
+<td style="text-align: right;"><strong>14</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;">12</td>
+<td style="text-align: right;">12</td>
+</tr>
+<tr>
+<td style="text-align: right;">15</td>
+<td style="text-align: right;">15</td>
+</tr>
+</tbody>
+</table>
+<p>Leave every other pin open on both sides.</p>
+<h2 id="input-modes-nes--hori-track">Hori Track</h2>
+<p>Untested. This Famicom trackball needs only the Famicom adapter and no
+setting. Leave the ball still for a moment after plugging it in. It shows as
+<strong>Hori Track</strong>. The ball is a mouse and the buttons are an NES pad. With
+Output on Auto it becomes a mouse, where A and B are the left and right
+buttons.</p><h2 id="input-modes-nes--quick-settings">Quick Settings</h2>
 <p>This mode adds:</p>
 <ul>
 <li><a href="#settings--nes-device">NES Device</a></li>
@@ -4549,7 +4687,7 @@ only controller. A second player uses the NES picture.</p>
 <thead>
 <tr>
 <th>HVC-051</th>
-<th>Classic2USB</th>
+<th>Adapt Classic</th>
 </tr>
 </thead>
 <tbody>
@@ -4671,7 +4809,7 @@ controller adapter cable; see
 </table>
 <h2 id="input-modes-snes--detection">Detection</h2>
 <p>With <strong>Input</strong> on <strong>Auto</strong>, the adapter detects this mode by itself.</p>
-<h2 id="input-modes-snes--quick-settings">Quick Settings</h2>
+<h2>SNES Multitap</h2><p>Use SNES input and DInput output for multiple players. Each socket keeps its player number even when another socket is empty. A tap on port 1 reserves players 1–4, so a pad on port 2 uses player 5. The adapter may reconnect to USB when a newly connected tap needs more players. This behavior still needs testing with a real tap.</p><h2 id="input-modes-snes--quick-settings">Quick Settings</h2>
 <p>This mode adds:</p>
 <ul>
 <li><a href="#settings--button-map">Button Map</a>, when the output's face-button layout differs</li>
@@ -4875,7 +5013,10 @@ controller with its console-specific controller adapter cable; see
 </table>
 <h2 id="input-modes-gamecube--detection">Detection</h2>
 <p>With <strong>Input</strong> on <strong>Auto</strong>, the adapter detects this mode by itself.</p>
-<h2 id="input-modes-gamecube--quick-settings">Quick Settings</h2>
+<h2 id="input-modes-gamecube--gamecube-keyboard">GameCube keyboard</h2>
+<p>Untested. Plug the ASCII keyboard controller's keyboard plug into a GameCube
+port and set <strong>Output</strong> to <strong>KB+Mouse</strong>. The keyboard reports up to three keys
+at once. Its pad half uses the other port.</p><h2 id="input-modes-gamecube--quick-settings">Quick Settings</h2>
 <p>This mode adds:</p>
 <ul>
 <li><a href="#settings--analog-submenu">Analog</a>, including <a href="#settings--stick-range">Stick Range</a></li>
@@ -5040,7 +5181,54 @@ cable; see
 </table>
 <h2 id="input-modes-genesis--detection">Detection</h2>
 <p>With <strong>Input</strong> on <strong>Auto</strong>, the adapter detects this mode by itself.</p>
-<h2 id="input-modes-genesis--quick-settings">Quick Settings</h2>
+<h2 id="input-modes-genesis--xe-1ap">XE-1AP</h2>
+<p>Set the switches on the Dempa XE-1AP to <strong>MD</strong> and <strong>Analog</strong>, plug it into the
+Genesis adapter and set <strong>Input</strong> to <strong>Genesis</strong>. Auto input does not recognize
+it. No other adapter is needed.</p>
+<table>
+<thead>
+<tr>
+<th>XE-1AP</th>
+<th>Sends</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Stick</td>
+<td>Left stick</td>
+</tr>
+<tr>
+<td>Throttle</td>
+<td>Right stick up and down</td>
+</tr>
+<tr>
+<td>C / D (left shoulder)</td>
+<td>L1 / L2</td>
+</tr>
+<tr>
+<td>A / B (right shoulder)</td>
+<td>R1 / R2</td>
+</tr>
+<tr>
+<td>A' / B'</td>
+<td>A / B</td>
+</tr>
+<tr>
+<td>E1 / E2</td>
+<td>X / Y</td>
+</tr>
+<tr>
+<td>Select / Start</td>
+<td>Select / Start</td>
+</tr>
+</tbody>
+</table>
+<p>If a bar on the home screen is not empty while the stick and throttle rest,
+set the pad's own centers. Its back has three small trimmers for a Phillips
+screwdriver: <strong>CH1</strong> is stick left and right, <strong>CH0</strong> stick up and down, and
+<strong>CH2</strong> the throttle. Turn each one until its bar is empty, and leave the
+<strong>SHIFT</strong> switch off.</p>
+<p>On <strong>Digital</strong> it works as a 3-button Genesis pad.</p><h2 id="input-modes-genesis--quick-settings">Quick Settings</h2>
 <p>This mode adds:</p>
 <ul>
 <li><a href="#settings--device">Device</a>, with Switch Pro output; see the
@@ -5227,9 +5415,64 @@ mouse on the other port. Here Left Shift, Left Ctrl, A and S are held:</p>
 <p>Beside a pad, its half shows <strong>Sh</strong>, <strong>Ct</strong> and <strong>Al</strong> (filled in while held)
 and the last characters you typed, newest on the right:</p>
 <p></p>
-<h2 id="input-modes-dreamcast--twin-stick">Twin Stick</h2>
-<p>The Twin Stick exposes remappable right-stick directions (<code>D2 Up</code>, <code>D2 Down</code>,
-<code>D2 Left</code>, <code>D2 Right</code>) and <code>Pause</code> on DInput, XInput and Xbox 360 outputs.</p>
+<h2 id="input-modes-dreamcast--dreamcast-fishing-controller-experimental">Dreamcast fishing controller (experimental)</h2>
+<p>The firmware recognizes the <strong>Dreamcast Fishing Controller</strong> as
+<strong>DC Fishing</strong>. It has a joystick, A, B, X, Y, Start, one reel and a motion
+sensor. It has no D-pad and no left trigger. DInput and MiSTer send everything.
+On the OLED the bar shows reel speed and the circle shows the joystick. The box
+and the narrow slot beside it show rod motion: the box X/Y, the slot Z. Small
+moves are drawn larger than they are, and each stays visible for a moment.</p>
+<table>
+<thead>
+<tr>
+<th>DInput and MiSTer axes</th>
+<th>Control</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>X, Y</td>
+<td>Joystick</td>
+</tr>
+<tr>
+<td>Z, Rx</td>
+<td>Rod motion X and Y</td>
+</tr>
+<tr>
+<td>Ry</td>
+<td>Rod motion Z</td>
+</tr>
+<tr>
+<td>Rz</td>
+<td>Reel speed: 0 at rest, and the same in both winding directions</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>The rod measures acceleration, not position. Tilting it moves the readings a
+  little, and a cast swings them across the full range.</li>
+<li>The joystick moves only the left stick on DInput and the other gamepad outputs.
+  MiSTer also gets it as D-pad directions past about half travel, because many
+  cores read directions only from the D-pad.</li>
+<li>The other gamepad outputs (Xbox, PlayStation, Switch and similar) have no reel
+  axis, so winding is the right trigger there. With <strong>Triggers</strong> on Digital it
+  presses the trigger. These outputs do not send rod motion Z.</li>
+<li>Select a fishing controller in the emulator and bind each control separately.
+  Do not bind rod motion to buttons.</li>
+</ul>
+<p>A real rod works on DInput. The right trigger, MiSTer and games still need a test
+with the rod. Vibration does not work yet. The PlayStation
+<strong>Reel Scale</strong> option does not apply.</p>
+<h2 id="input-modes-dreamcast--twin-stick">Dreamcast Twin Stick (HKT-7500)</h2>
+<p>The Sega Twin Stick shows as <code>Twin-Stick</code> in Dreamcast or Auto input, with
+both sticks, the four grip buttons, Start and Pause on the Home screen. The
+left stick drives the output's D-pad. The Quick Menu's <strong>DPad 2</strong> row (also in
+Adapt.html) sets what the right stick does on DInput, MiSTer and XInput:
+<strong>Buttons</strong> (default), <strong>D-pad</strong>, <strong>Left Stick</strong> or <strong>Right Stick</strong>. As
+buttons, its Up, Down, Left and Right send LB, RB, LS and RS in XInput, or
+buttons 15-18 in DInput and MiSTer. Pause sends Back in XInput, or button 19,
+and can be remapped. Hardware testing is still in progress.</p>
+
 <h2 id="input-modes-dreamcast--on-the-home-screen">On the home screen</h2>
 <p>The home screen names the connected controller and draws it.</p>
 <p>Controller:</p>
@@ -5735,7 +5978,7 @@ controller:</p>
 </section>
 <section id="input-modes-japanese-pc">
 <h1 id="input-modes-japanese-pc--msx-fm-towns-x68000-input-mode">MSX / FM Towns / X68000 input mode</h1>
-<p>This mode reads MSX, FM Towns and X68000 controllers. Classic2USB names the
+<p>This mode reads MSX, FM Towns and X68000 controllers. Adapt Classic names the
 family <code>JPN PC</code> (Japanese PC). Connect the controller with its console-specific
 controller adapter cable; see
 <a href="https://docs.misteraddons.com/products/controller-cables/controller-adapters/">SNAC and Adapt controller adapters</a>.</p>
@@ -5769,7 +6012,12 @@ controller adapter cable; see
 <p>With <strong>Input</strong> on <strong>Auto</strong>, hold <strong>A / 1</strong> during the scan until the screen
 names the mode. If you unplug the controller, see
 <a href="#input-reference--auto-detection">Auto detection</a> before you use Auto again.</p>
-<h2 id="input-modes-japanese-pc--quick-settings">Quick Settings</h2>
+<h2 id="input-modes-japanese-pc--msx-and-fm-towns-mouse">MSX and FM Towns mouse</h2>
+<p>Untested. The mouse needs a plug that swaps two pins: mouse pin <strong>8</strong> to
+adapter pin <strong>9</strong>, and mouse pin <strong>9</strong> to adapter pin <strong>8</strong>. Pins 1 to 7 go
+straight through. Ordinary pads also work through this plug. Set <strong>Input</strong> to
+<strong>MSX/FM/X68K</strong> and leave the mouse still while it is detected. It shows as
+<strong>MSX Mouse</strong>.</p><h2 id="input-modes-japanese-pc--quick-settings">Quick Settings</h2>
 <p>This mode adds no rows of its own, and it has no analog rows. The button lists
 follow the digital controller. The rows every mode shares are under
 <a href="#input-reference--quick-settings">Quick Settings</a>.</p>
@@ -5932,7 +6180,7 @@ separately, so some combinations are not recognized.</p>
 <p><a class="md-button" href="#input-reference">All input modes</a> <a class="md-button" href="#button-maps">Button maps</a> <a class="md-button" href="#settings">Settings reference</a></p>
 </section>
 <section id="button-maps">
-<h1 id="button-maps--classic2usb-button-maps-for-mister-cores">Classic2USB button maps for MiSTer cores</h1>
+<h1 id="button-maps--adapt-classic-button-maps-for-mister-cores">Adapt Classic button maps for MiSTer cores</h1>
 <p>Find your controller below or <a href="#button-maps--coverage-at-a-glance">compare coverage across cores</a>.
 The tables use <a href="https://github.com/MiSTer-devel/Gamecontrollerdb_MiSTer/blob/30f822d85a10158569c4825ca18bae25f8422dc6/gamecontrollerdb.txt">GameControllerDB revision <code>30f822d8</code></a>
 with <a href="#mister-setup--recommended-setup">the recommended MiSTer settings</a> and no local overrides.
@@ -7142,7 +7390,7 @@ Run Downloader or Update All to update the database on your MiSTer.</p>
 <summary><span id="button-maps--saturn-3d-pad">Saturn 3D Pad</span></summary>
 <p>Every button lands on the same core button as in the Saturn table.</p>
 <p>3D stick and 3D analog L/R are analog controls and are not listed.</p>
-<p>Classic2USB switches to this USB identity when <strong>Triggers</strong> is Analog or Analog+Digital, the default for this controller. Its rows are the Saturn rows with L and R read from the analog trigger axes. With Triggers set to Digital, the Saturn table applies. Official map files carry the Saturn identity's name, so they do not load for this one. See <a href="#mister-setup--analog-trigger-usb-profiles">analog-trigger USB profiles</a>.</p>
+<p>Adapt Classic switches to this USB identity when <strong>Triggers</strong> is Analog or Analog+Digital, the default for this controller. Its rows are the Saturn rows with L and R read from the analog trigger axes. With Triggers set to Digital, the Saturn table applies. Official map files carry the Saturn identity's name, so they do not load for this one. See <a href="#mister-setup--analog-trigger-usb-profiles">analog-trigger USB profiles</a>.</p>
 <p>Core-specific rows: NES, SNES, Genesis, Mega CD, 32X, SMS, GB, SGB, GBA, TG16, Neo Geo, NGP, 7800. The other columns use the generic row through each core's default button names.</p>
 </details>
 <details class="note">
@@ -7629,7 +7877,7 @@ Run Downloader or Update All to update the database on your MiSTer.</p>
 </table>
 <p>L2, R2, L3 and R3 reach no button in these cores.</p>
 <p>Left stick and Right stick are analog controls and are not listed.</p>
-<p>Classic2USB switches to this USB identity when <strong>Triggers</strong> is Analog or Analog+Digital, the default for this controller. Its rows are the PlayStation / DualShock rows with L2 and R2 read from the analog trigger axes. With Triggers set to Digital, the PlayStation / DualShock table applies. Official map files carry the PlayStation / DualShock identity's name, so they do not load for this one. See <a href="#mister-setup--analog-trigger-usb-profiles">analog-trigger USB profiles</a>.</p>
+<p>Adapt Classic switches to this USB identity when <strong>Triggers</strong> is Analog or Analog+Digital, the default for this controller. Its rows are the PlayStation / DualShock rows with L2 and R2 read from the analog trigger axes. With Triggers set to Digital, the PlayStation / DualShock table applies. Official map files carry the PlayStation / DualShock identity's name, so they do not load for this one. See <a href="#mister-setup--analog-trigger-usb-profiles">analog-trigger USB profiles</a>.</p>
 <p>Core-specific rows: NES, Genesis, Mega CD, 32X, SMS, GB, SGB, GBA, TG16, Neo Geo, NGP, 7800. The other columns use the generic row through each core's default button names.</p>
 </details>
 <details class="note">
@@ -9076,7 +9324,7 @@ For hardware checks and map downloads, see <a href="#core-compatibility">core co
 Classic have optional maps for extra controls. PlayStation needs its map for L2, R2,
 L3 and R3. DualShock 2 with analog triggers cannot load that map. For analog neGcon
 controls, see <a href="#mister-setup--special-playstation-controllers">Special PlayStation controllers</a>.</p>
-<p>The Saturn 3D and DualShock 2 rows are separate USB identities that Classic2USB uses for those controllers when <strong>Triggers</strong> is Analog or Analog+Digital. Their entries under <a href="#button-maps--tables-by-controller">Tables by controller</a> say how they differ.</p>
+<p>The Saturn 3D and DualShock 2 rows are separate USB identities that Adapt Classic uses for those controllers when <strong>Triggers</strong> is Analog or Analog+Digital. Their entries under <a href="#button-maps--tables-by-controller">Tables by controller</a> say how they differ.</p>
 <p>The 3DO core pairs C with X/Stop and R with Coin. No database row reaches Play, so even a mapping written for this core gives partial coverage.</p>
 <h2 id="button-maps--where-the-mapping-comes-from">Where the mapping comes from</h2>
 <ul>
@@ -9095,8 +9343,8 @@ among them N64, Saturn, Jaguar and Virtual Boy. Those pairings are on the
 <!-- generated by scripts/build_button_maps.py from data/classic2usb/button-maps-source.json; do not edit -->
 </section>
 <section id="output-reference">
-<h1 id="output-reference--classic2usb-output-modes">Classic2USB output modes</h1>
-<p>Classic2USB converts every supported input family into the selected USB output
+<h1 id="output-reference--adapt-classic-output-modes">Adapt Classic output modes</h1>
+<p>Adapt Classic converts every supported input family into the selected USB output
 mode. Set <strong>Output</strong> in Quick Settings (tap <strong>Mode</strong>). Start with
 <strong>Output = Auto</strong>; <a href="#choosing-an-output">Choosing an output</a> says which
 output suits each host.</p>
@@ -9409,7 +9657,7 @@ every button is a key:</p>
 </ul>
 <p>Native mouse support and the different host paths still need hardware
 qualification; see <a href="#input-reference--native-mice">native mice</a>.</p>
-<h2 id="output-reference--ps2-remote-output">PS2 Remote output</h2>
+<h2 id="output-reference--ps2-remote-output">PS2 Remote output</h2><p>Choose <strong>Remote</strong> in the output menu. The full output name is <strong>Remote 64 Buttons</strong>.</p>
 <p><strong>Remote</strong> is a 64-button USB joystick without axes, hat or keyboard/media
 commands.</p>
 <ul>
@@ -9428,8 +9676,8 @@ PlayStation input page.</p>
 <p>With <strong>Output = Auto</strong>, the adapter identifies the host and picks the output.
 <a href="#choosing-an-output--how-auto-picks">How Auto picks</a> has the steps.</p>
 <ul>
-<li>On Windows, Auto uses <strong>PC Mode</strong>. The factory default is <strong>DInput</strong> in 1.0.3
-  and <strong>XInput</strong> in 1.0.2. Updates keep your saved choice.</li>
+<li>On Windows, Auto uses <strong>PC Mode</strong>. The factory default is <strong>DInput</strong> in 1.1.0
+  and later, and <strong>XInput</strong> in 1.0.2. Updates keep your saved choice.</li>
 <li>On MiSTer, Linux and other generic USB hosts, Auto uses <strong>MiSTer Mode</strong>,
   which defaults to <strong>DInput</strong>.</li>
 <li>Both preferences are in System Settings (hold <strong>Mode</strong> for 1.5 seconds). They
@@ -9439,7 +9687,7 @@ PlayStation input page.</p>
   select <a href="#output-reference--kbmouse-output">KB+Mouse output</a>.</li>
 </ul>
 <p>Xbox One/Series and native PS5 are not supported: they need authentication
-hardware Classic2USB does not have. PS4 keys do not make Classic2USB a native
+hardware Adapt Classic does not have. PS4 keys do not make Adapt Classic a native
 PS5 adapter. See <a href="#choosing-an-output--output-by-host">Output by host</a>.</p>
 <h2 id="output-reference--mister-outputs">MiSTer outputs</h2>
 <p>These Output menu choices are for MiSTer setups with a matching controller and
@@ -9493,20 +9741,51 @@ JogCon, neGcon or GunCon switches to its MiSTer output automatically.</p>
   adapter.</li>
 <li>It has fewer buttons, but native GameCube-style analog triggers and dynamic
   player assignment.</li>
-<li>The adapter has four slots. Classic2USB has two controller inputs.</li>
+<li>The adapter has four slots. Adapt Classic has two controller inputs.</li>
 </ul>
 <p><strong>Switch Pokken, PSX Mini and Genesis Mini</strong> are legacy compatibility
 identities. They cannot be selected from the Output menu.</p>
 </section>
 <section id="firmware-changes">
-<h1 id="firmware-changes--classic2usb-firmware-changes">Classic2USB Firmware Changes</h1>
-<p>The newest release is first. Every release runs on all published Classic2USB RP2040 2 MB hardware revisions.</p>
+<h1 id="firmware-changes--adapt-classic-firmware-changes">Adapt Classic Firmware Changes</h1>
+<p>The newest release is first. Every release runs on all published Adapt Classic RP2040 2 MB hardware revisions.</p>
 <ul>
-<li><strong>Get the firmware:</strong> download the Classic2USB <code>.uf2</code> from the <a href="https://github.com/misteraddons/reflex-io/releases">Reflex Adapt releases</a>.</li>
+<li><strong>Get the firmware:</strong> download <code>Adapt-Classic-FWvX.Y.Z.zip</code> from the <a href="https://github.com/misteraddons/reflex-io/releases">Reflex Adapt releases</a> and unzip it. The <code>.uf2</code> file inside is the firmware.</li>
 <li><strong>Install it:</strong> follow <a href="#quick-start--flash-firmware">Flash firmware</a>, or update in the browser with <a href="#adapt-html--firmware-update">Adapt.html</a>, the browser-based device manager.</li>
 <li><strong>Check your version:</strong> open System Settings → <strong>About</strong> on the adapter.</li>
 </ul>
 <p>The read-only <code>CLASSIC2USB</code> drive also carries these notes as <code>Changelog.txt</code>.</p>
+<h2 id="firmware-changes--120">1.2.0</h2>
+<h3 id="firmware-changes--all-models">All models</h3>
+<ul>
+<li>Unified the menus and removed the pause when the screensaver starts or wakes.</li>
+<li>Adapt.html now shows your controller and lights up the buttons you press.</li>
+<li>Fixed swapped triggers, inverted sticks at full tilt and D-pad mode on GC Adapter output.</li>
+</ul>
+<h3 id="firmware-changes--adapt-classic">Adapt Classic</h3>
+<ul>
+<li>Added the XE-1AP and experimental support for Hori Track, GameCube keyboard, Wii drums and DJ Hero turntable.</li>
+<li>GameCube Z works in Remap and Turbo. Hold X + Y + Start for three seconds to recenter.</li>
+<li>Fixed SNES Multitap player numbers, stick drift and Input Auto turning off after a save.</li>
+<li>Improved Dreamcast input and added fishing reel support on Xbox, PlayStation and Switch.</li>
+</ul><h2 id="firmware-changes--110">1.1.0</h2>
+<p>Published December 20, 2026.</p>
+<h3 id="firmware-changes--added">Added</h3>
+<ul>
+<li><strong>Dreamcast fishing controller (experimental):</strong> the stick, the motion of the rod and the reel are separate on DInput and MiSTer, on the adapter's screen and in Adapt.html.</li>
+<li><strong>Sega Master System Paddle Control (experimental):</strong> the Japanese HPD-200 and the Export paddle are supported in SMS input mode.</li>
+</ul>
+<h3 id="firmware-changes--changed">Changed</h3>
+<ul>
+<li><strong>Windows gets DInput</strong> when Output is on Auto. An update keeps the <a href="#system-settings--host-preferences">PC Mode</a> you saved. For games that need XInput, choose it in System Settings.</li>
+<li><strong>PlayStation Densha de Go! controller:</strong> each power and brake notch has its own axis position on DInput and MiSTer.</li>
+<li><strong>One download:</strong> the firmware and the manual come together in <code>Adapt-Classic-FWv1.1.0.zip</code>. <a href="#adapt-html--firmware-update">Adapt.html</a> and <a href="https://docs.misteraddons.com/products/reflex-adapt/manager/">Reflex Adapt Manager</a> take that file as it is.</li>
+</ul>
+<h3 id="firmware-changes--fixed">Fixed</h3>
+<ul>
+<li><strong>PS4 keys made for GP2040-CE:</strong> a <code>serial.txt</code> with 16 characters is read correctly, and keys already on the adapter are corrected. Before, the PS4 could drop the adapter after 8 minutes when it was set to talk to controllers over Bluetooth.</li>
+<li><strong>PlayStation memory cards</strong> get time to recover between a MiSTer scan and the next card operation on the same port.</li>
+</ul>
 <h2 id="firmware-changes--102">1.0.2</h2>
 <p>Published November 30, 2026.</p>
 <div class="admonition note">
@@ -9517,7 +9796,7 @@ identities. They cannot be selected from the Output menu.</p>
 <li>Hosts that require a USB boot keyboard, such as some BIOS screens, cannot receive keystrokes from KB+Mouse.</li>
 </ul>
 </div>
-<h3 id="firmware-changes--added">Added</h3>
+<h3 id="firmware-changes--added_1">Added</h3>
 <ul>
 <li><strong><a href="#input-reference--mixed-ports">Mixed ports</a>:</strong> use controllers from two different consoles at once on DInput, MiSTer or KB+Mouse output. Input Auto detects each port, or choose its console in System Settings → Mixed Ports.</li>
 <li><strong><a href="#input-modes-dreamcast--keyboard">Dreamcast keyboard</a>:</strong> Input Auto detects it, and KB+Mouse sends its keystrokes to the host. Home shows the keyboard, or what you type when a gamepad shares the screen.</li>
@@ -9529,7 +9808,7 @@ identities. They cannot be selected from the Output menu.</p>
 <li><strong><a href="#hotkeys--see-your-controllers-shortcuts">Start Shortcuts</a>:</strong> System Settings → Start Shortcuts lists the shortcuts for the connected controller and output. Home briefly shows the shortcut name when you use it.</li>
 <li><strong>Adjustable <a href="#hotkeys">Hold Start</a>:</strong> in System Settings → Hold Start, turn it off or choose a delay from 0.5 to 3 seconds. The default is 1 second.</li>
 </ul>
-<h3 id="firmware-changes--changed">Changed</h3>
+<h3 id="firmware-changes--changed_1">Changed</h3>
 <ul>
 <li>Console mice, spinners, paddles, JogCon, neGcon and Jaguar rotary controllers keep their mouse clicks on KB+Mouse. Their other buttons send MAME keys.</li>
 <li>With <strong>Mouse Players</strong> set to <strong>1P</strong>, keys come from both ports and the mouse controls the single pointer.</li>
@@ -9539,7 +9818,7 @@ identities. They cannot be selected from the Output menu.</p>
 <li><strong>Stick movement on Home:</strong> with two controllers connected, moving a stick or a JogCon dial shows it in place of that controller's D-pad.</li>
 <li>The <a href="#system-settings--setup-guide">setup guide</a> ends its button tour with a Home shortcuts card. Choose <strong>Skip</strong> to keep your current settings.</li>
 </ul>
-<h3 id="firmware-changes--fixed">Fixed</h3>
+<h3 id="firmware-changes--fixed_1">Fixed</h3>
 <ul>
 <li>DualShock rumble still works after the Analog button switches the pad to digital mode and back.</li>
 <li>The SNES mouse stays at its fastest hardware speed, and the OLED can time out while the mouse is idle.</li>
@@ -9557,7 +9836,7 @@ identities. They cannot be selected from the Output menu.</p>
 </ul>
 <h2 id="firmware-changes--101">1.0.1</h2>
 <p>Published November 16, 2026.</p>
-<h3 id="firmware-changes--added_1">Added</h3>
+<h3 id="firmware-changes--added_2">Added</h3>
 <ul>
 <li><strong><a href="#input-modes-nes">Famicom Network Controller</a> (HVC-051)</strong> support.</li>
 <li><strong><a href="#hotkeys">Hold Start</a></strong> for one second sends Home, Guide or OSD, as Start + Down does.</li>
@@ -9565,7 +9844,7 @@ identities. They cannot be selected from the Output menu.</p>
 <li><strong><a href="#adapt-html">Adapt.html</a>:</strong> a new layout and a theme picker with Midnight, Amber, Reflex, Green and White.</li>
 <li><strong>Adapt.html:</strong> the open page comes back after a restart or reconnect, and the live view shows every OLED screen.</li>
 </ul>
-<h3 id="firmware-changes--changed_1">Changed</h3>
+<h3 id="firmware-changes--changed_2">Changed</h3>
 <ul>
 <li><strong>PlayStation dance pads</strong> are recognized only after Up and Down are held together briefly. Leverless pads no longer switch the D-pad to buttons by mistake.</li>
 <li><strong>neGcon on DInput or MiSTer DInput:</strong> Analog I and II now map to Cross and Square.</li>
@@ -9574,7 +9853,7 @@ identities. They cannot be selected from the Output menu.</p>
 <li><strong>Auto</strong> checks the host again when it starts talking after power-up: a sleeping PC, a console in rest mode or a booting MiSTer.</li>
 <li><strong><a href="https://docs.misteraddons.com/products/reflex-adapt/manager/">Reflex Adapt Manager</a> 1.1.0:</strong> recovery in firmware update mode (BOOTSEL) asks which product the board is and checks the firmware against it.</li>
 </ul>
-<h3 id="firmware-changes--fixed_1">Fixed</h3>
+<h3 id="firmware-changes--fixed_2">Fixed</h3>
 <ul>
 <li>neGcon on DInput or MiSTer DInput: the right stick no longer reads fully right.</li>
 <li>GunCon: Trigger + A + B off-screen no longer changes the alignment.</li>
@@ -9586,15 +9865,15 @@ identities. They cannot be selected from the Output menu.</p>
 <li>A freeze under steady serial traffic is fixed.</li>
 <li>Turbo starts at the press, and a quick tap always registers.</li>
 <li>A button held while a menu opens or closes no longer sticks.</li>
-<li>Reflex Adapt Manager no longer lists a Classic2USB that answers slowly as unidentified.</li>
+<li>Reflex Adapt Manager no longer lists an Adapt Classic that answers slowly as unidentified.</li>
 </ul>
 <h3 id="firmware-changes--known-issues_1">Known issues</h3>
 <ul>
 <li>A neGcon set to Analog needs a core map when you select DInput by hand on MiSTer. Auto is not affected.</li>
 </ul>
 <h2 id="firmware-changes--100">1.0.0</h2>
-<p>Published November 9, 2026. This is the first public release of Classic2USB.</p>
-<h3 id="firmware-changes--added_2">Added</h3>
+<p>Published November 9, 2026. This is the first public release of Adapt Classic, then called Classic2USB.</p>
+<h3 id="firmware-changes--added_3">Added</h3>
 <ul>
 <li><strong>Input modes:</strong> Auto, Atari / C64 / SMS, Atari Driving, Japanese PC, Genesis, Saturn, Dreamcast, PlayStation, NES, SNES, N64, GameCube, Wii, Virtual Boy, PC Engine, Neo Geo, 3DO and Jaguar. See the <a href="#input-reference">input reference</a>.</li>
 <li><strong>Auto detection</strong>, with assisted detection for electrically similar passive controllers.</li>
@@ -9623,7 +9902,7 @@ identities. They cannot be selected from the Output menu.</p>
 <li><strong>Reflex Adapt Manager 1.0.0</strong> for MiSTer installs firmware and maps and adds <a href="https://docs.misteraddons.com/products/reflex-adapt/manager/">Remove all Classic2USB mappings</a>.</li>
 <li><strong>System Settings → What's new</strong> shows a QR code for the release notes. The About page shows the USB polling interval of the active output.</li>
 </ul>
-<h3 id="firmware-changes--changed_2">Changed</h3>
+<h3 id="firmware-changes--changed_3">Changed</h3>
 <p>These lines compare 1.0.0 with the tester builds that came before it.</p>
 <ul>
 <li>Settings with four or more values, such as PC Mode, MiSTer Mode, Contrast and Inactive timer, open a list from their row. Left and Right no longer change those rows. See <a href="#system-settings--open-and-save">System Settings</a>.</li>
@@ -9645,7 +9924,7 @@ identities. They cannot be selected from the Output menu.</p>
 <li>Pop'n and GuitarFreaks controllers are recognized only from buttons held since the pad connected.</li>
 <li>Native N64 NSO leaves Start + Up unassigned.</li>
 </ul>
-<h3 id="firmware-changes--fixed_2">Fixed</h3>
+<h3 id="firmware-changes--fixed_3">Fixed</h3>
 <p>These are the main fixes since the tester builds. The complete list is in <code>Changelog.txt</code> on the <code>CLASSIC2USB</code> drive.</p>
 <ul>
 <li>With Auto input and a native NSO identity, hot-swapping controllers on a Switch no longer loops through reboots.</li>
@@ -9670,20 +9949,19 @@ identities. They cannot be selected from the Output menu.</p>
 <li>A Retro-Bit RB-SGA-001 six-button Genesis pad attached at power-on reads as a three-button pad. Plugging it in after power-on works.</li>
 <li>System Settings cuts off long MiSTer Mode values: Switch Pro shows as <code>Switch</code>.</li>
 <li>Intellivision, ColecoVision, MiSTer Paddle and Spinner, NES and Famicom Vaus and USB remote wakeup have no hardware pass yet.</li>
-<li>Atari paddles are not supported on the current Classic2USB hardware. The Atari Driving Controller is.</li>
+<li>Atari paddles are not supported on the current Adapt Classic hardware. The Atari Driving Controller is.</li>
 <li>Memory-card writing is still being tested. Use a card you can afford to lose.</li>
 <li>Dreamcast rumble is not implemented.</li>
 <li>Controller pictures in the Adapt.html live view are disabled for this release.</li>
 </ul>
 <h2 id="firmware-changes--coming-from-tester-firmware">Coming from tester firmware</h2>
-<p>Tester firmware 1.1.x has a higher version number than the 1.0.x release line, such as 1.0.2. Automatic update offers therefore will not move it to a release.</p>
-<p>Tester builds report 1.0.0 or 1.1.0, so Reflex Adapt Manager does not offer the release to them.</p>
-<p>To move to the release line, copy the release <code>.uf2</code> by hand. Follow <a href="#quick-start--flash-firmware">Flash firmware</a>, or use Reinstall or Downgrade in Adapt.html.</p>
+<p>Tester builds report 1.0.0 or 1.1.0, the same numbers as releases. A tester build that says 1.1.0 is therefore not offered release 1.1.0, because the number is not higher.</p>
+<p>To move to the release, copy its <code>.uf2</code> by hand. Follow <a href="#quick-start--flash-firmware">Flash firmware</a>, or use Reinstall or Downgrade in Adapt.html.</p>
 <p><a class="md-button" href="#quick-start">Quick start</a> <a class="md-button" href="#adapt-html">Adapt.html</a> <a class="md-button" href="#troubleshooting">Troubleshooting</a></p>
 </section>
 <section id="technical-reference">
-<h1 id="technical-reference--classic2usb-technical-reference">Classic2USB Technical Reference</h1>
-<p>Classic2USB is the Reflex Adapt firmware that connects classic controllers to USB hosts. One firmware image holds the controller input modes, the USB output modes, the OLED menus and the memory-card tools.</p>
+<h1 id="technical-reference--adapt-classic-technical-reference">Adapt Classic Technical Reference</h1>
+<p>Adapt Classic connects classic controllers to USB hosts. One firmware image holds the controller input modes, the USB output modes, the OLED menus and the memory-card tools.</p>
 <p>Reflex firmware is based on <a href="https://github.com/sonik-br/RetroZordAdapter">RetroZord</a>.</p>
 <h2 id="technical-reference--hardware">Hardware</h2>
 <table>
@@ -9711,7 +9989,7 @@ identities. They cannot be selected from the Output menu.</p>
 <p>The HDMI-shaped ports carry controller signals, not video.</p>
 <p>The adapter has two buttons, <strong>Reset</strong> (left) and <strong>Mode</strong> (right). See <a href="#settings--open-navigate-and-save">Open, navigate and save</a>.</p>
 <h2 id="technical-reference--usb-identities">USB identities</h2>
-<p>Classic2USB changes part of its USB identity for some PlayStation controllers. MiSTer's GameControllerDB can then map those controllers separately.</p>
+<p>Adapt Classic changes part of its USB identity for some PlayStation controllers. MiSTer's GameControllerDB can then map those controllers separately.</p>
 <ul>
 <li>The <strong>DS2 analog profile</strong> gives GameControllerDB an identity for a DualShock 2's trigger axes.</li>
 <li>The <strong>neGcon pad profile</strong> gives it an identity for a neGcon's I and II.</li>
@@ -9880,7 +10158,7 @@ identities. They cannot be selected from the Output menu.</p>
 </tr>
 </tbody>
 </table>
-<p>Sender scripts and artwork libraries are not part of Classic2USB.</p>
+<p>Sender scripts and artwork libraries are not part of Adapt Classic.</p>
 <h2 id="technical-reference--limitations">Limitations</h2>
 <ul>
 <li><strong>PS4 output</strong> requires user-provided auth keys. See <a href="#hosts-playstation--ps4">PlayStation</a>.</li>
@@ -9907,7 +10185,7 @@ identities. They cannot be selected from the Output menu.</p>
 <li>Dreamcast Maple references</li>
 <li>Game Boy and Game Boy Color title data from niemasd/GameDB-GB and niemasd/GameDB-GBC</li>
 </ul>
-<p>Classic2USB uses the RP2040 native USB controller through TinyUSB.</p>
+<p>Adapt Classic uses the RP2040 native USB controller through TinyUSB.</p>
 <p><a class="md-button" href="#settings">Settings reference</a> <a class="md-button" href="#mister-setup">MiSTer setup and mapping</a> <a class="md-button" href="#firmware-changes">Firmware changes</a></p>
 </section>
 </main>

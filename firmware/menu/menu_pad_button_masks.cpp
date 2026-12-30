@@ -122,14 +122,6 @@ uint32_t buildButtonMaskFromReport(uint8_t index) {
   }
   #endif
 
-  #ifdef ENABLE_INPUT_GAMECUBE
-  if (joybusMode == RZORD_GAMECUBE && r.R1) {
-    // GameCube Z is carried as R1 in the input frame. The compact GameCube
-    // layout reserves the Select display slot for its dedicated Z glyph.
-    mask |= 0x2000;
-  }
-  #endif
-
   if (buttons & INPUT_EXTRA0) mask |= 0x20000;
   if (buttons & INPUT_EXTRA1) mask |= 0x40000;
   if (buttons & INPUT_EXTRA2) mask |= 0x80000;

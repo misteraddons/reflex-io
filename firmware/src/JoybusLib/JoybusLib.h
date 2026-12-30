@@ -20,6 +20,7 @@
 #include "joybus_gamecube.hpp"
 #include "joybus_n64.hpp"
 #include "../../platform/latency_trace_gpio.h"
+#include "../../input/gc64/gamecube_keyboard.h"
 
 #if defined(ENABLE_INPUT_GBA) && !defined(JOYBUS_DISABLE_GBA_LINK)
   #define JOYBUS_ENABLE_GBA_LINK 1
@@ -55,10 +56,10 @@ enum JoybusDeviceType_Enum {
   JOYBUS_DEVICE_GCPAD,
   JOYBUS_DEVICE_GCWIRELESS,
   JOYBUS_DEVICE_GCWHEEL,
-  JOYBUS_DEVICE_NOTSUPPORTED
+  JOYBUS_DEVICE_NOTSUPPORTED,
+  JOYBUS_DEVICE_GCKEYBOARD,  // last: the values above are in raw reports
 //  JOYBUS_DEVICE_N64MIC,
 //  JOYBUS_DEVICE_N64KEYBOARD,
-//  JOYBUS_DEVICE_GCKEYBOARD,
 };
 
 enum class JoybusControllerFamily : uint8_t { Any, N64, GameCube, GBA };
@@ -99,10 +100,24 @@ struct JoybusDeviceState {
     N64MouseState n64mouse_state;
     NormalizedGCControllerState gcpad_state;
     GCWheelState gcwheel_state;
+    uint8_t gckeyboard_codes[gamecube_keyboard::kReportKeys];
   };
 
   bool operator!=(const JoybusDeviceState& b) const {
-    return id != b.id || (memcmp(data, b.data, sizeof(data)));
+    if (id != b.id) return true;
+    if (id == JOYBUS_DEVICE_GCPAD) {
+      // The normalized state has alignment padding that can vary between
+      // polls. Only a change in the actual report should wake the decoder.
+      return gcpad_state.buttons != b.gcpad_state.buttons ||
+             gcpad_state.joystick_x != b.gcpad_state.joystick_x ||
+             gcpad_state.joystick_y != b.gcpad_state.joystick_y ||
+             gcpad_state.cstick_x != b.gcpad_state.cstick_x ||
+             gcpad_state.cstick_y != b.gcpad_state.cstick_y ||
+             gcpad_state.analog_l != b.gcpad_state.analog_l ||
+             gcpad_state.analog_r != b.gcpad_state.analog_r ||
+             gcpad_state.valid != b.gcpad_state.valid;
+    }
+    return memcmp(data, b.data, sizeof(data)) != 0;
   }
 } __attribute__((packed)) ;
 
@@ -126,6 +141,9 @@ class JoybusPioTimeoutScope {
 class JoybusPort {
   private:
     static constexpr uint16_t kGcWirelessBitmask = 0x8900;
+    static constexpr uint32_t kGcKeyboardPollMs = 8;
+    static constexpr uint8_t kGcKeyboardFailureLimit = 32;
+    static constexpr uint8_t kGcOriginReadLimit = 8;
     const PIO _pio;
     const uint8_t _sm;
     const uint8_t _pin;
@@ -160,6 +178,12 @@ class JoybusPort {
     // Relative mouse motion is an event, even when its bytes repeat. This
     // flag belongs to the latest update, not the retained controller state.
     bool n64MouseReportFresh = false;
+    bool padReportFresh = false;
+    uint32_t gcKeyboardPollMs = 0;
+    // Tries since the pad raised GCB_NEW_ORIGIN. At the limit it is not asked
+    // again until the flag has dropped, for a pad that keeps it set.
+    uint8_t gcOriginReads = 0;
+    bool gcOriginFresh = false;
 
     JoybusDeviceState currentState;
     JoybusDeviceState lastState;
@@ -188,6 +212,8 @@ class JoybusPort {
       initedType = false;
       currentState.id = JOYBUS_DEVICE_NONE;
       gc_origin.valid = false;
+      gcOriginReads = 0;
+      gcOriginFresh = false;
       rumblePackLastProbeResult = 0;
       rumblePackLastMotorResult = 0;
       rumblePackLastMotorDiag = {};
@@ -239,12 +265,29 @@ class JoybusPort {
       return rumblePackDetected;
     }
 
+    static bool sameGCOrigin(const GCControllerState& a, const GCControllerState& b) {
+      return a.joystick_x == b.joystick_x && a.joystick_y == b.joystick_y &&
+             a.cstick_x == b.cstick_x && a.cstick_y == b.cstick_y &&
+             a.analog_l == b.analog_l && a.analog_r == b.analog_r;
+    }
+
+    // X + Y + Start held for three seconds gives the pad a new center.
+    void __attribute__((noinline)) readNewGCOrigin(uint8_t delayUs) {
+      ++gcOriginReads;
+      delayMicroseconds(delayUs);
+      const GCControllerState origin = joybus_gc_probe_origin(joybus_pio);
+      if (!origin.valid) return;
+      gcOriginFresh = !sameGCOrigin(origin, gc_origin);
+      gc_origin = origin;
+      gcOriginReads = kGcOriginReadLimit;
+    }
+
     bool acceptsControllerType(uint16_t type) const {
       switch (family) {
         case JoybusControllerFamily::Any: return true;
         case JoybusControllerFamily::N64: return type == 0x0500 || type == 0x0200;
         case JoybusControllerFamily::GameCube:
-          return type == 0x0900 || type == 0x0800 || type == 0xA800 ||
+          return type == 0x0900 || type == 0x0800 || type == 0x0820 || type == 0xA800 ||
                  (type & kGcWirelessBitmask) == kGcWirelessBitmask;
         case JoybusControllerFamily::GBA: return type == 0x0004;
       }
@@ -299,6 +342,7 @@ class JoybusPort {
                         (uint32_t)(now - n64LastInfoRefreshMs) >= kN64InfoRefreshMs;
         } else if (info.type == 0x0900 ||
                    info.type == 0x0800 ||
+                   info.type == 0x0820 ||
                    ((info.type & kGcWirelessBitmask) == kGcWirelessBitmask)) {
           refreshInfo = n64LastInfoRefreshMs == 0 ||
                         (uint32_t)(now - n64LastInfoRefreshMs) >= kGameCubeInfoRefreshMs;
@@ -312,6 +356,7 @@ class JoybusPort {
           if (info.type == 0x0500 || info.type == 0x0200 ||
               info.type == 0x0900 ||
               info.type == 0x0800 ||
+              info.type == 0x0820 ||
               ((info.type & kGcWirelessBitmask) == kGcWirelessBitmask)) {
             n64LastInfoRefreshMs = millis();
           }
@@ -461,6 +506,7 @@ class JoybusPort {
         }
         n64ReadFailureCount = 0;
         currentState.n64pad_state = state;
+        padReportFresh = true;
         currentState.id = JOYBUS_DEVICE_N64PAD;
 
         if (n64AccessoryPresent()) {
@@ -533,6 +579,11 @@ class JoybusPort {
         if (!gc_raw_state.valid) {
           return;
         }
+        if (!(gc_raw_state.buttons & GCB_NEW_ORIGIN)) {
+          gcOriginReads = 0;
+        } else if (gcOriginReads < kGcOriginReadLimit) {
+          readNewGCOrigin(gc_cmd_delay);
+        }
 
         NormalizedGCControllerState state = gc_normalize(gc_raw_state, gc_origin);
 
@@ -540,6 +591,7 @@ class JoybusPort {
         if (state.analog_r < 0) state.analog_r = 0;
 
         currentState.gcpad_state = state;
+        padReportFresh = true;
         currentState.id = wireless ? JOYBUS_DEVICE_GCPAD : JOYBUS_DEVICE_GCPAD;
 
       } else if (info.type == 0x0800) { // GameCube Wheel
@@ -562,6 +614,25 @@ class JoybusPort {
         GCWheelState state = gc_parse_wheel(gc_raw_state);
         currentState.gcwheel_state = state;
         currentState.id = JOYBUS_DEVICE_GCWHEEL;
+
+      } else if (info.type == 0x0820) { // GameCube keyboard
+        // Games poll it once a frame. A pad on the other port sets a faster
+        // rate for both, so the keyboard keeps its own.
+        const uint32_t pollMs = millis();
+        if (initedType && (uint32_t)(pollMs - gcKeyboardPollMs) < kGcKeyboardPollMs) {
+          return;
+        }
+        gcKeyboardPollMs = pollMs;
+        uint8_t reply[gamecube_keyboard::kReplyBytes];
+        if (!joybus_gc_keyboard_poll(joybus_pio, reply) || !gamecube_keyboard::replyValid(reply)) {
+          // Hold the last keys over a bad reply, and release them after a
+          // quarter second of nothing else.
+          if (++n64ReadFailureCount >= kGcKeyboardFailureLimit) disconnectCurrentDevice();
+          return;
+        }
+        n64ReadFailureCount = 0;
+        memcpy(currentState.gckeyboard_codes, &reply[4], sizeof(currentState.gckeyboard_codes));
+        currentState.id = JOYBUS_DEVICE_GCKEYBOARD;
 
       } else if (info.type == 0xA800) { // GameCube Wavebird receiver, no controller connected
         initedType = true;
@@ -842,11 +913,16 @@ class JoybusPort {
     }
     N64MouseState getN64MouseState() const { return currentState.n64mouse_state; }
     bool hasFreshN64MouseReport() const { return n64MouseReportFresh; }
+    bool hasFreshPadReport() const { return padReportFresh; }
+    bool hasFreshGCOrigin() const { return gcOriginFresh; }
     NormalizedGCControllerState getGCPadState() const { return currentState.gcpad_state; }
     GCWheelState getGCWheelState() const { return currentState.gcwheel_state; }
+    const uint8_t* getGCKeyboardCodes() const { return currentState.gckeyboard_codes; }
 
     void __not_in_flash_func(update)() {
       n64MouseReportFresh = false;
+      padReportFresh = false;
+      gcOriginFresh = false;
       if (!pio_inited)
         return;
 

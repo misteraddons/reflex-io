@@ -15,6 +15,8 @@ extern "C" {
 #endif
 
 bool authOutputModeRequiresAuth(outputMode_t mode);
+// PS4 output signs with the stored key, so it needs no controller to sign.
+bool authStoredPs4KeySigns();
 bool authOutputModeHasProvider(outputMode_t mode);
 bool authOutputModeCanRun(outputMode_t mode);
 bool authOutputModeShouldShowLock(outputMode_t mode);

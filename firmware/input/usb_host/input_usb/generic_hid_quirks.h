@@ -13,6 +13,7 @@ enum GenericHidQuirkFlags : uint16_t {
   GENERIC_HID_QUIRK_BADPAD_XY = 1u << 2,
   GENERIC_HID_QUIRK_INCREMENT_DUPLICATE_BUTTONS = 1u << 3,
   GENERIC_HID_QUIRK_INCREMENT_DUPLICATE_AXES = 1u << 4,
+  GENERIC_HID_QUIRK_SKIP_USAGE_Z = 1u << 5,
 };
 
 struct GenericHidQuirkContext {

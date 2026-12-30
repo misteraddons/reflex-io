@@ -19,3 +19,5 @@ inline bool productFlashMayFeedWatchdog() {
   return true;
 #endif
 }
+// After each window in which a journaled save stopped the chip.
+inline void productAfterFlashWindow() {}

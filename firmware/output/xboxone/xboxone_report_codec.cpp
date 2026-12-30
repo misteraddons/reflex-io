@@ -21,6 +21,16 @@ uint16_t xboxone_build_rumble_command(uint8_t sequence, uint8_t left,
   return kLength;
 }
 
+uint8_t xboxone_rumble_level_to_u8(uint8_t level) {
+  return level >= 100 ? 255 : static_cast<uint8_t>((level * 255u + 50u) / 100u);
+}
+
+uint32_t xboxone_rumble_duration_ms(const XboxOneRumbleFeedback& feedback) {
+  if (feedback.duration == 0) return 0;
+  return 10u * (feedback.duration * (feedback.repeat + 1u) +
+                feedback.delay * static_cast<uint32_t>(feedback.repeat));
+}
+
 bool xboxone_decode_rumble_payload(const uint8_t* payload, uint16_t len,
                                   XboxOneRumbleFeedback* out) {
   if (payload == nullptr || out == nullptr || len < 9) return false;

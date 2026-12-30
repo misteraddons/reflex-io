@@ -55,7 +55,7 @@ body:
     id: debug
     attributes:
       label: Debug file
-      description: Needed if the controller isn't detected. Drop the .txt file from Save Device Debug here. v1.1.0 doesn't have that button, so give the controller's USB ID (VID and PID) instead.
+      description: If the controller isn't detected, attach the .txt file from Save Device Debug in Adapt.html.
   - type: textarea
     id: details
     attributes:

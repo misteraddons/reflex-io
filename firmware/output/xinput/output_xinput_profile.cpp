@@ -18,6 +18,10 @@ uint8_t xinput_subtype_for_controller_type(const char* type) {
     if (strstr(type, "Guitar")) {
       return XINPUT_SUBTYPE_GUITAR;
     }
+    // Drum kits
+    if (strstr(type, "Drums")) {
+      return XINPUT_SUBTYPE_DRUMKIT;
+    }
     // Arcade pads (Pop'n Music, etc.)
     if (strstr(type, "Pop")) {
       return XINPUT_SUBTYPE_ARCADEPAD;

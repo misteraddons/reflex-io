@@ -21,6 +21,10 @@ void openModern2UsbMenuPage(Modern2UsbMenuPage page);
 void openModern2UsbControllerSelectorPage();
 void closeModern2UsbMenuPage();
 bool modern2UsbMenuPageActive();
+// Holding Mode (save) or Left (discard) closes the whole menu from any page.
+// Does what the page's own Save or Cancel row does. False when a save did not
+// stick; rebootRequired is set when the saved page needs a restart.
+bool finishModern2UsbMenuPageForHold(bool save, bool& rebootRequired);
 bool handleModern2UsbMenuPage(
     const MenuControllerInput& ctrl,
     bool btnNavigateJustPressed,

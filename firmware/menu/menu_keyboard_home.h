@@ -4,7 +4,7 @@
 #include "../core/classic_keyboard_state.h"
 #include "oled_pixel_surface.h"
 
-// Home for a native keyboard (the Dreamcast keyboard), owner 2026-11-28:
+// Home for a native keyboard (Dreamcast or Famicom), owner 2026-11-28:
 //  - alone on Home, or beside mice only: a small QWERTY keyboard whose held
 //    keys, modifiers included, fill in (panel(), OLED pages 3-7, full width),
 //    with a wide space bar centered on the bottom row and a tall inverted-L

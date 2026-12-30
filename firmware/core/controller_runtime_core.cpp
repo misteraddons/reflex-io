@@ -16,11 +16,15 @@
 #include "firmware_hotkeys.h"
 #include "turbo.h"
 #include "trigger_button_policy.h"
+#include "usb_device_mapping_profiles.h"
 #include "../platform/latency_service_mask.h"
 #include "../output/output_runtime_state.h"
 #if ADAPT_POLICY_MIXED_RETRO_INPUT
 #include "../input/mixed/input_mixed_runtime_state.h"
 #include "../input/mixed/mixed_controller_settings.h"
+#endif
+#if ADAPT_ARCADE_PLAYER_COUNT > 1
+#include "../features/usb2db15/usb2db15_players.h"
 #endif
 
 namespace {
@@ -66,7 +70,9 @@ uint16_t __not_in_flash_func(refreshRuntimeFeatureMask)(bool updated) {
   if (controller_runtime_internal::virtualControllerHotkeysRequireService()) {
     mask |= RUNTIME_FEATURE_VIRTUAL_HOTKEYS;
   }
-  if (hasActiveRemap()) {
+  // A USB or Bluetooth controller may have its own map while the shared one
+  // is still at its defaults.
+  if (hasActiveRemap() || usbDeviceMappingAnyRuntimePortHasRemap()) {
     mask |= RUNTIME_FEATURE_BUTTON_REMAP;
   }
   if (hasActiveButtonChordRemap()) {
@@ -75,6 +81,15 @@ uint16_t __not_in_flash_func(refreshRuntimeFeatureMask)(bool updated) {
   if (turbo.hasAnyEnabled()) {
     mask |= RUNTIME_FEATURE_TURBO;
   }
+#if ADAPT_ARCADE_PLAYER_COUNT > 1
+  // Each player has their own; a pass runs when anyone needs it.
+  for (uint8_t player = 0; player < ADAPT_ARCADE_PLAYER_COUNT; ++player) {
+    const Usb2Db15PlayerScope settings(player);
+    if (hasActiveRemap()) mask |= RUNTIME_FEATURE_BUTTON_REMAP;
+    if (hasActiveButtonChordRemap()) mask |= RUNTIME_FEATURE_CHORD_REMAP;
+    if (turbo.hasAnyEnabled()) mask |= RUNTIME_FEATURE_TURBO;
+  }
+#endif
   if (classic_dual_merge_enabled != 0) {
     mask |= RUNTIME_FEATURE_CLASSIC_MERGE;
   }
@@ -90,7 +105,7 @@ uint16_t __not_in_flash_func(refreshRuntimeFeatureMask)(bool updated) {
   }
 #endif
 #ifdef ENABLE_INPUT_GAMECUBE
-  if (deviceMode == RZORD_GAMECUBE) {
+  if (deviceMode == RZORD_GAMECUBE || deviceMode == RZORD_GBA) {
     mask |= RUNTIME_FEATURE_OUTPUT_BUTTON_MAP;
   }
 #endif
@@ -270,6 +285,9 @@ void __not_in_flash_func(finalizeControllerFrameForOutput)() {
   if (runtimeFeatureEnabled(RUNTIME_FEATURE_JAGUAR_ROTARY)) {
     controller_runtime_internal::clearJaguarRotaryDpadBeforeUsbSend();
   }
+#ifdef ENABLE_INPUT_DREAMCAST
+  controller_runtime_internal::applyDreamcastReelToOutputFrames();
+#endif
   controller_runtime_internal::consumeMenuCapturedControllerOutput();
 #if defined(ADAPT_CAP_DIRECTIONAL_HOTKEYS)
   applyDirectionalHotkeysToOutput(!menuOwnsControllerInput() && runtimeFeatureEnabled(RUNTIME_FEATURE_VIRTUAL_HOTKEYS) &&

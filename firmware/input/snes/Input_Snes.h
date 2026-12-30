@@ -11,6 +11,7 @@
 #include "../../menu/menu_runtime_state.h"
 #include <SnesLib/SnesLib.h>
 #include "snes_mouse_reader.h"
+#include "famicom_keyboard_reader.h"
 
 typedef struct {
   int8_t clk;
@@ -61,6 +62,18 @@ class RZInputSnes : public RZInputModule {
     bool fcnet_active[input_ports] = {};
     uint8_t fcnet_misses[input_ports] = {};
     uint32_t fcnet_next_read_us[input_ports] = {};
+    // Hori Track (TRK-7), the same pins and levels, decoded by
+    // hori_track_reader.h. At rest it looks like an NES pad, so a port is also
+    // probed for the first second after an NES pad appears. An identified one
+    // is read every 8 ms, twice as often as a Famicom game does, because each
+    // read empties its ball counters. Its report shares snes_fcnet: a port
+    // holds one of the two.
+    static constexpr uint32_t HORI_ACTIVE_POLL_US = 8000;
+    static constexpr uint8_t HORI_LEAVE_MISSES = 8;
+    static constexpr uint8_t HORI_PAD_PROBES = 64;
+    bool hori_active[input_ports] = {};
+    uint8_t hori_misses[input_ports] = {};
+    uint8_t hori_probes_left[input_ports] = {};
     SnesDeviceType_Enum dtype[MAX_USB_OUT] = {};
     uint8_t disconnect_confirm_frames[MAX_USB_OUT] = {};
     SnesDeviceType_Enum candidate_type[MAX_USB_OUT] = {};
@@ -77,7 +90,22 @@ class RZInputSnes : public RZInputModule {
     uint32_t safe_poll_until_ms[input_ports] = {};
     uint8_t nes_fast_validate_count[input_ports] = {};
     NesVausDecoder vaus[input_ports] = {};
+    // Family BASIC keyboard (HVC-007), read by famicom_keyboard_reader.h. Both
+    // ports share the scan step.
+    famicom_keyboard::Keyboard fckbd[input_ports] = {};
+    uint8_t fckbd_step = famicom_keyboard::kResetStep;
+    uint32_t fckbd_step_at_us = 0;
+    // Konami Hyper Shot (input_snes_hyper_shot.cpp): the held buttons of both
+    // players, and when they were read.
+    uint8_t hyper_shot_pressed = 0;
+    uint32_t hyper_shot_read_us = 0;
     uint8_t configured_nes_device_mode = 0xff;
+    // Player places of each port: one, or one per socket of a Multitap. A port
+    // keeps them until setup, so the other port's players stay who they are.
+    uint8_t portSlotCapacity[input_ports] = {1, 1};
+    static constexpr uint32_t MULTITAP_ADDED_AFTER_MS = 3000;
+    uint32_t setup_done_ms = 0;
+    bool multitap_added = false;
     static constexpr uint8_t RUMBLE_DETECT_THRESHOLD = 2;
     static constexpr uint8_t RUMBLE_DETECT_MAX = 8;
 
@@ -112,6 +140,9 @@ class RZInputSnes : public RZInputModule {
     bool tryPollSnesMouse(uint8_t port);
     bool famicomNetworkEligible(uint8_t port);
     bool tryPollFamicomNetwork(uint8_t port);
+    bool famicomProbeAllowed(uint8_t port);
+    void leaveHoriTrack(uint8_t port);
+    bool publishHoriTrack(uint8_t port, uint8_t slot);
     void resetFamicomNetworkPorts();
     bool vausModeActive();
     bool usesSinglePhysicalPort() const;
@@ -119,10 +150,21 @@ class RZInputSnes : public RZInputModule {
     void setupVausPort(uint8_t port);
     void releaseVausExclusivePins(uint8_t port);
     bool pollVaus(uint32_t nowMs);
+    bool famicomKeyboardModeActive();
+    void setupFamicomKeyboardPort(uint8_t port);
+    bool pollFamicomKeyboards(uint32_t nowMs);
+    void releaseFamicomKeyboardKeys(uint8_t port);
+    void releaseFamicomKeyboardPorts();
+    bool hyperShotModeActive();
+    void setupHyperShotPorts();
+    bool pollHyperShot();
+    void releaseHyperShotPorts();
     void applyStandardPadFastPathIdentity(controller_state_t& frame, bool nesMode);
     void mapStandardPadFastPath(uint8_t port, uint8_t index, const SnesController& sc, uint32_t nowMs);
     uint8_t toSnesRumbleNibble(uint8_t value) const;
     void detectFourScoreDual();
+    void multitapChanged(uint8_t port);
+    void offerMultitapPlayers();
     bool pollFourScore();
     bool is_port_connected(const uint8_t index) override;
 

@@ -133,7 +133,7 @@ def build_catalog(legacy_repo: Path) -> dict[str, object]:
         "products": [
             {
                 "id": "classic2usb",
-                "display_name": "Reflex Adapt Classic2USB",
+                "display_name": "Reflex Adapt Classic",
                 "backend": "rp2040-uf2",
                 "runtime_vid_pid": ["16d0:1460"],
                 "release_feed": (
@@ -145,7 +145,7 @@ def build_catalog(legacy_repo: Path) -> dict[str, object]:
             {
                 # Firmware only: JVSIO2USB settings live on its OLED menus.
                 "id": "jvsio2usb",
-                "display_name": "Reflex Adapt JVSIO2USB",
+                "display_name": "Reflex Adapt JVS",
                 "backend": "rp2040-uf2",
                 # MiSTer mode; 16d0:14f7 is shared with the Reflex Nova.
                 "runtime_vid_pid": ["16d0:1460"],

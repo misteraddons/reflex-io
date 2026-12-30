@@ -134,6 +134,10 @@ uint32_t s5KeyCount = 0;
 uint32_t s5SignedCount = 0;
 uint32_t s5SubmitCount = 0;
 uint32_t s5LostCount = 0;
+// The length of the console's last 0x20 read, and the first byte of its last
+// 0x08 write (1 Bluetooth on, 2 off).
+uint8_t s5FirmwareReadLen = 0;
+uint8_t s5BluetoothSet = 0;
 // The console's last feature requests, oldest first: report ID, and a set
 // bit in s5ConsoleLogSets for a write.
 constexpr uint8_t kS5ConsoleLogLen = 24;
@@ -507,9 +511,19 @@ bool s5QueueConsoleSet(uint8_t reportId, const uint8_t* buffer,
     return false;
   }
   s5LogConsole(reportId, true);
+  // Only the writes pairing and signing use: Bluetooth on/off, pairing data,
+  // the test command and the challenge. A controller update the console sends
+  // must not reach the S5.
+  if (reportId != 0x08 && reportId != 0x0A && reportId != 0x80 &&
+      reportId != 0xF0) {
+    return true;
+  }
   if (buffer == nullptr || len + 1u > sizeof(S5PendingSet::data) ||
       s5SetCount == kS5SetQueueLen) {
     return true;
+  }
+  if (reportId == 0x08 && len > 0) {
+    s5BluetoothSet = buffer[0];
   }
   S5PendingSet& set =
       s5SetQueue[(uint8_t)((s5SetHead + s5SetCount) % kS5SetQueueLen)];

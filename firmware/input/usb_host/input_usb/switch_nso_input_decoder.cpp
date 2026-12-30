@@ -135,7 +135,18 @@ void decodeN64Buttons(uint32_t buttons, usb_input_report_t& decoded) {
   decoded.R3 = (buttons & kButtonMinus) != 0;     // C-Right.
 }
 
-void decodeN64FullAxes(const uint8_t* report, usb_input_report_t& decoded) {
+void decodeN64FullAxes(const uint8_t* report,
+                       const SwitchProStickCalibration& calib,
+                       usb_input_report_t& decoded) {
+  if (calib.left_read) {
+    decoded.LX.value =
+        switchProScaleAxis(unpackAxisX(report + 6), calib.lx, false);
+    decoded.LX.precision = 16;
+    decoded.LY.value =
+        switchProScaleAxis(unpackAxisY(report + 6), calib.ly, true);
+    decoded.LY.precision = 16;
+    return;
+  }
   decoded.LX.value = static_cast<int32_t>(unpackAxisX(report + 6)) - 2048;
   decoded.LX.precision = 12;
   decoded.LY.value = 2048 - static_cast<int32_t>(unpackAxisY(report + 6));
@@ -162,6 +173,7 @@ bool inputusb_is_switch_nso_input_report(const uint8_t* report, uint16_t len) {
 bool inputusb_decode_switch_nso_input_report(const uint8_t* report,
                                              uint16_t len,
                                              uint16_t pid,
+                                             const SwitchProStickCalibration& calib,
                                              usb_input_report_t* out) {
   if (out == nullptr || !supportedPid(pid) ||
       !inputusb_is_switch_nso_input_report(report, len)) {
@@ -182,7 +194,7 @@ bool inputusb_decode_switch_nso_input_report(const uint8_t* report,
   } else if (pid == kN64ControllerPid) {
     decodeN64Buttons(buttons, decoded);
     if (fullReport) {
-      decodeN64FullAxes(report, decoded);
+      decodeN64FullAxes(report, calib, decoded);
     } else {
       decodeN64SimpleAxes(report, decoded);
     }

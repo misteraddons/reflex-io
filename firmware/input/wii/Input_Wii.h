@@ -4,6 +4,7 @@
 #define ENABLE_WII_GUITAR
 
 #include "../base/RZInputModule.h"
+#include "../shared/decoded_sticks.h"
 #include "input_wii_shared.h"
 #include "input_wii_runtime_state.h"
 
@@ -44,6 +45,8 @@ class RZInputWii : public RZInputModule {
     #ifdef ENABLE_WII_GUITAR
     GuitarController::Shared* wii_guitar[input_ports] = {};
     #endif
+    DrumController::Shared* wii_drums[input_ports] = {};
+    DJTurntableController::Shared* wii_turntable[input_ports] = {};
 
     bool haveController[input_ports] = {};
     bool publishedController[input_ports] = {};
@@ -53,6 +56,7 @@ class RZInputWii : public RZInputModule {
     bool cachedClassicPro[input_ports] = {};
     bool cachedClassicProValid[input_ports] = {};
     ExtensionType cachedControllerType[input_ports] = {};
+    DecodedSticks decodedSticks[input_ports];
     uint8_t activePinPair[input_ports] = {};
     uint32_t nextConnectAttemptUs[input_ports] = {};
     uint32_t connectedAtUs[input_ports] = {};

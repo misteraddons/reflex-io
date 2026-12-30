@@ -164,6 +164,12 @@ void clearQueue() {
   memset(reportQueue, 0, sizeof(reportQueue));
 }
 
+// generatePacket() sets the length, so it has to run before the length is read.
+bool queuePacket(XGIPProtocol& packet) {
+  const uint8_t* bytes = packet.generatePacket();
+  return queueHostReport(bytes, packet.getPacketLength());
+}
+
 void setPacket(XboxOneAuthPacket& packet, uint8_t command, uint8_t sequence, const uint8_t* data, uint16_t len) {
   packet.command = command;
   packet.sequence = sequence;
@@ -228,7 +234,7 @@ bool queueSimpleXgip(uint8_t command, uint8_t sequence, uint8_t internal, const 
   outgoing.reset();
   outgoing.setAttributes(command, sequence, internal, 0, 0);
   outgoing.setData(data, len);
-  return queueHostReport(outgoing.generatePacket(), outgoing.getPacketLength());
+  return queuePacket(outgoing);
 }
 
 bool queueDonorWakePacket() {
@@ -246,7 +252,7 @@ bool queueDonorWakePacket() {
   XGIPProtocol wakePacket;
   wakePacket.setAttributes(GIP_POWER_MODE_DEVICE_CONFIG, sequence, 1, 0, 0);
   wakePacket.setData(kPowerOnSingle, sizeof(kPowerOnSingle));
-  if (!queueHostReport(wakePacket.generatePacket(), wakePacket.getPacketLength())) {
+  if (!queuePacket(wakePacket)) {
     status.wake_fail_count++;
     return false;
   }
@@ -712,6 +718,23 @@ void xbone_auth_passthrough_mark_authenticated() {
   status.candidate_count = status.mounted ? 1 : 0;
 }
 
+void xbone_auth_passthrough_restart_session() {
+  XboneAuthStateGuard guard;
+  if (!status.auth_completed) {
+    return;
+  }
+  // A donor that is still plugged in stays ready. Nothing left over from the
+  // last sign-in may reach the new one.
+  status.auth_completed = false;
+  status.donor_removable = false;
+  status.candidate_count = donorCandidateCount();
+  consolePacketValid = false;
+  consolePacketState = XBONE_AUTH_IDLE;
+  status.state = XBONE_AUTH_IDLE;
+  donglePacketHead = donglePacketTail = 0;
+  status.donor_queue_depth = 0;
+}
+
 bool xbone_auth_passthrough_submit_console_packet(uint8_t command, uint8_t sequence, const uint8_t* data, uint16_t len) {
   XboneAuthStateGuard guard;
   if (!status.mounted || len > sizeof(consolePacket.data)) {
@@ -848,6 +871,7 @@ bool xbone_auth_passthrough_submit_rumble(const uint8_t* report, uint16_t len) {
 bool xbone_auth_passthrough_ready() { return false; }
 bool xbone_auth_passthrough_authenticated() { return false; }
 void xbone_auth_passthrough_mark_authenticated() {}
+void xbone_auth_passthrough_restart_session() {}
 bool xbone_auth_passthrough_submit_console_packet(uint8_t command, uint8_t sequence, const uint8_t* data, uint16_t len) {
   (void)command; (void)sequence; (void)data; (void)len;
   return false;

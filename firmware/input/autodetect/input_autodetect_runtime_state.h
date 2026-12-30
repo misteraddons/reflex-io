@@ -29,6 +29,10 @@ void setInputAutoDetectModeActive(bool active);
 
 bool inputAutoDetectModeActive();
 
+// Auto is the saved input, but detection is paused on the running controller
+// until a restart.
+bool inputAutoDetectLatched();
+
 void clearInputAutoDetectBootPending();
 
 bool inputAutoDetectBootPending();

@@ -197,6 +197,13 @@
   #define ADAPT_FEATURE_DINPUT_MAPPING_WIZARD 1
 #endif
 
+// Built-in maps for each controller on a 2600-daptor D9. The module is only in
+// the build filter of the USB-host-to-USB-device products; the others keep one
+// taught map for the whole adapter.
+#if defined(ADAPT_FEATURE_DINPUT_MAPPING_WIZARD) && defined(ADAPT_OUTPUT_USB_DEVICE)
+  #define ADAPT_FEATURE_DAPTOR_D9 1
+#endif
+
 #ifdef ADAPT_INPUT_JVS
   #if !defined(ADAPT_HARDWARE_STUB)
     #define ENABLE_INPUT_JVS

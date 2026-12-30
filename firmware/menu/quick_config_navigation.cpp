@@ -3,6 +3,31 @@
 #include "quick_config.h"
 #include "../core/n64_assignment_runtime.h"
 
+void QuickConfigMenu::navigate() {
+#if ADAPT_POLICY_MIXED_RETRO_INPUT
+  if (mixed_menu_session) {
+    navigateDown();
+    return;
+  }
+#endif
+  if (state != QC_RANGE_TEST) {
+    navigateDown();
+    return;
+  }
+  const uint8_t frameCount =
+    max_devices < MAX_USB_OUT ? max_devices : MAX_USB_OUT;
+  const AnalogDiagnosticTarget next = analogDiagnosticNextViewTarget(
+    deviceMode, controller_frames, frameCount, range_test_target);
+  if (!analogDiagnosticTargetIsValid(next)) return;
+  if (next.port != range_test_target.port) {
+    navigateDown();  // Clears the traces of the port being left.
+  }
+  range_test_target = next;
+  range_test_right_stick = next.stick == AnalogDiagnosticStick::Aux;
+  range_trace_dirty = true;
+  needs_redraw = true;
+}
+
 void QuickConfigMenu::navigateDown() {
   needs_redraw = true;
 #ifdef ADAPT_QUICK_JVS_DUAL_ROLE

@@ -69,7 +69,7 @@ void closeBootJingleTest() {
 void renderBootJingleTest() {
   display.setFont(System5x7);
   display.set1X();
-  printCenteredMenuTitle(display, "Boot Jingle Test");
+  printCenteredMenuTitle(display, "Boot Jingles");
 
   const uint8_t visibleRows = 6;
   const uint8_t totalItems = buzzerAuditionCandidateCount() + 1;
@@ -89,7 +89,7 @@ void renderBootJingleTest() {
   }
 
   display.setCursor(0, 7);
-  display.print(F("Select=Play"));
+  display.print(F("Right=Play"));
   display.clearToEOL();
   if (scroll > 0) {
     display.setCursor(120, 7);

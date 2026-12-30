@@ -29,6 +29,7 @@
 #include "../platform/rgb_led.h"
 #include "../platform/runtime/platform_menu_runtime.h"
 #include "menu.h"
+#include "menu_auth_status.h"
 #include "menu_mode_labels.h"
 
 namespace {
@@ -191,7 +192,7 @@ void title(const char* value) {
   char key[kMenuRenderKeySize];
   snprintf(key, sizeof(key), "T|%s", value ? value : "");
   if (!menuRowNeedsRender(0, key)) return;
-  printLeftMenuTitle(display, value);
+  printCenteredMenuTitle(display, value);
 }
 
 void startDestructiveConfirmation(DestructiveConfirmation action,
@@ -249,8 +250,10 @@ void renderDestructiveConfirmation() {
       break;
   }
   line(3, "Cannot be undone");
-  line(6, "Cancel", nullptr, confirmationCursor == 0);
-  line(7, "Confirm", nullptr, confirmationCursor == 1);
+  static const char* const kButtons[] = {"Cancel", "Confirm"};
+  char key[8];
+  snprintf(key, sizeof(key), "C|%u", confirmationCursor);
+  if (menuRowNeedsRender(7, key)) renderMenuButtonRow(7, kButtons, 2, confirmationCursor);
 }
 
 void leave(uint8_t selectedVisible, uint8_t scrollOffset, bool bottomRight) {
@@ -282,7 +285,7 @@ void moveCursor(uint8_t maxCursor, const MenuControllerInput& ctrl,
 }
 
 void renderPlayers() {
-  title("Modern2USB Quick Menu");
+  title("Quick Menu");
   line(1, "Output", get_mode_name(canonicalizeOutputMode(configuredOutputMode)),
        cursor == 0);
   const bool showRoles = usbBtSinglePlayerOutput();
@@ -309,7 +312,7 @@ void renderPlayers() {
     }
     line(player + 2, label, value, cursor == player + 1);
   }
-  line(6, "Select for settings");
+  rawLine(6, "Left=Next  Right=OK");
   buttonLine(7, "Back", cursor == 5);
 }
 
@@ -411,6 +414,35 @@ void restoreDeviceLedSnapshot() {
   rgbLed.setEnabled(led_mode != LED_MODE_OFF);
 }
 
+// What each page's own Save row does. Holding Mode uses the same steps.
+void saveDeviceLeds() {
+  saveSettingValue(SettingId::LedMode, led_mode, deviceMode);
+  saveSettingValue(SettingId::LedBrightness, led_brightness, deviceMode);
+  controllerFeedbackConfigSave();
+}
+
+#if defined(ADAPT_FEATURE_BT_AUTO_SLEEP)
+bool saveAutoSleepChoice() {
+  saveSettingValue(SettingId::BtAutoSleep, sleepWorking, RZORD_NONE);
+  btAutoSleepMinutes = static_cast<uint8_t>(
+      loadSettingValue(SettingId::BtAutoSleep, RZORD_NONE));
+  return btAutoSleepMinutes == sleepWorking;
+}
+#endif
+
+bool outputTransportChanged() {
+  return transportPreferenceWorking != transportPreferenceSnapshot ||
+         outputPersonaWorking != outputPersonaSnapshot;
+}
+
+// Takes effect after a restart.
+void saveOutputTransport() {
+  saveSettingValue(SettingId::ProductOutputTransport,
+                   transportPreferenceWorking, RZORD_NONE);
+  saveSettingValue(SettingId::ProductWirelessOutputPersona,
+                   outputPersonaWorking, RZORD_NONE);
+}
+
 bool deviceLedModeUsesSelectedColor() {
   return led_mode == LED_MODE_STATIC || led_mode == LED_MODE_BREATHING ||
       led_mode == LED_MODE_REACTIVE || led_mode == LED_MODE_RUMBLE;
@@ -455,7 +487,7 @@ void renderControllerLeds() {
     line(5, "Identify", nullptr, cursor == 4);
     renderBottomActions(5, 6);
   } else {
-    line(2, "Custom Color", "Unsupported");
+    line(2, "Color", "Unsupported");
     line(3, "Identify", nullptr, cursor == 1);
     renderBottomActions(2, 3);
   }
@@ -580,7 +612,14 @@ void renderWebConfig() {
             : (status.wifi_configured ? "Wi-Fi saved" :
                (status.portal_blocked ? "Setup blocked" :
                 "Not connected"))));
-  line(1, "Status", state);
+  // Web Config and Wi-Fi setup take the radio from pads that want to connect.
+  constexpr const char* kPadsWait = "BT pads can't connect";
+  const bool padsWait = status.bt_input_suspended && status.portal_active;
+  if (padsWait && !status.portal_provisioning) {
+    rawLine(1, kPadsWait);
+  } else {
+    line(1, "Status", state);
+  }
   if (status.portal_provisioning) {
     char ssid[24] = {};
     char password[16] = {};
@@ -595,6 +634,7 @@ void renderWebConfig() {
     rawLine(2, ssid);
     line(3, "Key", password);
     line(4, "Browser", "10.77.0.1");
+    if (padsWait) rawLine(5, kPadsWait);
   } else if (status.portal_active && status.wifi_configured) {
     char ip[16] = {};
     snprintf(ip, sizeof(ip), "%u.%u.%u.%u",
@@ -613,7 +653,8 @@ void renderWebConfig() {
     line(2, "Flash ESP32 Firmware");
   } else if (status.wifi_configured) {
     line(2, "Web UI", "Closed");
-    line(3, "Wi-Fi Auto-Reconnect");
+    // A row drawn twice in one pass would flicker.
+    if (!status.portal_blocked) line(3, "Wi-Fi Auto-Reconnect");
   } else {
     line(2, "2.4 GHz Wi-Fi only");
   }
@@ -689,8 +730,8 @@ void renderProfiles() {
   line(2, "Used", count);
   line(3, "Delete Profile", nullptr, cursor == 1);
   line(4, "Clear All", nullptr, cursor == 2);
-  line(5, "Unknown pads auto-prompt");
-  line(6, "Export: WebHID/HIDMAP");
+  line(5, "New pads start setup");
+  line(6, "Export: Adapt.html");
   buttonLine(7, "Back", cursor == 3);
 }
 
@@ -698,11 +739,11 @@ void renderAuth() {
   title("Auth Status");
   const outputMode_t mode = canonicalizeOutputMode(outputMode);
   line(1, "Output", getOutputShortName(mode));
-  char value[21] = {};
 
   if (mode == OUTPUT_XBOXONE && authOutputModeRequiresAuth(mode)) {
+    char value[21] = {};
     const XboxOneAuthSidecarStatus status = xbone_auth_passthrough_status();
-    line(2, "Auth Ports", status.supported ? "Any USB 1-4" : "Unavailable");
+    line(2, "Ports", status.supported ? "Any USB 1-4" : "Unavailable");
     if (status.mounted) {
       snprintf(value, sizeof(value), "%04X:%04X", status.vid, status.pid);
     } else if (status.auth_completed) {
@@ -711,47 +752,22 @@ void renderAuth() {
       snprintf(value, sizeof(value), "Missing");
     }
     line(3, "Donor", value);
-    line(4, "Donor State", status.dongle_ready ? "Ready" :
+    line(4, "State", status.dongle_ready ? "Ready" :
          (status.mounted ? "Starting" :
           (status.auth_completed ? "Not required" : "Not connected")));
-    line(5, "Console Auth", status.auth_completed ? "Unlocked" :
+    line(5, "Console", status.auth_completed ? "Unlocked" :
          ((status.console_to_dongle_count || status.dongle_to_console_count)
-              ? "Authenticating" : "Locked"));
+              ? "Signing in" : "Locked"));
     line(6, status.auth_completed ? "Next" : "Connect",
          status.auth_completed
-             ? (status.mounted ? "Remove Donor" : "Use any controller")
-             : "Xbox One/Series");
-  } else if (mode == OUTPUT_PS4 || mode == OUTPUT_PS5) {
-    const PsAuthDongleStatus status = ps_auth_dongle_status();
-    line(2, "Firmware", status.supported ? "Supported" : "Unavailable");
-    if (status.connected) {
-      snprintf(value, sizeof(value), "%s %04X:%04X",
-               (status.protocol == 2) ? "P5G" : "PS4",
-               status.vid, status.pid);
-    } else {
-      snprintf(value, sizeof(value), "%s",
-               (mode == OUTPUT_PS4 && authOutputModeHasProvider(mode))
-                   ? "Stored PS4 Key" : "Missing");
-    }
-    line(3, "Provider", value);
-    line(4, "Provider State", status.busy ? "Busy" :
-         (status.signature_ready ? "Response ready" :
-          (status.connected ? "Connected" : "Not connected")));
-    const bool active = (mode == OUTPUT_PS5)
-        ? (status.ps5_host_submit_count != 0 || status.set_report_count != 0)
-        : (status.get_report_count != 0 || status.set_report_count != 0);
-    line(5, "Console Auth", active ? "Active" : "Pending");
-    snprintf(value, sizeof(value), "%lu/%lu F%02X/%02X",
-             static_cast<unsigned long>(status.get_report_count),
-             static_cast<unsigned long>(status.set_report_count),
-             status.last_host_get_id, status.last_host_set_id);
-    line(6, "Get/set", value);
+             ? (status.mounted ? "Remove Donor" : "Use any pad")
+             : "Xbox One pad");
   } else {
-    line(2, "Firmware", "No auth needed");
-    line(3, "Provider", "Not applicable");
-    line(4, "Provider State", "Not applicable");
-    line(5, "Console Auth", "Not required");
-    line(6, "Transactions", "None");
+    AuthStatusRow rows[kAuthStatusRowCount];
+    authStatusRows(mode, rows);
+    for (uint8_t i = 0; i < kAuthStatusRowCount; ++i) {
+      if (rows[i].label[0] != '\0') line(i + 2, rows[i].label, rows[i].value);
+    }
   }
   buttonLine(7, "Back", true);
 }
@@ -881,6 +897,37 @@ void closeModern2UsbMenuPage() {
 }
 
 bool modern2UsbMenuPageActive() { return activePage != MODERN2USB_PAGE_NONE; }
+
+bool finishModern2UsbMenuPageForHold(bool save, bool& rebootRequired) {
+  // A page opened this instant has nothing staged. A pending delete question
+  // is dropped with the page: a hold never confirms it.
+  if (!initialized) return true;
+  switch (activePage) {
+    case MODERN2USB_PAGE_CONTROLLER_LEDS:
+      if (save) controllerFeedbackConfigSave();
+      else restoreControllerFeedbackSnapshot();
+      return true;
+    case MODERN2USB_PAGE_DEVICE_LEDS:
+      if (save) saveDeviceLeds();
+      else restoreDeviceLedSnapshot();
+      return true;
+#if defined(ADAPT_FEATURE_BT_AUTO_SLEEP)
+    case MODERN2USB_PAGE_BLUETOOTH:
+      if (!save || sleepWorking == sleepSnapshot || saveAutoSleepChoice()) return true;
+      // The page stays open, and the caller clears the display.
+      invalidateMenuRenderCache();
+      return false;
+#endif
+    case MODERN2USB_PAGE_OUTPUT_TRANSPORT:
+      if (save && outputTransportChanged()) {
+        saveOutputTransport();
+        rebootRequired = true;
+      }
+      return true;
+    default:
+      return true;
+  }
+}
 
 bool handleModern2UsbMenuPage(
     const MenuControllerInput& ctrl, bool btnNavigateJustPressed,
@@ -1054,10 +1101,7 @@ bool handleModern2UsbMenuPage(
         else if (cursor == kBluetoothBack) {
 #if defined(ADAPT_FEATURE_BT_AUTO_SLEEP)
           if (sleepWorking != sleepSnapshot) {
-            saveSettingValue(SettingId::BtAutoSleep, sleepWorking, RZORD_NONE);
-            btAutoSleepMinutes = static_cast<uint8_t>(
-                loadSettingValue(SettingId::BtAutoSleep, RZORD_NONE));
-            if (btAutoSleepMinutes != sleepWorking) {
+            if (!saveAutoSleepChoice()) {
               buzzer.playError();
               break;
             }
@@ -1173,9 +1217,7 @@ bool handleModern2UsbMenuPage(
           leave(selectedVisible, scrollOffset, bottomRight);
           return true;
         } else if (cursor == 7) {
-          saveSettingValue(SettingId::LedMode, led_mode, deviceMode);
-          saveSettingValue(SettingId::LedBrightness, led_brightness, deviceMode);
-          controllerFeedbackConfigSave();
+          saveDeviceLeds();
           buzzer.playSave();
           leave(selectedVisible, scrollOffset, bottomRight);
           return true;
@@ -1237,18 +1279,12 @@ bool handleModern2UsbMenuPage(
           leave(selectedVisible, scrollOffset, bottomRight);
           return true;
         } else {
-          const bool dirty =
-              transportPreferenceWorking != transportPreferenceSnapshot ||
-              outputPersonaWorking != outputPersonaSnapshot;
-          if (!dirty) {
+          if (!outputTransportChanged()) {
             buzzer.playMenuNav();
             leave(selectedVisible, scrollOffset, bottomRight);
             return true;
           }
-          saveSettingValue(SettingId::ProductOutputTransport,
-                           transportPreferenceWorking, RZORD_NONE);
-          saveSettingValue(SettingId::ProductWirelessOutputPersona,
-                           outputPersonaWorking, RZORD_NONE);
+          saveOutputTransport();
           buzzer.playSave();
           waitWithBuzzerUpdates(250);
           reboot();
@@ -1271,6 +1307,7 @@ void openModern2UsbMenuPage(Modern2UsbMenuPage) {}
 void openModern2UsbControllerSelectorPage() {}
 void closeModern2UsbMenuPage() {}
 bool modern2UsbMenuPageActive() { return false; }
+bool finishModern2UsbMenuPageForHold(bool, bool&) { return true; }
 bool handleModern2UsbMenuPage(const MenuControllerInput&, bool, bool, uint8_t,
                            uint8_t, bool) { return false; }
 

@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "../firmware_platform_config.h"
+#include "controller_button_pressure.h"
 #include "controller_state.h"
 #include "device_mode.h"
 
@@ -28,6 +29,9 @@ bool getRawAnalogInputSnapshot(DeviceEnum mode, uint8_t port,
 
 extern uint32_t raw_input_buttons[MAX_USB_OUT];
 extern uint32_t pre_remap_buttons[MAX_USB_OUT];
+// The controller's own pressure at that moment. Remaps, chords, turbo and 2P
+// Merge change it inside the frame.
+extern ButtonPressureSnapshot pre_remap_pressure[MAX_USB_OUT];
 // Physical buttons still down from a menu; kept out of the output until released.
 extern uint32_t held_across_menu_close[MAX_USB_OUT];
 extern uint32_t pre_transform_hotkey_buttons[MAX_USB_OUT];

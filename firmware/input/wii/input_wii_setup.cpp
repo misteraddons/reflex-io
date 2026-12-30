@@ -11,6 +11,8 @@ RZInputWii::~RZInputWii() {
   #ifdef ENABLE_WII_GUITAR
   releaseInputPortObjects(wii_guitar);
   #endif
+  releaseInputPortObjects(wii_drums);
+  releaseInputPortObjects(wii_turntable);
   releaseInputPortObjects(wii);
 }
 
@@ -122,6 +124,8 @@ void RZInputWii::setup() {
     #ifdef ENABLE_WII_GUITAR
     wii_guitar[i] = new GuitarController::Shared(*wii[i]);
     #endif
+    wii_drums[i] = new DrumController::Shared(*wii[i]);
+    wii_turntable[i] = new DJTurntableController::Shared(*wii[i]);
 
     c.wire->setClock(INPUT_WII_WIRE_SPEED);
 

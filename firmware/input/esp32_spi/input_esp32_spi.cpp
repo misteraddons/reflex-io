@@ -182,6 +182,7 @@ bool ds3AutoPairQueued = false;
 bool ds3AutoPairArmed = false;
 uint8_t ds3AutoPairAddress[6] = {};
 uint8_t lastControllerType[ESP32_SPI_BRIDGE_MAX_PLAYERS] = {};
+uint8_t lastJoyconSide[ESP32_SPI_BRIDGE_MAX_PLAYERS] = {};
 uint8_t lastBatteryPercent[ESP32_SPI_BRIDGE_MAX_PLAYERS] = {};
 uint8_t lastIdentityAddr[ESP32_SPI_BRIDGE_MAX_PLAYERS][6] = {};
 uint8_t sourceLogicalPlayer[ESP32_SPI_BRIDGE_MAX_PLAYERS] = {0, 1, 2, 3};
@@ -927,7 +928,7 @@ bool sendQueuedControlNow() {
 }
 
 uint8_t heartbeatFlags() {
-  uint8_t flags = 0;
+  uint8_t flags = ESP32_SPI_HEARTBEAT_ALL_BONDS;
   if (bridgeSeen &&
       static_cast<uint32_t>(millis() - lastValidAtMs) < kBridgeStaleTimeoutMs) {
     flags |= ESP32_SPI_HEARTBEAT_BRIDGE_FRESH;
@@ -1645,11 +1646,12 @@ void serviceHungEsp32Recovery() {
 }  // namespace
 
 #if defined(ADAPT_FEATURE_NATIVE_PS3_OUTPUT) && defined(ADAPT_CAP_MULTI_SOURCE_CONTROLLER_INPUT)
-void esp32SpiRequestDisconnectPad(uint8_t sourceSlot) {
+void esp32SpiRequestDisconnectPad(uint8_t sourceSlot, const uint8_t address[6]) {
   if (!esp32BridgeFresh() || sourceSlot >= ESP32_SPI_BRIDGE_MAX_PLAYERS ||
       (lastConnectedMask & (1u << sourceSlot)) == 0) return;
   constexpr uint8_t emptyAddress[6] = {};
-  if (memcmp(lastIdentityAddr[sourceSlot], emptyAddress, sizeof(emptyAddress)) == 0) return;
+  if (memcmp(address, emptyAddress, sizeof(emptyAddress)) == 0 ||
+      memcmp(address, lastIdentityAddr[sourceSlot], sizeof(emptyAddress)) != 0) return;
 
   const uint32_t now = millis();
   deferredPadDisconnect = {};
@@ -1657,7 +1659,7 @@ void esp32SpiRequestDisconnectPad(uint8_t sourceSlot) {
   deferredPadDisconnect.value = sourceSlot;
   memcpy(reinterpret_cast<uint8_t*>(&deferredPadDisconnect) +
              offsetof(Esp32SpiControlPacket, rumble_left),
-         lastIdentityAddr[sourceSlot], sizeof(emptyAddress));
+         address, sizeof(emptyAddress));
   if (++padDisconnectToken == 0) ++padDisconnectToken;
   deferredPadDisconnect.flags = static_cast<uint8_t>(padDisconnectToken);
   deferredPadDisconnect.reserved = static_cast<uint8_t>(padDisconnectToken >> 8);
@@ -2292,6 +2294,8 @@ Esp32SpiRuntimeStatus esp32SpiRuntimeStatus() {
       (lastTouchWireFlags & ESP32_SPI_WIRE_WIFI_CONNECTED) != 0;
   snapshot.portal_provisioning =
       lastPortalActive && !lastWifiConfigured;
+  snapshot.bt_input_suspended =
+      (lastTouchWireFlags & ESP32_SPI_WIRE_BT_INPUT_SUSPENDED) != 0;
   snapshot.touch_transport_safe =
       (lastTouchWireFlags &
        ESP32_SPI_WIRE_CAP_TOUCH_SANITIZED) != 0;
@@ -2344,6 +2348,7 @@ Esp32SpiRuntimeStatus esp32SpiRuntimeStatus() {
       lastRemotePersistenceResult.sequence;
   memcpy(snapshot.controller_type, lastControllerType,
          sizeof(snapshot.controller_type));
+  memcpy(snapshot.joycon_side, lastJoyconSide, sizeof(snapshot.joycon_side));
   memcpy(snapshot.battery_percent, lastBatteryPercent,
          sizeof(snapshot.battery_percent));
   memcpy(snapshot.identity_addr, lastIdentityAddr,
@@ -3008,7 +3013,7 @@ bool RZInputEsp32Spi::poll() {
     }
     lastBridgeFlags = packet.flags;
     lastPlayerCount = packet.player_count;
-    lastBondCount = packet.bond_count;
+    lastBondCount = packet.bond_count & ESP32_SPI_BOND_COUNT_MASK;
     lastPortalSupported =
         (packet.selected_bond_index &
          ESP32_SPI_SELECTED_BOND_PORTAL_SUPPORTED) != 0;
@@ -3019,24 +3024,23 @@ bool RZInputEsp32Spi::poll() {
     lastPortalActive =
         (packet.selected_bond_index &
          ESP32_SPI_SELECTED_BOND_PORTAL_ACTIVE) != 0;
-    lastPortalBlocked =
+    const bool blockedBit =
         (packet.selected_bond_index &
          ESP32_SPI_SELECTED_BOND_PORTAL_BLOCKED) != 0;
+    lastPortalBlocked = blockedBit && !lastPortalActive;
     lastWifiConfigured =
         (packet.selected_bond_index &
          ESP32_SPI_SELECTED_BOND_WIFI_CONFIGURED) != 0;
-    lastSelectedBondIndex =
-        packet.selected_bond_index &
-        ESP32_SPI_SELECTED_BOND_INDEX_MASK;
-    if (lastPortalActive) {
-      memcpy(lastPortalDisplayToken, packet.selected_bond_addr,
-             sizeof(lastPortalDisplayToken));
-    } else {
+    lastSelectedBondIndex = esp32SpiSelectedBond(
+        packet.bond_count, packet.selected_bond_index);
+    if (!lastPortalActive) {
       memset(lastPortalDisplayToken, 0,
              sizeof(lastPortalDisplayToken));
-      memcpy(lastSelectedBondAddr, packet.selected_bond_addr,
-             sizeof(lastSelectedBondAddr));
     }
+    // See ESP32_SPI_SELECTED_BOND_PORTAL_PAD_ADDRESS.
+    memcpy(lastPortalActive && !blockedBit ? lastPortalDisplayToken
+                                           : lastSelectedBondAddr,
+           packet.selected_bond_addr, sizeof(lastSelectedBondAddr));
     if (updateResponse) {
       lastConnectedMask = 0;
       disconnectAllFrames();
@@ -3071,6 +3075,8 @@ bool RZInputEsp32Spi::poll() {
       }
       for (uint8_t index = 0; index < ESP32_SPI_BRIDGE_MAX_PLAYERS; ++index) {
         lastControllerType[index] = packet.pads[index].controller_type;
+        lastJoyconSide[index] =
+            packet.pads[index].connected & ESP32_SPI_PAD_JOYCON_SIDES;
         lastBatteryPercent[index] = packet.pads[index].battery_percent;
         memcpy(lastIdentityAddr[index], packet.pads[index].identity_addr,
                sizeof(lastIdentityAddr[index]));
@@ -3113,6 +3119,7 @@ bool RZInputEsp32Spi::poll() {
     ds3AutoPairArmed = false;
     memset(ds3AutoPairAddress, 0, sizeof(ds3AutoPairAddress));
     memset(lastControllerType, 0, sizeof(lastControllerType));
+    memset(lastJoyconSide, 0, sizeof(lastJoyconSide));
     memset(lastBatteryPercent, 0, sizeof(lastBatteryPercent));
     memset(lastIdentityAddr, 0, sizeof(lastIdentityAddr));
     clearBtOutputStatus();

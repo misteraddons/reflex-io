@@ -395,7 +395,7 @@ bool handleOledSubmenu(
           buzzer.playMenuNav();
           break;
         case OLED_ROW_TIMER:
-          openMenuChoiceList({"Inactive timer", OLED_INACTIVE_TIMER_COUNT, oled_timer,
+          openMenuChoiceList({"Inactive Timer", OLED_INACTIVE_TIMER_COUNT, oled_timer,
                               timerChoiceLabel, chooseTimer, invalidateOledRenderSnapshot});
           buzzer.playMenuEnter();
           break;

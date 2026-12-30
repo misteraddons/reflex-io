@@ -33,7 +33,6 @@
 namespace {
 
 constexpr uint8_t kAutoInputResolveSourceLiveHotSwap = 4;
-constexpr uint8_t kAutoInputResolveSourceAssistedHotSwap = 5;
 constexpr uint8_t kHotSwapTraceThrottleSlots = 64;
 constexpr uint32_t kHotSwapBlockTraceIntervalMs = 250;
 
@@ -370,7 +369,9 @@ void applyDetectedInputModeLive(DeviceEnum newMode, bool assistedMode) {
   finishMixedBootDiscovery();
 #endif
   deviceMode = newMode;
-  savedDeviceMode = assistedMode ? newMode : RZORD_AUTODETECT;
+  // A controller found by a held button stays until a restart, because its
+  // removal cannot be seen. Auto is still the choice a save stores.
+  savedDeviceMode = RZORD_AUTODETECT;
   setInputAutoDetectModeActive(!assistedMode);
   recordInputAutoResolve(
       (uint8_t)newMode,

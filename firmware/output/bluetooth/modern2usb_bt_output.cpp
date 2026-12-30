@@ -12,6 +12,7 @@
 
 #include "../../core/controller_frame_state.h"
 #include "../../input/esp32_spi/Input_Esp32Spi.h"
+#include "bt_output_frame_modes.h"
 namespace {
 
 // USB remains authoritative during startup. Bluetooth output is selected only
@@ -19,6 +20,9 @@ namespace {
 // firmware-update hold, including when an older image could not leave the
 // watchdog marker before a UF2 migration.
 constexpr uint32_t kUsbEnumerationGraceMs = 15000;
+// Without a USB host nothing can ask for that hold. This is the wait on a
+// battery dock or a power bank (owner, 2026-12-28).
+constexpr uint32_t kNoUsbHostGraceMs = 5000;
 constexpr uint32_t kBluetoothAckTimeoutMs = 5000;
 // Transport Auto detaches USB only for a connected Bluetooth host, and
 // attaches it again once that host has been gone this long.
@@ -100,9 +104,10 @@ void sendLiveSourceFrame() {
     return;
   }
   const controller_state_t& frame = controllerFrameConst(selectedSourceSlot);
+  const BtOutputControls controls = btOutputControls(selectedSourceSlot, frame);
   esp32SpiSetBtOutputFrame(
-      frame.connected, frame.digital_buttons,
-      frame.LX, frame.LY, frame.RX, frame.RY,
+      frame.connected, controls.buttons,
+      controls.lx, controls.ly, controls.rx, controls.ry,
       frame.ANALOG_L2, frame.ANALOG_R2);
 }
 
@@ -181,6 +186,29 @@ void serviceBtOutputTest() {
       0xA5, 0x5A);
   outputTest.generatedReports++;
   advanceBtOutputTestDeadline(nowMs);
+}
+
+// The ESP32 drops every Bluetooth controller before it offers Bluetooth output,
+// and accepts none until USB is back. Auto leaves one in use alone.
+bool bluetoothControllerInUse() {
+  const Esp32SpiRuntimeStatus status = esp32SpiRuntimeStatus();
+  return status.connected_mask != 0 || status.pairing;
+}
+
+bool controllerConnected() {
+  for (uint8_t slot = 0; slot < MAX_USB_OUT; ++slot) {
+    if (controllerFrameConst(slot).connected) return true;
+  }
+  return false;
+}
+
+// Auto keeps the long wait until a wired controller can feed Bluetooth output,
+// so that a Bluetooth one can still connect while a console starts.
+uint32_t startupGraceMs() {
+  const bool sourceKnown = preference != MODERN2USB_OUTPUT_TRANSPORT_AUTO ||
+      controllerConnected();
+  return !tud_mounted() && sourceKnown ? kNoUsbHostGraceMs
+                                       : kUsbEnumerationGraceMs;
 }
 
 // Only latchBluetoothAfterAck() detaches USB; every way back attaches it.
@@ -382,7 +410,11 @@ void modern2usbBtOutputTask() {
     latchUsb();
     return;
   }
-  if (millis() - graceStartedAtMs < kUsbEnumerationGraceMs) {
+  if (preference == MODERN2USB_OUTPUT_TRANSPORT_AUTO &&
+      bluetoothControllerInUse()) {
+    return;
+  }
+  if (millis() - graceStartedAtMs < startupGraceMs()) {
     return;
   }
   requestBluetooth();
@@ -503,10 +535,11 @@ uint8_t modern2usbBtOutputStartupGraceRemainingSeconds() {
     return 0;
   }
   const uint32_t elapsed = millis() - graceStartedAtMs;
-  if (elapsed >= kUsbEnumerationGraceMs) {
+  const uint32_t graceMs = startupGraceMs();
+  if (elapsed >= graceMs) {
     return 0;
   }
-  return static_cast<uint8_t>((kUsbEnumerationGraceMs - elapsed + 999u) / 1000u);
+  return static_cast<uint8_t>((graceMs - elapsed + 999u) / 1000u);
 }
 
 uint8_t modern2usbBtOutputPersona() {

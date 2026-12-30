@@ -8,6 +8,7 @@
 #include "megadrive_pce_alias.h"
 #include "saturnlib_transport.h"
 #include "saturn_mouse_reader.h"
+#include "xe1ap_reader.h"
 
 typedef struct {
   uint8_t d0;
@@ -35,6 +36,7 @@ class RZInputSaturn : public RZInputModule {
     SaturnController saturn_mouse[input_ports] = {};
     bool saturn_mouse_active[input_ports] = {};
     int16_t saturn_mouse_dx[input_ports] = {}, saturn_mouse_dy[input_ports] = {};
+    xe1ap::PortState xe1ap_port[input_ports] = {};
     uint8_t portSlotCapacity[input_ports] = {};
     uint8_t lastTapPorts[input_ports] = {};
     uint32_t tapLastSeenMs[input_ports] = {};
@@ -57,6 +59,9 @@ class RZInputSaturn : public RZInputModule {
     void resetMegadriveTypeStability(uint8_t slot);
     SatDeviceType_Enum stabilizeMegadriveType(uint8_t slot, SatDeviceType_Enum detectedType);
     bool tryPollSaturnMouse(uint8_t port);
+    bool serviceXe1ap(uint8_t port, uint8_t slot);
+    void publishXe1ap(uint8_t port, uint8_t slot);
+    void releaseXe1ap();
 
   public:
     RZInputSaturn();

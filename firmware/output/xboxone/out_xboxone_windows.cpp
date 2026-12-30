@@ -288,7 +288,10 @@ void process_host_packet(uint8_t index, const uint8_t* data, uint16_t length) {
     XboxOneRumbleFeedback feedback = {};
     if (xboxone_decode_rumble_payload(payload, payload_length, &feedback)) {
       rumbleRuntimeSetHostFeedback(
-          index, feedback.left_motor, feedback.right_motor, false);
+          index, xboxone_rumble_level_to_u8(feedback.left_motor),
+          xboxone_rumble_level_to_u8(feedback.right_motor), false);
+      const uint32_t durationMs = xboxone_rumble_duration_ms(feedback);
+      rumbleRuntimeSetHostFeedbackDurations(index, durationMs, durationMs);
     }
   }
 }

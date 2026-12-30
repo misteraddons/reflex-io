@@ -46,7 +46,7 @@ void QuickConfigMenu::confirmModePicker() {
 }
 
 void QuickConfigMenu::renderModePicker(SSD1306AsciiWire& target) {
-  printCenteredMenuTitle(target, editing_item == QCI_INPUT_MODE ? "Input mode" : "Output mode");
+  printCenteredMenuTitle(target, editing_item == QCI_INPUT_MODE ? "Input Mode" : "Output Mode");
   const uint8_t count = modePickerCount();
   const uint8_t first = menu_list_navigation::firstVisible(mode_picker_index, count, 6);
   for (uint8_t row = 0; row < 6 && first + row < count; ++row) {

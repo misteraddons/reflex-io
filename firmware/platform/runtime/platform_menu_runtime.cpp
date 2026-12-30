@@ -27,6 +27,7 @@
 #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
   #include "../../features/usb2db15/usb2db15_arcade_mapping.h"
   #include "../../features/usb2db15/usb2db15_arcade_session.h"
+  #include "../../features/usb2db15/usb2db15_players.h"
   #include "../../features/usb2db15/usb2db15_selector_navigation.h"
 #endif
 #include "../../menu/menu_input.h"
@@ -84,6 +85,13 @@ void resetSystemMenuOpenState() {
   menu_bottom_right_selected = false;
 }
 
+// The player whose controller opens a menu with a held button combination.
+#if ADAPT_ARCADE_PLAYER_COUNT > 1
+uint8_t menuHotkeyPort = 0;
+#else
+constexpr uint8_t menuHotkeyPort = 0;
+#endif
+
 void maybeTriggerHeldMenuHotkey(
     uint32_t combo,
     uint32_t& startTime,
@@ -98,7 +106,7 @@ void maybeTriggerHeldMenuHotkey(
   if (holdMs < kMenuEntryHotkeyMinHoldMs) {
     holdMs = kMenuEntryHotkeyMinHoldMs;
   }
-  const bool held = hotkeyComboMatches(pre_transform_hotkey_buttons[0], combo);
+  const bool held = hotkeyComboMatches(pre_transform_hotkey_buttons[menuHotkeyPort], combo);
   if (!held) {
     active = false;
     return;
@@ -143,6 +151,15 @@ void openControllerSelectorMenu() {
 #if ADAPT_POLICY_QUICK_SELECTED_CONTROLLER
   suppressMenuControllerInputForMs(kMenuEntryInputSuppressMs);
   system_menu_only = false;
+  // Holding Mode here saves every System menu row, shown or not. Load them
+  // first, as the System menu does, so the save keeps the stored values.
+  #ifdef USE_I2C_DISPLAY
+    beginDisplayWire();
+  #endif
+  menuResetAllItems();
+  #ifdef USE_I2C_DISPLAY
+    endDisplayWire();
+  #endif
   isMenuOpen = true;
   openProductControllerSelectorPage();
   buzzer.playMenuEnter();
@@ -416,12 +433,14 @@ void handleQuickConfigUi(ButtonEvent modeEvent, ButtonEvent resetEvent, SerialMe
       }
     }
 
+    const bool resetTapped =
+        resetEvent == BTN_EVENT_SINGLE || resetEvent == BTN_EVENT_DOUBLE;
     if (!start_consumed && can_nav &&
-        (resetEvent == BTN_EVENT_SINGLE || resetEvent == BTN_EVENT_DOUBLE ||
-         down_pressed || down_repeat)) {
+        (resetTapped || down_pressed || down_repeat)) {
       const uint8_t steps = resetEvent == BTN_EVENT_DOUBLE ? 2 : 1;
       for (uint8_t step = 0; step < steps; ++step) {
-        quickConfig.navigateDown();
+        if (resetTapped) quickConfig.navigate();
+        else quickConfig.navigateDown();
       }
       buzzer.playMenuNav();
       last_nav_time = now;
@@ -936,6 +955,10 @@ void handleMenuAndButtonUi(ButtonEvent modeEvent, ButtonEvent resetEvent) {
   if (!isMenuOpen && !isQuickConfigOpen && hidMappingWizardPending()
   #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
       && !usb2db15GameSetupActive()
+  #if ADAPT_ARCADE_PLAYER_COUNT > 1
+      // Another player's setup may have the display; the pad waits.
+      && usb2db15PlayerHasDisplay(hidMappingWizardPlayer())
+  #endif
   #endif
   ) {
     beginDisplayWire();
@@ -993,13 +1016,26 @@ void runPlatformMenuHotkeys() {
   static bool menuHotkeyActive = false;
   static bool systemHotkeyActive = false;
 
-  if (!(max_devices > 0 && controllerFrameConst(0).connected)) {
+#if ADAPT_ARCADE_PLAYER_COUNT > 1
+  // Whoever holds the combination while playing opens their own menu.
+  if (!menuHotkeyActive && !systemHotkeyActive) {
+    for (uint8_t player = 0; player < ADAPT_ARCADE_PLAYER_COUNT; ++player) {
+      const uint32_t held = pre_transform_hotkey_buttons[player] & HOTKEY_ALLOWED_BUTTONS;
+      if (held == 0 || (held != quickCombo && held != activeSystemCombo)) continue;
+      menuHotkeyPort = player;
+      usb2db15SetMenuPlayer(player);
+      break;
+    }
+    if (!usb2db15ArcadeSessionReady()) return;
+  }
+#endif
+  if (!(max_devices > 0 && controllerFrameConst(menuHotkeyPort).connected)) {
     menuHotkeyActive = false;
     systemHotkeyActive = false;
     return;
   }
 
-  const uint32_t physicalHotkeyButtons = pre_transform_hotkey_buttons[0] & HOTKEY_ALLOWED_BUTTONS;
+  const uint32_t physicalHotkeyButtons = pre_transform_hotkey_buttons[menuHotkeyPort] & HOTKEY_ALLOWED_BUTTONS;
   const bool canTriggerQuick = quickCombo != 0 && physicalHotkeyButtons == quickCombo;
   const bool canTriggerSystem = activeSystemCombo != 0 && physicalHotkeyButtons == activeSystemCombo;
   if (!menuHotkeyActive && !systemHotkeyActive && !canTriggerQuick && !canTriggerSystem) {

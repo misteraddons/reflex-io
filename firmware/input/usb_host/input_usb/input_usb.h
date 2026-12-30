@@ -260,6 +260,8 @@ typedef struct {
   uint32_t buttons;
   uint32_t button_valid_mask;
   int32_t axes[USB_HID_LEARNING_AXIS_COUNT];
+  int32_t axis_min[USB_HID_LEARNING_AXIS_COUNT];  // Declared logical range.
+  int32_t axis_max[USB_HID_LEARNING_AXIS_COUNT];
   uint16_t axis_valid_mask;
   uint16_t axis_negative_mask;
   uint16_t axis_positive_mask;
@@ -377,7 +379,9 @@ bool inputusb_report_rate_snapshot(uint8_t device_index,
 // Unknown/generic HID learning interface used by the OLED mapper. Profiles are
 // keyed by VID/PID/bcdDevice plus report-descriptor identity and persist in one
 // of 32 A/B-protected slots.
-bool inputusb_generic_mapping_pending(uint8_t* device_index);
+// The connection number of a pad that waits for its setup, 0 when none does.
+// It changes with every plug-in, also when the pad takes the same slot.
+uint32_t inputusb_generic_mapping_pending(uint8_t device_index);
 // Accept the current saved/exact/SDL/default profile without persistence.
 // Used when no interactive OLED mapper is available.
 bool inputusb_generic_accept_current_mapping(uint8_t device_index);
@@ -492,6 +496,11 @@ void inputusb_horifs2_report_received_cb(uint8_t dev_addr, uint8_t instance, uin
 
 #ifdef __cplusplus
 }
+
+#ifdef ARDUINO
+#include <Arduino.h>
+void inputusb_write_device_debug(Print& out);
+#endif
 #endif
 
 #endif // INPUT_USB_H

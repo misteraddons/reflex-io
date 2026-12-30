@@ -85,6 +85,10 @@ bool should_hide_menu_item(menu_item_enum item) {
   if (item == menu_item_ok_back) {
     return !settingSupportedOnProduct(SettingId::MenuOkBack);
   }
+#if defined(ADAPT_CAP_NATIVE_USB_OFF)
+  // Another processor starts firmware updates (core/firmware_support.cpp).
+  if (item == menu_item_bootloader) return true;
+#endif
 #if defined(ADAPT_CAP_JVS_DUAL_ROLE)
   if (item == menu_item_jvs_status) return !jvsDualRoleIsMaster();
 #elif defined(ADAPT_CAP_JVS_INPUT_STATUS)
@@ -115,7 +119,7 @@ bool should_hide_menu_item(menu_item_enum item) {
 
 #if defined(ADAPT_CAP_JVS_INPUT_STATUS)
   if (item == menu_item_auth_status) return false;
-  if (item == menu_item_hotkeys || item == menu_item_games) return true;
+  if (item == menu_item_games) return true;
 #endif
 
   if (system_menu_only &&
@@ -137,10 +141,7 @@ bool should_hide_menu_item(menu_item_enum item) {
     return true;
   }
   if (item == menu_item_controller_leds) return false;
-  if (item == menu_item_games ||
-      item == menu_item_kiosk_mode) {
-    return true;
-  }
+  if (item == menu_item_games) return true;
   if (item == menu_item_input_mode ||
       is_mode_specific_setting(item)) {
     return true;

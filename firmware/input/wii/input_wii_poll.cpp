@@ -2,6 +2,7 @@
 #include "input_wii_trace.h"
 
 #include "../../core/classic_analog_range.h"
+#include "wii_band_controllers.h"
 #include "wii_guitar_axes.h"
 
 namespace {
@@ -184,6 +185,12 @@ void __not_in_flash_func(RZInputWii::buildQueuedWebhidRawData)() {
     pendingWebhidRaw[6] = wii_guitar[port]->whammyBar();
   }
   #endif
+  else if (conType == ExtensionType::DrumController ||
+           conType == ExtensionType::DJTurntableController) {
+    for (uint8_t i = 0; i < 6; ++i) {
+      pendingWebhidRaw[1 + i] = wii[port]->getControlData(i);
+    }
+  }
   pendingWebhidRaw[11] = port;
   pendingWebhidRawDirty = true;
   if (traceEnabled) {
@@ -245,12 +252,15 @@ bool __not_in_flash_func(RZInputWii::poll)() {
         nextConnectAttemptUs[i] = 0;
         updateFailCount[i] = 0;
         settlingAfterBadFrame[i] = false;
+        decodedSticks[i] = DecodedSticks{};
         resetControllerCache(i);
         resetClassicAnalogLearnState(deviceMode, i);
         setInputFrameConnected(frame, false);
         clearInputFrameTypeName(frame);
       }
     } else {
+      // For the polls below that bring no new report.
+      decodedSticks[i].restore(frame);
       const uint32_t updateTraceStartUs = traceEnabled ? micros() : 0;
       bool updateOk = wii_update(i);
       if (updateOk) {
@@ -520,6 +530,23 @@ bool __not_in_flash_func(RZInputWii::poll)() {
             break;
           }
           #endif
+          case ExtensionType::DrumController:
+          case ExtensionType::DJTurntableController:
+          {
+            const bool drums = conType == ExtensionType::DrumController;
+            if (cachedControllerType[i] != conType) {
+              cachedClassicProValid[i] = false;
+              setInputFrameTypeName(frame, drums ? "Drums" : "Turntable");
+            }
+            frame.HAS_BTN_HOME = false;
+            if (drums) {
+              mapWiiDrums(*wii_drums[i], frame);
+            } else {
+              mapWiiTurntable(*wii_turntable[i], frame);
+            }
+            cachedControllerType[i] = conType;
+            break;
+          }
           default:
             if (cachedControllerType[i] != conType) {
               cachedClassicProValid[i] = false;
@@ -528,6 +555,7 @@ bool __not_in_flash_func(RZInputWii::poll)() {
             cachedControllerType[i] = conType;
             break;
         }
+        decodedSticks[i].capture(frame);
 
         if (conType != ExtensionType::NoController) {
           publishedController[i] = true;

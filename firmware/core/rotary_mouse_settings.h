@@ -103,13 +103,15 @@ inline RotaryMouseSettings rotaryMouseSettingsFromBytes(const uint8_t (&bytes)[R
 
 // The gain code a console mouse's pointer uses: the saved one (1x included),
 // or the mouse's default. An SNES mouse counts coarsely even at its fastest
-// speed, so it defaults to 8x (owner, 2026-11-28); every other mouse to 1x.
+// speed, so it defaults to 8x (owner, 2026-11-28), and so does the Hori Track,
+// whose counts are also sized for a 256-pixel screen; every other mouse to 1x.
 constexpr uint8_t ROTARY_MOUSE_SNES_DEFAULT_GAIN = 20;  // 8x
 
 inline uint8_t rotaryMouseNativeGain(const RotaryMouseSettings& settings,
                                      const controller_state_t& frame) {
   if (settings.gain >= 1 && settings.gain <= ROTARY_PROFILE_MAX_GAIN) return settings.gain;
-  return strcmp(frame.controller_type_name, "SNES Mouse") == 0
+  return strcmp(frame.controller_type_name, "SNES Mouse") == 0 ||
+         strcmp(frame.controller_type_name, "Hori Track") == 0
       ? ROTARY_MOUSE_SNES_DEFAULT_GAIN : 1;
 }
 
@@ -176,7 +178,9 @@ inline bool rotaryMouseNativeFrame(const controller_state_t& frame) {
          strcmp(frame.controller_type_name, "PCE Mouse") == 0 ||
          strcmp(frame.controller_type_name, "DC Mouse") == 0 ||
          strcmp(frame.controller_type_name, "CD-i Mouse") == 0 ||
-         strcmp(frame.controller_type_name, "Sports Pad") == 0;
+         strcmp(frame.controller_type_name, "MSX Mouse") == 0 ||
+         strcmp(frame.controller_type_name, "Sports Pad") == 0 ||
+         strcmp(frame.controller_type_name, "Hori Track") == 0;
 }
 
 inline uint8_t rotaryMouseButtonSlot(const RotaryMouseSettings& settings, uint32_t modeButtons,
@@ -190,11 +194,13 @@ inline uint8_t rotaryMouseButtonSlot(const RotaryMouseSettings& settings, uint32
                                strcmp(frame->controller_type_name, "Sega Mouse") == 0 ||
                                strcmp(frame->controller_type_name, "DC Mouse") == 0;
       const bool middle = fourButtons || strcmp(frame->controller_type_name, "3DO Mouse") == 0;
-      const bool extra = fourButtons || strcmp(frame->controller_type_name, "PCE Mouse") == 0;
+      const bool startSelect = strcmp(frame->controller_type_name, "PCE Mouse") == 0 ||
+                               strcmp(frame->controller_type_name, "Hori Track") == 0;
+      const bool extra = fourButtons || startSelect;
       static constexpr uint8_t slots[] = {0, 2, 1, 10, ROTARY_MOUSE_NO_SLOT};
       if (role == ROTARY_MOUSE_MIDDLE && !middle) return ROTARY_MOUSE_NO_SLOT;
       if (role == ROTARY_MOUSE_BUTTON4 && !extra) return ROTARY_MOUSE_NO_SLOT;
-      if (role == ROTARY_MOUSE_BUTTON5 && strcmp(frame->controller_type_name, "PCE Mouse") == 0) return 11;
+      if (role == ROTARY_MOUSE_BUTTON5 && startSelect) return 11;
       return slots[role];
     }
     return rotaryMouseDefaultSlot(modeButtons, keepFirstLayout, negcon, role);

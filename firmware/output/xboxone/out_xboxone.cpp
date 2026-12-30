@@ -37,6 +37,7 @@ extern uint8_t TinyUSB_Port_GetSerialNumber(uint8_t serial_id[16]);
 #include "../auth/xbone_auth_passthrough.h"
 #include "../output_capabilities.h"
 #include "../output_runtime_state.h"
+#include "../xinput/xinput_dpad_and_stick_modes.h"
 #include "xgip_protocol.h"
 #include "xboxone_report_codec.h"
 #include "out_xboxone_windows.h"
@@ -277,6 +278,9 @@ bool epOutNeedsArm = false;
 bool dongleAuthPacketActive = false;
 uint32_t authDonorMountCount = 0;
 bool authDonorReady = false;
+// The console set the adapter up again while an earlier sign-in still holds, as
+// it may after sleeping.
+bool resumedSession = false;
 
 uint8_t keepaliveSequence = 1;
 uint8_t inputSequence = 1;
@@ -333,6 +337,17 @@ bool queueXboxOneReport(const uint8_t* report, uint16_t len) {
   queueHead = static_cast<uint8_t>((queueHead + 1) % 8);
   status.queue_count++;
   return true;
+}
+
+// generatePacket() sets the length, so it has to run before the length is read.
+bool sendPacket(XGIPProtocol& packet) {
+  const uint8_t* bytes = packet.generatePacket();
+  return sendXboxOneUsb(bytes, packet.getPacketLength());
+}
+
+bool queuePacket(XGIPProtocol& packet) {
+  const uint8_t* bytes = packet.generatePacket();
+  return queueXboxOneReport(bytes, packet.getPacketLength());
 }
 
 void clearQueue() {
@@ -461,7 +476,10 @@ bool processConsoleIncomingPacket() {
       // large/small motors. Keep impulse-trigger values decoded for future
       // four-motor routing without misrepresenting them as main-motor power.
       rumbleRuntimeSetHostFeedback(
-          0, feedback.left_motor, feedback.right_motor, false);
+          0, xboxone_rumble_level_to_u8(feedback.left_motor),
+          xboxone_rumble_level_to_u8(feedback.right_motor), false);
+      const uint32_t durationMs = xboxone_rumble_duration_ms(feedback);
+      rumbleRuntimeSetHostFeedbackDurations(0, durationMs, durationMs);
     }
   } else if (command == GIP_AUTH || command == GIP_FINAL_AUTH) {
     // A real console authentication command overrides the provisional PC
@@ -470,6 +488,11 @@ bool processConsoleIncomingPacket() {
         memcmp(incoming.getData(), kAuthReady, sizeof(kAuthReady)) == 0) {
       xbone_auth_passthrough_mark_authenticated();
       driverState = XBONE_AUTH_DONE;
+    } else if (resumedSession) {
+      // The console wants a sign-in for its new session.
+      resumedSession = false;
+      xbone_auth_passthrough_restart_session();
+      driverState = XBONE_SETUP_AUTH;
     }
     if (!incoming.getChunked() || incoming.endOfChunk()) {
       if (xbone_auth_passthrough_submit_console_packet(
@@ -536,20 +559,26 @@ void mapXboxOneReport(uint8_t port, XboxOneGamepadReport& report) {
   report.rightThumbClick = frame.R3;
   report.start = frame.START;
   report.back = output_n64_c_backing_select(frame);
-  report.dpadUp = frame.PAD_U;
-  report.dpadDown = frame.PAD_D;
-  report.dpadLeft = frame.PAD_L;
-  report.dpadRight = frame.PAD_R;
   report.leftTrigger = frame.HAS_ANALOG_TRIGGERS
       ? xboxone_scale_trigger_8_to_10(frame.ANALOG_L2)
       : (frame.L2 ? 0x03FF : 0);
   report.rightTrigger = frame.HAS_ANALOG_TRIGGERS
       ? xboxone_scale_trigger_8_to_10(frame.ANALOG_R2)
       : (output_n64_c_backing_r2(frame) ? 0x03FF : 0);
-  report.leftStickX = convertAxis16(frame.LX, frame.sticks_precision_bits);
-  report.leftStickY = static_cast<int16_t>(~convertAxis16(frame.LY, frame.sticks_precision_bits));
-  report.rightStickX = convertAxis16(frame.RX, frame.sticks_precision_bits);
-  report.rightStickY = static_cast<int16_t>(~convertAxis16(frame.RY, frame.sticks_precision_bits));
+  int16_t lx = convertAxis16(frame.LX, frame.sticks_precision_bits);
+  int16_t ly = convertAxis16(frame.LY, frame.sticks_precision_bits);
+  int16_t rx = convertAxis16(frame.RX, frame.sticks_precision_bits);
+  int16_t ry = convertAxis16(frame.RY, frame.sticks_precision_bits);
+  struct { uint8_t dpad_up, dpad_down, dpad_left, dpad_right; } dpad{};
+  apply_xinput_dpad_and_stick_modes(port, frame, dpad, lx, ly, rx, ry);
+  report.dpadUp = dpad.dpad_up;
+  report.dpadDown = dpad.dpad_down;
+  report.dpadLeft = dpad.dpad_left;
+  report.dpadRight = dpad.dpad_right;
+  report.leftStickX = lx;
+  report.leftStickY = static_cast<int16_t>(~ly);
+  report.rightStickX = rx;
+  report.rightStickY = static_cast<int16_t>(~ry);
 #if defined(ADAPT_CAP_DIRECTIONAL_HOTKEYS)
   applyDirectionalXboxOneHotkeys(report, directionalHotkeyOutputButtons(port));
 #endif
@@ -565,7 +594,7 @@ bool sendVirtualKeycode(bool pressed) {
   }
   outgoing.setAttributes(GIP_VIRTUAL_KEYCODE, sequence, 1, 0, 0);
   outgoing.setData(payload, sizeof(payload));
-  return sendXboxOneUsb(outgoing.generatePacket(), outgoing.getPacketLength());
+  return sendPacket(outgoing);
 }
 
 void sendKeepalive(uint32_t now) {
@@ -576,7 +605,7 @@ void sendKeepalive(uint32_t now) {
   outgoing.reset();
   outgoing.setAttributes(GIP_KEEPALIVE, keepaliveSequence, 1, 0, 0);
   outgoing.setData(keepalivePayload, sizeof(keepalivePayload));
-  if (sendXboxOneUsb(outgoing.generatePacket(), outgoing.getPacketLength())) {
+  if (sendPacket(outgoing)) {
     keepaliveMs = now;
     keepaliveSequence++;
     if (keepaliveSequence == 0) {
@@ -632,12 +661,12 @@ void updateDriverState(uint32_t now) {
         outgoing.reset();
         outgoing.setAttributes(GIP_ANNOUNCE, 1, 1, 0, 0);
         outgoing.setData(announce, sizeof(announce));
-        queueXboxOneReport(outgoing.generatePacket(), outgoing.getPacketLength());
+        queuePacket(outgoing);
         driverState = XBONE_WAIT_DESCRIPTOR_REQUEST;
       }
       break;
     case XBONE_SEND_DESCRIPTOR:
-      if (queueXboxOneReport(outgoing.generatePacket(), outgoing.getPacketLength())) {
+      if (queuePacket(outgoing)) {
         if (outgoing.endOfChunk()) {
           driverState = xbone_auth_passthrough_authenticated()
               ? XBONE_AUTH_DONE : XBONE_SETUP_AUTH;
@@ -704,6 +733,7 @@ void resetRuntimeState() {
   dongleAuthPacketActive = false;
   authDonorMountCount = 0;
   authDonorReady = false;
+  resumedSession = false;
   keepaliveSequence = 1;
   inputSequence = 1;
   virtualKeySequence = 1;
@@ -1039,6 +1069,7 @@ static uint16_t xboxone_open(uint8_t rhport, tusb_desc_interface_t const* itf_de
   announceStartMs = millis();
   keepaliveMs = millis();
   driverState = XBONE_READY_ANNOUNCE;
+  resumedSession = xbone_auth_passthrough_authenticated();
   incoming.reset();
   outgoing.reset();
   if (epOut != 0) {

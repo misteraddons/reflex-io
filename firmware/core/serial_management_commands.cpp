@@ -18,6 +18,7 @@
 #include "device_runtime_state.h"
 #include "firmware_support.h"
 #include "hid_mapping_profiles.h"
+#include "../input/autodetect/input_autodetect_runtime.h"
 #include "../input/usb_host/input_usb/sdl_gamecontrollerdb.h"
 #include "mapping_export_store.h"
 #include "serial_command_parser.h"
@@ -329,6 +330,7 @@ bool handleOutputCommand(char* text, Print& out) {
   out.print(getOutputShortName(mode));
   out.println(F("\" REBOOT=1"));
   delay(100);
+  keepLatchedInputForReboot();
   reboot();
   return true;
 }
@@ -834,7 +836,7 @@ void printRemapListForPort(Print& out, uint8_t port, bool forceGlobal = false) {
   if (!forceGlobal && deviceMode == RZORD_USB &&
       usbDeviceMappingIdentityForPlayer(port, devVid, devPid, devFp)) {
     perDevice = true;
-    (void)usbDeviceMappingReadForPlayer(port, configuredOutputMode, remaps);
+    (void)usbDeviceMappingReadForPlayer(port, remapPairOutputFor(configuredOutputMode), remaps);
   }
 #else
   (void)port;
@@ -913,7 +915,7 @@ bool handleRemapCommand(char* text, Print& out) {
 #if defined(ADAPT_CAP_PER_DEVICE_OUTPUT_REMAPS)
     if (!forceGlobal && deviceMode == RZORD_USB &&
         usbDeviceMappingHasIdentityForPlayer(targetPort)) {
-      if (!usbDeviceMappingWriteForPlayer(targetPort, configuredOutputMode,
+      if (!usbDeviceMappingWriteForPlayer(targetPort, remapPairOutputFor(configuredOutputMode),
                                           remaps)) {
         out.println(F("ERR:REMAP_STORE_FULL"));
         return true;
@@ -956,11 +958,10 @@ bool handleRemapCommand(char* text, Print& out) {
   if (!forceGlobal && deviceMode == RZORD_USB &&
       usbDeviceMappingHasIdentityForPlayer(targetPort)) {
     readRemapsForPair(deviceMode, configuredOutputMode, remaps);
-    (void)usbDeviceMappingReadForPlayer(targetPort, configuredOutputMode,
-                                        remaps);
+    const outputMode_t output = remapPairOutputFor(configuredOutputMode);
+    (void)usbDeviceMappingReadForPlayer(targetPort, output, remaps);
     remaps[source] = destination;
-    if (!usbDeviceMappingWriteForPlayer(targetPort, configuredOutputMode,
-                                        remaps)) {
+    if (!usbDeviceMappingWriteForPlayer(targetPort, output, remaps)) {
       out.println(F("ERR:REMAP_STORE_FULL"));
       return true;
     }

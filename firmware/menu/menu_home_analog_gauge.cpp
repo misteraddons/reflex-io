@@ -61,10 +61,21 @@ GaugeKind kindForFrame(DeviceEnum mode, const controller_state_t& frame) {
     return GaugeKind::None;  // Its own layout includes all six channels.
   }
 #endif
+#ifdef ENABLE_INPUT_WII
+  // Two table speeds, the effects dial and the crossfader: bars, not sticks.
+  if (mode == RZORD_WII && std::strcmp(frame.controller_type_name, "Turntable") == 0) {
+    return GaugeKind::DualAxes;
+  }
+#endif
   if (analogDiagnosticKindForFrame(mode, frame) != AnalogDiagnosticKind::Stick) {
     return GaugeKind::None;
   }
   return frame.HAS_ANALOG_STICK_AUX ? GaugeKind::DualAxes : GaugeKind::Gate;
+}
+
+// The XE-1AP has a stick and one throttle. The throttle is RY; there is no RX.
+bool frameHasRx(const controller_state_t& frame) {
+  return std::strcmp(frame.controller_type_name, "XE-1AP") != 0;
 }
 
 int16_t fullScaleForFrame(DeviceEnum mode, const controller_state_t& frame) {
@@ -198,7 +209,7 @@ void renderGate(DeviceEnum mode, const controller_state_t& frame,
   state.dotY = dotY;
 }
 
-int16_t scaleAxis(int16_t value, int16_t fullScale) {
+int16_t scaleAxis(int32_t value, int16_t fullScale) {
   if (fullScale <= 0) return 0;
   int32_t clamped = value;
   if (clamped < -fullScale) clamped = -fullScale;
@@ -216,24 +227,30 @@ void renderDualAxes(DeviceEnum mode, const controller_state_t& frame,
 #endif
 #endif
   const int16_t fullScale = analogTraceFullScale(frame.sticks_precision_bits);
-  const int16_t axes[4] = {scaleAxis(frame.LX, fullScale),
-    scaleAxis(-frame.LY, fullScale), scaleAxis(frame.RX, fullScale),
-    scaleAxis(-frame.RY, fullScale)};
+  const int16_t axes[4] = {
+    scaleAxis(frame.LX, fullScale),
+    scaleAxis(-static_cast<int32_t>(frame.LY), fullScale),
+    scaleAxis(frame.RX, fullScale),
+    scaleAxis(-static_cast<int32_t>(frame.RY), fullScale),
+  };
   const bool redrawAll = forceRedraw || !state.initialized ||
     state.mode != mode || state.kind != GaugeKind::DualAxes ||
     state.fullScale != fullScale || state.columnOffset != columnOffset;
   if (state.initialized && state.columnOffset!=columnOffset)
     display.clear(0,kGaugeWidth,kGaugeRow,kGaugeRow+3);
   static const char* const labels[4] = {"LX", "LY", "RX", "RY"};
+  const bool hasRx = frameHasRx(frame);
   for (uint8_t axis = 0; axis < 4; ++axis) {
+    if (axis == 2 && !hasRx) continue;
+    const uint8_t row = kGaugeRow + axis - (axis > 2 && !hasRx ? 1 : 0);
     if (!redrawAll && state.axes[axis] == axes[axis]) continue;
     constexpr uint8_t labelWidth = 12;
     if (redrawAll) {
       display.setFont(System5x7);
-      display.setCursor(columnOffset, kGaugeRow + axis);
+      display.setCursor(columnOffset, row);
       display.print(labels[axis]);
     }
-    drawSignedAxis(axes[axis], labelWidth+columnOffset, kGaugeRow + axis,
+    drawSignedAxis(axes[axis], labelWidth+columnOffset, row,
                    kGaugeWidth - labelWidth);
   }
   state.initialized = true;
@@ -264,7 +281,7 @@ uint8_t homeAnalogGaugePadColumnOffset(DeviceEnum mode, const controller_state_t
 
 void homeAnalogGaugeRender(DeviceEnum mode, const controller_state_t& frame,
                            bool forceRedraw) {
-  oled_pixel::Origin origin(oled_pixel::centerOffset(24, 54));
+  oled_pixel::Origin origin(oled_pixel::centerOffset(24, frameHasRx(frame) ? 54 : 46));
   switch (kindForFrame(mode, frame)) {
     case GaugeKind::Gate: renderGate(mode, frame, forceRedraw); break;
     case GaugeKind::DualAxes: renderDualAxes(mode, frame, forceRedraw); break;

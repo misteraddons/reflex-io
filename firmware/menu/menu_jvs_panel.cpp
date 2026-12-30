@@ -114,7 +114,7 @@ void printRow(uint8_t row, const char* text) {
   snprintf(clipped, sizeof(clipped), "%.21s", text);
   if (renderedRowValid[row] && strcmp(renderedRows[row], clipped) == 0) return;
   if (row == 0) {
-    printLeftMenuTitle(display, clipped);
+    printCenteredMenuTitle(display, clipped);
   } else {
     clearRow(row);
     if (clipped[0] == kMenuCursorMark) {
@@ -199,7 +199,7 @@ void renderPanelPage(bool reviewing) {
   char line[24] = {};
   display.setFont(System5x7);
   display.set1X();
-  printRow(0, reviewing ? "-- Panel Review --" : "-- Learn Panel --");
+  printRow(0, reviewing ? "Panel Review" : "Learn Panel");
   printPanelRow(1, 0, reviewing);
   printPanelRow(3, kJvsPanelRoleK1, reviewing);
 
@@ -207,8 +207,8 @@ void renderPanelPage(bool reviewing) {
     snprintf(line, sizeof(line), "%u buttons learned",
              learn.draft.button_count);
     printRow(5, line);
-    printRow(6, "Start = save");
-    printRow(7, "Coin/Mode = discard");
+    printRow(6, "Start=Save");
+    printRow(7, "Coin/Left=Cancel");
     return;
   }
   switch (notice) {
@@ -225,9 +225,9 @@ void renderPanelPage(bool reviewing) {
       break;
   }
   printRow(5, line);
-  printRow(6, learn.role < kJvsPanelRoleK1 ? "Start = no more P"
-                                           : "Start = finish");
-  printRow(7, "Coin/Mode = cancel");
+  printRow(6, learn.role < kJvsPanelRoleK1 ? "Start=No more P"
+                                           : "Start=Finish");
+  printRow(7, "Coin/Left=Cancel");
 }
 
 void updateLearn(const PanelSwitches& switches) {
@@ -270,7 +270,7 @@ void renderRoot() {
   char line[24] = {};
   display.setFont(System5x7);
   display.set1X();
-  printRow(0, "-- JVS Panel --");
+  printRow(0, "JVS Panel");
 
   const JvsPanelMap& map = jvsPanelGetMap();
   if (jvsPanelLearnedActive()) {
@@ -298,7 +298,7 @@ void renderRoot() {
     printRow(3 + item, line);
   }
   printRow(6, "");
-  printRow(7, "A = OK  B = Back");
+  printRow(7, "Left=Next  Right=OK");
 }
 
 void activateRootItem() {
@@ -356,10 +356,10 @@ bool finishJvsPanelMenuForHold(bool save) {
     return true;
   }
   clearScreen();
-  printRow(0, "-- Save paused --");
+  printRow(0, "Save Paused");
   printRow(2, holdSaveNotice);
-  printRow(5, "Select = continue");
-  printRow(7, "Nav = cancel");
+  printRow(4, "Continue?");
+  printRow(7, "Left=Cancel  Right=OK");
   buzzer.playError();
   return false;
 }

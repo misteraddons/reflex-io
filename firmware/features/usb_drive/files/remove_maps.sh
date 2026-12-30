@@ -1,12 +1,12 @@
 #!/bin/sh
-# Reflex Adapt Classic2USB: set aside its MiSTer controller maps.
+# Reflex Adapt Classic: set aside its MiSTer controller maps.
 #
-# Moves every map MiSTer keeps for the Classic2USB (USB ID 16d0:1460) out of
+# Moves every map MiSTer keeps for Adapt Classic (USB ID 16d0:1460) out of
 # /media/fat/config/inputs into a dated folder there, so MiSTer goes back to
 # its default mapping for the adapter. That covers maps you made in MiSTer's
 # Define joystick buttons and the ones install_maps.sh added. Maps for other
 # controllers stay. Nothing is deleted: move the files back to undo, or run
-# install_maps.sh to reinstall the Classic2USB maps.
+# install_maps.sh to reinstall the Adapt Classic maps.
 #
 # The adapter's USB drive does not need to be on. Run it over SSH
 # (sh /media/usb0/Scripts/Reflex_Adapt/remove_maps.sh) or run it from
@@ -14,7 +14,7 @@
 
 DIR=/media/fat/config/inputs
 
-# MiSTer names a Classic2USB map after the adapter's USB serial, which is the
+# MiSTer names an Adapt Classic map after the adapter's USB serial, which is the
 # input mode (ReflexN64, ReflexSat, ...), with spaces as underscores.
 NAMES="ReflexClassic2USB Adapt_Classic2USB
 ReflexN64 ReflexGC ReflexNES ReflexSNES ReflexVboy ReflexMD ReflexSat ReflexSat3D
@@ -51,9 +51,9 @@ move "$DIR"/*input_16d0_1460_v3.map* "$DIR"/*input_16d0_1460_m_v3.map* \
 sync
 
 if [ "$moved" -eq 0 ]; then
-  echo "No Classic2USB maps in $DIR."
+  echo "No Adapt Classic maps in $DIR."
   exit 0
 fi
-echo "Moved $moved Classic2USB map files to"
+echo "Moved $moved Adapt Classic map files to"
 echo "  $dest"
 echo "Reload the core to use MiSTer's default mapping. To undo, move them back."

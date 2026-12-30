@@ -2,30 +2,28 @@
 #include "menu_jvs_output_status.h"
 #if defined(ADAPT_CAP_JVS_INPUT_STATUS) && defined(ADAPT_FEATURE_OLED_DISPLAY)
 #include <Arduino.h>
+#include <string.h>
+#include "menu_auth_status.h"
 #include "menu_helpers.h"
 #include "menu_mode_labels.h"
 #include "../platform/display_runtime_state.h"
-#include "../output/auth/auth_status.h"
-#include "../output/auth/ps_auth_dongle_runtime.h"
 #include "../output/output_runtime_state.h"
 
 namespace {
 bool active = false;
 uint32_t lastRender = 0;
-char outputRows[8][22] = {};
+char outputRows[8][32] = {};
 bool outputRowsValid = false;
 void row(uint8_t n, const char* label, const char* value) {
-  char visible[22] = {};
-  uint8_t i = 0;
-  while (*label && i < 21) visible[i++] = *label++;
-  while (*value && i < 21) visible[i++] = *value++;
+  char text[sizeof(outputRows[0])];
+  snprintf(text, sizeof(text), "%s|%s", label, value);
   bool changed = !outputRowsValid;
-  for (uint8_t j = 0; j < sizeof(visible); ++j) {
-    if (outputRows[n][j] != visible[j]) changed = true;
-    outputRows[n][j] = visible[j];
-  }
+  if (strcmp(outputRows[n], text) != 0) changed = true;
   if (!changed) return;
-  display.setCursor(0, n); display.print(visible); display.clearToEOL();
+  strcpy(outputRows[n], text);
+  if (n == 0) { printCenteredMenuTitle(display, value); return; }
+  if (n == 7) { display.setCursor(0, n); printMenuButton(display, value, true); display.clearToEOL(); return; }
+  printMenuValueRow(display, n, false, label, value);
 }
 }
 bool jvsOutputStatusActive() { return active; }
@@ -41,18 +39,13 @@ bool handleJvsOutputStatus(const MenuControllerInput& input, bool nav, bool chan
   if (lastRender && now - lastRender < 250) return true;
   lastRender = now ? now : 1;
   const outputMode_t mode = canonicalizeOutputMode(get_effective_output_mode());
-  const PsAuthDongleStatus donor = ps_auth_dongle_status();
-  const bool needed = authOutputModeRequiresAuth(mode);
-  const bool provider = needed && authOutputModeHasProvider(mode);
+  AuthStatusRow rows[kAuthStatusRowCount];
+  authStatusRows(mode, rows);
   display.setFont(System5x7); display.set1X();
-  row(0, "", "-- Output/Auth --");
-  row(1, "Set: ", getOutputShortName(configuredOutputMode));
-  row(2, "Using: ", getOutputShortName(mode));
-  row(3, "Donor: ", donor.connected ? "Connected" : "Missing");
-  row(4, "Provider: ", !needed ? "Not needed" : provider ? "Available" : "Missing");
-  row(5, "Donor req: ", !needed ? "Not needed" : !donor.connected ? "No donor" : donor.busy ? "Busy" : donor.signature_ready ? "Ready" : "Idle");
-  row(6, "", "Read-only status");
-  row(7, "", "Select/Back = exit");
+  row(0, "", "Auth Status");
+  row(1, "Output", getOutputShortName(mode));
+  for (uint8_t i = 0; i < kAuthStatusRowCount; ++i) row(i + 2, rows[i].label, rows[i].value);
+  row(7, "", "Back");
   outputRowsValid = true;
   return true;
 }

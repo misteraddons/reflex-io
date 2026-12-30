@@ -3,6 +3,7 @@
 #include "../output_runtime_state.h"
 #include "auth_storage.h"
 #include "ps_auth_dongle_runtime.h"
+#include "webhid_auth_runtime.h"
 #include "xbone_auth_passthrough.h"
 #include "../xboxone/out_xboxone.h"
 
@@ -11,6 +12,14 @@ namespace {
 constexpr uint8_t kPs4AuthStatusMask = 0x01;
 
 }  // namespace
+
+bool authStoredPs4KeySigns() {
+#if defined(ADAPT_OUTPUT_USB_DEVICE)
+  return ps4OutputAllowsStoredKeys() && ps4Auth.isReady();
+#else
+  return false;
+#endif
+}
 
 bool authOutputModeRequiresAuth(outputMode_t mode) {
   switch (canonicalizeOutputMode(mode)) {

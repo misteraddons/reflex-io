@@ -21,7 +21,7 @@ typedef enum GCButton {
   GCB_X_BUTTON   = 0b0000010000000000,
   GCB_Y_BUTTON   = 0b0000100000000000,
   GCB_START      = 0b0001000000000000,
-  GCB_ZERO_1     = 0b0010000000000000,
+  GCB_NEW_ORIGIN = 0b0010000000000000, // set until the pad's origin is read
   GCB_ZERO_2     = 0b0100000000000000,
   GCB_ZERO_3     = 0b1000000000000000,
 } GCButton;
@@ -89,6 +89,9 @@ GCControllerState __not_in_flash_func(joybus_gc_short_poll)(JoybusPIOInstance in
 // Returns current position
 GCControllerState __not_in_flash_func(joybus_gc_wheel_poll)(JoybusPIOInstance instance,
                                                             bool motor, uint8_t ffb);
+
+// Reads a keyboard controller's eight-byte reply
+bool joybus_gc_keyboard_poll(JoybusPIOInstance instance, uint8_t reply[8]);
 
 GCWheelState __not_in_flash_func(gc_parse_wheel)(GCControllerState state);
 

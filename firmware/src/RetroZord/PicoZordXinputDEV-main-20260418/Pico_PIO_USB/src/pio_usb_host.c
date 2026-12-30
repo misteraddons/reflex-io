@@ -905,6 +905,25 @@ bool pio_usb_host_endpoint_abort_transfer(uint8_t root_idx, uint8_t device_addre
 // Transaction helper
 //--------------------------------------------------------------------+
 
+// Park the edge detector at its end-of-packet wait, where a received packet
+// leaves it, and clear the receive flags while it is stopped. After a
+// transaction that nobody answered it is still looking for a packet: it reads
+// our own next SOF or token and leaves DECODER_TRIGGER set, which restarting the
+// decoder does not clear. The decoder then took an extra bit before SYNC, so the
+// next transaction failed as well, however good its answer. Upstream does the
+// same since pull request 216.
+static void __no_inline_not_in_flash_func(park_receiver)(const pio_port_t *pp) {
+  PIO pio = pp->pio_usb_rx;
+
+  pio_sm_set_enabled(pio, pp->sm_eop, false);
+  pio_sm_restart(pio, pp->sm_eop);
+  pio_sm_exec(pio, pp->sm_eop, pio_encode_jmp(pp->offset_eop));
+  pio->irq = IRQ_RX_ALL_MASK;
+  pio_usb_bus_prepare_receive(pp);
+  // Parks within one detector clock, long before our token has been sent.
+  pio_sm_set_enabled(pio, pp->sm_eop, true);
+}
+
 static int __no_inline_not_in_flash_func(usb_in_transaction)(pio_port_t *pp,
                                                              endpoint_t *ep) {
   int res = 0;
@@ -913,7 +932,7 @@ static int __no_inline_not_in_flash_func(usb_in_transaction)(pio_port_t *pp,
   uint8_t expect_pid = (ep->data_id == 1) ? USB_PID_DATA1 : USB_PID_DATA0;
   uint8_t alternate_pid = (ep->data_id == 1) ? USB_PID_DATA0 : USB_PID_DATA1;
 
-  pio_usb_bus_prepare_receive(pp);
+  park_receiver(pp);
   const uint32_t poll_attempt_us = timer_hw->timerawl;
   const int poll_endpoint_index = poll_diag_endpoint_index(ep);
   if (poll_endpoint_index >= 0) {
@@ -989,7 +1008,7 @@ static int __no_inline_not_in_flash_func(usb_out_transaction)(pio_port_t *pp,
 
   uint16_t const xact_len = pio_usb_ll_get_transaction_len(ep);
 
-  pio_usb_bus_prepare_receive(pp);
+  park_receiver(pp);
   pio_usb_bus_send_token(pp, USB_PID_OUT, ep->dev_addr, ep->ep_num);
   // ensure previous tx complete
   while ((pp->pio_usb_tx->irq & IRQ_TX_COMP_MASK) == 0) {
@@ -1026,7 +1045,7 @@ static int __no_inline_not_in_flash_func(usb_setup_transaction)(
   int res = 0;
 
   // Setup token
-  pio_usb_bus_prepare_receive(pp);
+  park_receiver(pp);
 
   pio_usb_bus_send_token(pp, USB_PID_SETUP, ep->dev_addr, 0);
   // ensure previous tx complete

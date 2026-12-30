@@ -150,6 +150,7 @@ extern volatile uint16_t maple_write_fail;
 extern volatile uint16_t maple_read_ok;
 extern volatile uint16_t maple_read_timeout;
 extern volatile uint16_t maple_bad_frame;
+extern volatile uint16_t maple_checksum_fail;  // Debug: whole frames with a wrong or missing checksum
 extern volatile uint16_t maple_update_calls;
 extern volatile uint16_t maple_bus_busy;
 extern volatile uint16_t maple_dma_words;
@@ -223,9 +224,8 @@ private:
   DreamcastControllerCondition controller;
   DreamcastMouseCondition mouse;
   bool mouse_fresh = false;
-  bool mouse_rx_checksum_valid = false;
   DreamcastKeyboardCondition keyboard;
-  bool keyboard_rx_checksum_valid = false;
+  bool rx_checksum_valid = false;  // of the last frame readPacket() returned
 
   // VMU info for each slot (2 slots per controller)
   VMUInfo vmu_info[2];
@@ -234,9 +234,9 @@ private:
   bool initPio();
   void resetPio();
   bool writePacket(uint8_t cmd, uint8_t recipient, const uint32_t* data, uint8_t len);
-  bool readPacket(uint32_t* data, uint8_t* len, uint32_t timeout_us);
+  bool readPacket(uint32_t* data, uint32_t capacity, uint8_t* len, uint32_t timeout_us);
   bool writeAndRead(uint8_t cmd, uint8_t recipient, const uint32_t* txData, uint8_t txLen,
-                    uint32_t* rxData, uint8_t* rxLen, uint32_t timeout_us);
+                    uint32_t* rxData, uint32_t rxCapacity, uint8_t* rxLen, uint32_t timeout_us);
   uint8_t calculateCrc(const uint32_t* data, uint8_t len);
 
 public:

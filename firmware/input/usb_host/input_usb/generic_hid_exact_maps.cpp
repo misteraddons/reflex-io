@@ -44,10 +44,12 @@ constexpr size_t kGenericHidExactMapCount = 1;
 
 bool keyMatches(const GenericHidExactMapEntry& entry,
                 const HidMappingProfileKey& key) {
+  // interface_number is left out on purpose. TinyUSB counts HID instances over
+  // all devices, so it is 0 only for the first pad plugged in. The descriptor
+  // CRC and report ID identify the pad, as in stablePersonalityMatches().
   return entry.descriptor_crc32 == key.descriptor_crc32 &&
          entry.vid == key.vid && entry.pid == key.pid &&
          entry.bcd_device == key.bcd_device &&
-         entry.interface_number == key.interface_number &&
          entry.report_id == key.report_id;
 }
 

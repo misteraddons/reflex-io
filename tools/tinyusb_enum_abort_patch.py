@@ -12,7 +12,12 @@ This patch makes each such failure end the enumeration through
 reflex_enum_abort(): it queues the failed device's bus for Modern2USB's
 enumeration watchdog (which retries that port), disables a hub port whose
 device is still unaddressed so it cannot answer at address 0 during the next
-enumeration, and calls enum_full_complete().
+enumeration, closes address 0, and calls enum_full_complete().
+
+TinyUSB closes address 0 only once a device has its own address. Left open
+after an earlier failure, PIO-USB's endpoint lookup kept returning that first
+endpoint with the failed device's speed: after a low-speed pad failed, every
+full-speed device (such as a pad's built-in hub) was addressed at low speed.
 
 The bus goes into a queue, not one variable: tuh_task() handles up to 32
 events per call, and an abort lets the next deferred attach start in the
@@ -105,6 +110,9 @@ static void reflex_enum_abort(void) {
                                   reflex_enum_port_disable_complete, 0);
   }
 #endif
+  // Give the address-0 endpoint back: the next device may have another speed.
+  // After the port check, because this also ends an enumeration at address 0.
+  usbh_device_close(dev0_bus->rhport, 0);
   enum_full_complete();
 }
 

@@ -107,6 +107,11 @@ inline AnalogDiagnosticKind analogDiagnosticKindForFrame(
     return AnalogDiagnosticKind::None;
   }
 
+  if (mode == RZORD_MEGADRIVE) {
+    return hasStick && analogDiagnosticTypeEquals(frame, "XE-1AP")
+      ? AnalogDiagnosticKind::Stick : AnalogDiagnosticKind::None;
+  }
+
   if (mode == RZORD_SATURN) {
     if (!hasStick) {
       return AnalogDiagnosticKind::None;
@@ -265,4 +270,23 @@ inline AnalogDiagnosticTarget analogDiagnosticNextStickTarget(
                      : AnalogDiagnosticStick::Main;
   }
   return target;
+}
+
+// One button for controllers without a d-pad: this port's second stick, then
+// the next port from its first stick.
+inline AnalogDiagnosticTarget analogDiagnosticNextViewTarget(
+    DeviceEnum mode, const controller_state_t* frames, uint8_t frameCount,
+    const AnalogDiagnosticTarget& current) {
+  if (current.stick == AnalogDiagnosticStick::Main) {
+    const AnalogDiagnosticTarget second = analogDiagnosticNextStickTarget(
+        mode, frames, frameCount, current);
+    if (analogDiagnosticTargetIsValid(second) &&
+        second.port == current.port &&
+        second.stick == AnalogDiagnosticStick::Aux) {
+      return second;
+    }
+  }
+  AnalogDiagnosticTarget first = current;
+  first.stick = AnalogDiagnosticStick::Main;
+  return analogDiagnosticNextPortTarget(mode, frames, frameCount, first);
 }

@@ -62,21 +62,24 @@ void renderKioskDialog(uint8_t selection) {
   display.print(F("Reset = double tap"));
   display.clearToEOL();
 #else
+  // The same shortcuts as the setup tour's Home Shortcuts page.
   display.setCursor(0, 1);
-  display.print(F("Mode x2 = Quick Menu"));
+  display.print(F("Right x2 = Quick Menu"));
   display.clearToEOL();
   display.setCursor(0, 2);
-  display.print(F("Mode (hold) = Settings"));
+  display.print(F("Hold Right = Settings"));
   display.clearToEOL();
   display.setCursor(0, 3);
-  display.print(F("Reset x2 = Reboot"));
+  display.print(F("Left x2 = Reboot"));
   display.clearToEOL();
   display.setCursor(0, 4);
-#if defined(ENABLE_INPUT_AUTODETECT)
+#if defined(ENABLE_INPUT_ESP32_SPI)
+  display.print(F("Left 3s = Pair BT"));
+#elif defined(ENABLE_INPUT_AUTODETECT)
   #if ADAPT_POLICY_RESET_HOLD_AUTO_OUTPUT
   display.print(F("Left 3s = Auto I/O"));
   #else
-  display.print(F("Reset (hold) = Auto Input"));
+  display.print(F("Left 3s = Auto Input"));
   #endif
 #else
   display.print(F("Input: fixed"));

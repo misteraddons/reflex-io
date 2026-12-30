@@ -1,12 +1,13 @@
-Reflex Adapt Classic2USB - USB drive
-====================================
+Reflex Adapt Classic - USB drive
+================================
 
 This read-only drive comes from the adapter itself.
 
-  Classic2USB Manual.html   The Classic2USB guide from docs.misteraddons.com,
-                            without pictures. It is packed to fit, so open
-                            it in a current browser with JavaScript on. The
-                            online guide is newer when the two differ.
+  Classic2USB Manual.html   The Adapt Classic guide from
+                            docs.misteraddons.com, without pictures. It is
+                            packed to fit, so open it in a current browser
+                            with JavaScript on. The online guide is newer
+                            when the two differ.
   Changelog.txt             What changed in each firmware version.
   config/inputs/           MiSTer controller maps for the input modes that
                             MiSTer cannot map on its own (N64, PlayStation,
@@ -17,7 +18,7 @@ This read-only drive comes from the adapter itself.
   Scripts/Reflex_Adapt/     The MiSTer scripts, in the SD card's own layout:
     install_maps.sh         Copies those maps to /media/fat/config/inputs on
                             a MiSTer, keeping a .bak of any map you changed.
-    remove_maps.sh          Moves every Classic2USB map (yours and the ones
+    remove_maps.sh          Moves every Adapt Classic map (yours and those
                             above) out of /media/fat/config/inputs into a
                             dated folder there, so MiSTer uses its defaults.
     reflex_adapt_manager.sh Self-contained MiSTer Adapt Manager: settings,
@@ -43,7 +44,7 @@ Install Manager on the SD card before updating firmware: the adapter's
 drive disappears during BOOTSEL/reboot. Manager needs MiSTer's Python 3;
 this is not a Windows application. Windows can copy the files to the SD
 card instead. It includes an offline catalog and maps, but downloading a
-new firmware needs Internet unless already cached. Classic2USB firmware
+new firmware needs Internet unless already cached. Adapt Classic firmware
 updates need a published release descriptor and UF2; this drive does not
 invent releases or flash firmware automatically. Console output modes
 (including PS3) have no drive or management serial; use DInput or a MiSTer
@@ -62,14 +63,14 @@ Reflex_Adapt in the Scripts menu after installing the scripts as above, while
 this drive is connected. You can also copy the config folder to the root of
 the SD card.
 
-Clearing your Classic2USB maps
-------------------------------
-remove_maps.sh sets aside every map MiSTer keeps for the Classic2USB (USB
+Clearing your Adapt Classic maps
+--------------------------------
+remove_maps.sh sets aside every map MiSTer keeps for Adapt Classic (USB
 ID 16d0:1460), including ones you made with Define joystick buttons. Run it
 the same way as install_maps.sh; it does not need this drive. Nothing is
 deleted: the maps go to config/inputs/classic2usb_removed_<date>, and moving
 them back undoes it. Run install_maps.sh afterwards to start again from the
-Classic2USB maps. Reload the core either way.
+Adapt Classic maps. Reload the core either way.
 
 Turning the drive off
 ---------------------

@@ -44,6 +44,12 @@ constexpr DeviceQuirk kDeviceQuirks[] = {
     {0x06A3, 0x0255, GENERIC_HID_QUIRK_INCREMENT_DUPLICATE_BUTTONS},
     {0x06A3, 0x0762, GENERIC_HID_QUIRK_INCREMENT_DUPLICATE_BUTTONS},
     {0x06A3, 0x0B6A, GENERIC_HID_QUIRK_INCREMENT_DUPLICATE_BUTTONS},
+
+    // 2600-daptor-d9 carries its auto-detected controller ID in the 8-bit Z
+    // axis (Usage 0x32), which otherwise shifts Rx/Ry onto the wrong stick.
+    {0x04D8, 0xF6EB, GENERIC_HID_QUIRK_SKIP_USAGE_Z},
+    // The same adapter on the maker's alternate "2600=daptor" firmware.
+    {0x04D8, 0xEDD9, GENERIC_HID_QUIRK_SKIP_USAGE_Z},
 };
 
 uint8_t buttonNamespace(const HidDecodedField& field) {
@@ -183,6 +189,20 @@ void genericHidApplyLayoutQuirks(
   }
   if ((context.flags & GENERIC_HID_QUIRK_INCREMENT_DUPLICATE_AXES) != 0) {
     incrementDuplicateAxes(layout);
+  }
+  if ((context.flags & GENERIC_HID_QUIRK_SKIP_USAGE_Z) != 0) {
+    uint8_t writeIndex = 0;
+    for (uint8_t index = 0; index < layout.axis_count; ++index) {
+      const HidDecodedField& field = layout.axes[index];
+      if (field.usage_page == 0x01 && field.usage == 0x32) {
+        continue;
+      }
+      if (writeIndex != index) {
+        layout.axes[writeIndex] = field;
+      }
+      ++writeIndex;
+    }
+    layout.axis_count = writeIndex;
   }
 }
 

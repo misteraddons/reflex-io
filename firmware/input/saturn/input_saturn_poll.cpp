@@ -115,6 +115,12 @@ bool __not_in_flash_func(RZInputSaturn::poll)() {
     const input_saturn_config_t &wiring = input_saturn_config[port];
     uint8_t base = 0;
     for (uint8_t previous = 0; previous < port; ++previous) base += portSlotCapacity[previous];
+    if (getInternalMode() == 1 && base < MAX_USB_OUT && !lastTapPorts[port] &&
+        serviceXe1ap(port, base)) {
+      total_reserved_slots += portSlotCapacity[port];
+      input_saturn_debug_update_port(port, 0, 0, 0, portSlotCapacity[port]);
+      continue;
+    }
     bool nativeProbe = false;
 #ifdef ENABLE_EXPERIMENTAL_CONSOLE_MOUSE
     const uint32_t idlePins = gpio_get_all();
@@ -175,6 +181,9 @@ bool __not_in_flash_func(RZInputSaturn::poll)() {
       slotBase += reservedSlots;
       continue;
     }
+
+    const bool analogPad = xe1ap_port[port].active;
+    if (analogPad) publishXe1ap(port, slotBase);
 
     for (uint8_t c = 0; c < activeSlots; ++c) {
       uint8_t i = slotBase + c;
@@ -518,7 +527,7 @@ bool __not_in_flash_func(RZInputSaturn::poll)() {
       }
     }
 
-    for (uint8_t stale = activeSlots; stale < reservedSlots; ++stale) {
+    for (uint8_t stale = analogPad ? 1 : activeSlots; stale < reservedSlots; ++stale) {
       uint8_t i = slotBase + stale;
       if (dtype[i] != SAT_DEVICE_NONE) {
         uint32_t now_ms = millis();

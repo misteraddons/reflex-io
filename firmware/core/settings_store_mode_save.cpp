@@ -145,7 +145,10 @@ void applySavedModeRuntimeState(
   const AutoDetectProbeStage resolvedProbeStage = autoDetectProbeStage;
 
   savedDeviceMode = selection.persistedInputMode;
-  setInputAutoDetectModeActive(isPersistedAutoDetectMode(savedDeviceMode));
+  // Keeping the running input keeps Auto scanning or paused as it was.
+  if (selection.newInputMode != deviceMode) {
+    setInputAutoDetectModeActive(isPersistedAutoDetectMode(savedDeviceMode));
+  }
   configuredOutputMode = selection.newOutputMode;
   if (preserveLiveOutputInSession) {
     outputMode = resolvedOutputMode;

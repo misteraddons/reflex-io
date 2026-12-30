@@ -51,3 +51,7 @@ extern bool idleBlankActive;
 // the aggregate query below calls back into those features.
 bool menuScreensOwnControllerInput();
 bool menuOwnsControllerInput();
+#if ADAPT_ARCADE_PLAYER_COUNT > 1
+// Both queries are about the current player (features/usb2db15/usb2db15_players.h).
+bool menuOwnsPlayerInput(uint8_t player);
+#endif

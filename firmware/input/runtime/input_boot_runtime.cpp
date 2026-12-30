@@ -205,7 +205,9 @@ void restoreChainedAutoInputModeFromScratchRegisters() {
       chainedMode < RZORD_LAST &&
       chainedMode != RZORD_AUTODETECT) {
     deviceMode = chainedMode;
-    setInputAutoDetectModeActive(savedDeviceMode == RZORD_AUTODETECT);
+    setInputAutoDetectModeActive(
+        savedDeviceMode == RZORD_AUTODETECT &&
+        scratchSource != kAutoInputResolveSourceAssistedHotSwap);
     recordInputAutoResolve((uint8_t)chainedMode, 3, detectedPort);
     if (detectedPort != 0xFF) {
       input_autodetect_last_port = detectedPort;

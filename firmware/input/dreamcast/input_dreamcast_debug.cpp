@@ -200,6 +200,8 @@ void RZInputDreamcast::printSerialDebug(uint32_t now) {
   dcdbg.print(maple_read_timeout);
   dcdbg.print(F(" BF "));
   dcdbg.print(maple_bad_frame);
+  dcdbg.print(F(" CS "));
+  dcdbg.print(maple_checksum_fail);
   dcdbg.print(F(" B "));
   dcdbg.print(maple_bus_busy);
   dcdbg.print(F(" G "));
@@ -451,6 +453,8 @@ void RZInputDreamcast::printDiagnostics(Print& out) {
   out.print(maple_read_timeout);
   out.print(F(" BAD="));
   out.print(maple_bad_frame);
+  out.print(F(" CHECKSUM="));
+  out.print(maple_checksum_fail);
   out.print(F(" BUSY="));
   out.print(maple_bus_busy);
   out.print(F(" GPIO="));

@@ -66,36 +66,26 @@ bool bluetoothOutputOwnsNavigationHold() {
 bool navigationLongReleasePending = false;
 
 #ifdef ENABLE_INPUT_ESP32_SPI
-bool parseBondIndex(char* text, uint8_t* index) {
-  text = serialSkipSpaces(text);
-  if (text[0] < '0' || text[0] > '7' ||
-      !serialTextEqualsExact(text + 1, "")) {
+bool takeBondIndex(char*& text, uint8_t* index) {
+  uint32_t value = 0;
+  if (!serialParseUint32Token(text, &value) ||
+      value >= ESP32_SPI_BRIDGE_ALL_BONDS) {
     return false;
   }
-  *index = static_cast<uint8_t>(text[0] - '0');
+  *index = static_cast<uint8_t>(value);
   return true;
+}
+
+bool parseBondIndex(char* text, uint8_t* index) {
+  return takeBondIndex(text, index) && *text == '\0';
 }
 
 bool parseBondIndexAndConfirmation(char* text, uint8_t* index,
                                    bool* confirmationMissing) {
   *confirmationMissing = false;
-  text = serialSkipSpaces(text);
-  if (text[0] < '0' || text[0] > '7') {
-    return false;
-  }
-  if (text[1] != '\0' && text[1] != ' ' && text[1] != '\t') {
-    return false;
-  }
-  char* confirmation = serialSkipSpaces(text + 1);
-  if (*confirmation == '\0') {
-    *confirmationMissing = true;
-    return false;
-  }
-  if (!serialTextEqualsExact(confirmation, "CONFIRM")) {
-    return false;
-  }
-  *index = static_cast<uint8_t>(text[0] - '0');
-  return true;
+  if (!takeBondIndex(text, index)) return false;
+  *confirmationMissing = *text == '\0';
+  return serialTextEqualsExact(text, "CONFIRM");
 }
 #endif
 
@@ -968,7 +958,7 @@ void bluetoothAppendSerialHelp(Print& out) {
 #ifdef ENABLE_USB_BT_HCI
   out.print(F(",BT,BT STATUS,BT PAIR,BT CANCEL,BT FORGET [ALL] CONFIRM,BT BONDS,BT LE,BT LESTOP,BT LECONNECT,BT CONNECT <ADDR|LAST|N>"));
 #elif defined(ENABLE_INPUT_ESP32_SPI)
-  out.print(F(",BT,BT STATUS,BT PAIR,BT CANCEL,BT BONDS,BT SELECT <0-7>,BT RECONNECT [0-7],BT FORGET <0-7> CONFIRM,BT FORGET ALL CONFIRM,BT OUTPUT STATUS,BT OUTPUT FORGET CONFIRM"));
+  out.print(F(",BT,BT STATUS,BT PAIR,BT CANCEL,BT BONDS,BT SELECT <0-31>,BT RECONNECT [0-31],BT FORGET <0-31> CONFIRM,BT FORGET ALL CONFIRM,BT OUTPUT STATUS,BT OUTPUT FORGET CONFIRM"));
 #if defined(ADAPT_CAP_OUTPUT_TRANSPORT_SELECTION)
   out.print(F(",BT OUTPUT TEST [MS],BT OUTPUT FRAME <BUTTONS> <LX> <LY> <RX> <RY> <L2> <R2> [MS],BT OUTPUT NEUTRAL [MS],BT OUTPUT FRAME STATUS,BT OUTPUT CLEAR"));
 #if defined(ENABLE_EXPERIMENTAL_MODERN2USB_BT_OUTPUT)

@@ -114,6 +114,7 @@ uint32_t outputModeRemoteWakeButtons(outputMode_t mode) {
     case OUTPUT_XINPUT:
     case OUTPUT_XINPUT2P:
     case OUTPUT_KEYBOARD:
+    case OUTPUT_ROTARY_MOUSE:  // KB+Mouse on Classic
       return UINT32_MAX;
     case OUTPUT_PS3:
     case OUTPUT_PS4:

@@ -61,6 +61,8 @@ private:
                                   const uint8_t (&logical_left)[MAX_USB_OUT],
                                   const uint8_t (&logical_right)[MAX_USB_OUT]);
   void buildAggregateFrames(controller_state_t (&aggregate)[MAX_USB_OUT]) const;
+  void joinJoyconHalves(controller_state_t (&aggregate)[MAX_USB_OUT],
+                        const Esp32SpiRuntimeStatus& bluetoothStatus);
 };
 
 #endif

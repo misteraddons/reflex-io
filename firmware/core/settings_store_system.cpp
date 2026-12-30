@@ -292,7 +292,7 @@ bool saveButtonRemaps() {
     uint8_t staged[REMAP_MAX_BUTTONS];
     memcpy(staged, active_remaps, sizeof(staged));
     readRemapsForPair(deviceMode, configuredOutputMode, active_remaps);
-    return usbDeviceMappingWriteForPlayer(player, configuredOutputMode, staged);
+    return usbDeviceMappingWriteForPlayer(player, remapPairOutputFor(configuredOutputMode), staged);
   }
 #endif
   // Remaps belong to the current input+output pair.

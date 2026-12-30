@@ -26,6 +26,7 @@
 #include "settings_registry.h"
 #include "settings_store.h"
 #include "../features/feature_module.h"
+#include "../input/autodetect/input_autodetect_runtime.h"
 #include "../input/mixed/input_mixed_runtime_state.h"
 #include "../input/runtime/input_frame_runtime.h"
 #include "../input/runtime/input_module_runtime.h"
@@ -63,6 +64,8 @@
 #include "../input/snes/input_snes_runtime_state.h"
 // Raw HVC-051 reads for serial FCNET (input/snes/input_snes_famicom_network.cpp).
 void printFamicomNetworkRawDump(Print& out);
+// Raw keyboard matrix for serial FCKBD (input/snes/input_snes_famicom_keyboard.cpp).
+void printFamicomKeyboardRawDump(Print& out);
 #endif
 
 #ifdef ENABLE_INPUT_PSX
@@ -2002,6 +2005,7 @@ bool handleSerialSetCommandImpl(char* text, Print& out) {
       out.print(result.stored);
       out.println(F(" REBOOT=1"));
       delay(100);
+      keepLatchedInputForReboot();
       reboot();
       return true;
     }
@@ -2143,6 +2147,7 @@ bool handleSerialSetCommandImpl(char* text, Print& out) {
     out.println();
     if (outputRebootNow) {
       delay(100);
+      keepLatchedInputForReboot();
       reboot();
     }
     return true;
@@ -2341,6 +2346,10 @@ bool handleSerialStateCommand(const char* command, Print& out) {
   }
   if (serialTokenEquals(command, "FCNET")) {
     printFamicomNetworkRawDump(out);
+    return true;
+  }
+  if (serialTokenEquals(command, "FCKBD")) {
+    printFamicomKeyboardRawDump(out);
     return true;
   }
 #endif

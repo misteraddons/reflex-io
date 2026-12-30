@@ -30,7 +30,11 @@ static volatile uint8_t g_tx_debug_idx = 0;
 static void donor_jvs_uart_rx_irq(void) {
   uart_hw_t* const hw = uart_get_hw(kDonorJvsUart);
   while ((hw->fr & UART_UARTFR_RXFE_BITS) == 0) {
-    donor_jvs_rx_ring_push(&g_rx_ring, (uint16_t)hw->dr);
+    const uint16_t word = (uint16_t)hw->dr;
+    // The pull-up holds RX high while the driver is on. With the wires swapped
+    // that reads as a break after every request, which no board sent.
+    if (g_inverted && ((word >> 8) & DONOR_JVS_RX_BREAK) != 0) continue;
+    donor_jvs_rx_ring_push(&g_rx_ring, word);
   }
   if ((hw->rsr & UART_UARTRSR_OE_BITS) != 0) {
     g_rx_ring.lost = 1;
@@ -42,13 +46,20 @@ void donor_jvs_uart_set_startup_polarity(bool inverted) {
   g_inverted = inverted;
 }
 
+void donor_jvs_uart_set_polarity(bool inverted) {
+  g_inverted = inverted;
+  const unsigned polarity = inverted ? GPIO_OVERRIDE_INVERT : GPIO_OVERRIDE_NORMAL;
+  gpio_set_outover(JVS_TX_PIN, polarity);
+  gpio_set_inover(JVS_RX_PIN, polarity);
+}
+
+bool donor_jvs_uart_is_inverted(void) { return g_inverted; }
+
 void donor_jvs_uart_init(void) {
   uart_init(kDonorJvsUart, JVS_BAUD_RATE);
   gpio_set_function(JVS_TX_PIN, GPIO_FUNC_UART);
   gpio_set_function(JVS_RX_PIN, GPIO_FUNC_UART);
-  const unsigned polarity = g_inverted ? GPIO_OVERRIDE_INVERT : GPIO_OVERRIDE_NORMAL;
-  gpio_set_outover(JVS_TX_PIN, polarity);
-  gpio_set_inover(JVS_RX_PIN, polarity);
+  donor_jvs_uart_set_polarity(g_inverted);
   gpio_pull_up(JVS_RX_PIN);
 
   gpio_init(JVS_DE_PIN);
@@ -103,13 +114,19 @@ bool donor_jvs_uart_readable(void) {
   return donor_jvs_rx_ring_count(&g_rx_ring) != 0;
 }
 
+// Every intact byte counts as received, also one drained because it came too
+// late, so a count of 0 means that the board really sent nothing.
+static void donor_jvs_uart_note_rx(uint16_t word) {
+  g_rx_debug[g_rx_debug_idx] = (uint8_t)word;
+  g_rx_debug_idx = (uint8_t)((g_rx_debug_idx + 1) & 7);
+  if (((word >> 8) & DONOR_JVS_RX_ERROR_MASK) == 0) ++g_rx_count;
+}
+
 bool donor_jvs_uart_read_entry(uint16_t* word) {
   if (!donor_jvs_rx_ring_pop(&g_rx_ring, word)) {
     return false;
   }
-  g_rx_debug[g_rx_debug_idx] = (uint8_t)*word;
-  g_rx_debug_idx = (uint8_t)((g_rx_debug_idx + 1) & 7);
-  ++g_rx_count;
+  donor_jvs_uart_note_rx(*word);
   return true;
 }
 
@@ -121,8 +138,7 @@ uint8_t donor_jvs_uart_read(void) {
 void donor_jvs_uart_drain_rx(void) {
   uint16_t word = 0;
   while (donor_jvs_rx_ring_pop(&g_rx_ring, &word)) {
-    g_rx_debug[g_rx_debug_idx] = (uint8_t)word;
-    g_rx_debug_idx = (uint8_t)((g_rx_debug_idx + 1) & 7);
+    donor_jvs_uart_note_rx(word);
     ++g_drain_count;
   }
 }

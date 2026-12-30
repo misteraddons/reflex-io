@@ -991,10 +991,8 @@ const char* getRemapButtonName(DeviceEnum mode, uint8_t index) {
     default:
       break;
   }
-  if (index < REMAP_MAX_BUTTONS) {
-    return remap_button_names[index];
-  }
-  return "?";
+  const uint8_t slot = getRemapButtonSlot(mode, index);
+  return slot < REMAP_MAX_BUTTONS ? remap_button_names[slot] : "?";
 }
 
 const char* getRemapButtonNameForSlot(DeviceEnum mode, uint8_t button_slot) {

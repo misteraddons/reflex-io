@@ -174,6 +174,7 @@ enum TurboInputMode : uint8_t {
   TURBO_MODE_INTV,
   TURBO_MODE_COLECOVISION,
   TURBO_MODE_CDI,
+  TURBO_MODE_JVS,
 };
 
 inline const TurboButtonConfig& getTurboButtonConfig(TurboInputMode mode) {
@@ -201,8 +202,10 @@ inline const TurboButtonConfig& getTurboButtonConfig(TurboInputMode mode) {
     { 11, {0,1,2,4,5,10,6,7,9,11,8}, {"Top","Left","Right","1","3","5","7","9","Clear","0","Enter"} },
     { 12, {0,1,2,3,4,5,10,6,7,9,11,8}, {"L Fire","R Fire","SA 3","SA 4","1","3","5","7","9","*","0","#"} },
     { 2, {0,1,0,0,0,0,0,0,0,0}, {"1","2","","","","","","","",""} },
+    // Cabinet order, as in kJvsRemapSlots.
+    { 12, {2,3,5,4,0,1,7,6,10,11,8,9}, {"P1","P2","P3","P4","K1","K2","K3","K4","Push9","Push10","Start","Coin"} },
   };
-  static_assert(sizeof(configs) / sizeof(configs[0]) == TURBO_MODE_CDI + 1,
+  static_assert(sizeof(configs) / sizeof(configs[0]) == TURBO_MODE_JVS + 1,
                 "TurboButtonConfig array must match TurboInputMode enum count");
   return configs[mode];
 }
@@ -261,6 +264,8 @@ public:
   TurboRate getButtonRate(TurboButton btn);
   bool hasAnyEnabled();
   void updateRawButtons(uint8_t device, uint32_t current_buttons);
+  // The player's controller is gone: end its presses and latches.
+  void releasePlayer(uint8_t device);
   bool isHoldingTurboButton(uint8_t device);
   uint32_t getRawHeldButtons(uint8_t device);
   uint16_t getEnabledButtonsMask();

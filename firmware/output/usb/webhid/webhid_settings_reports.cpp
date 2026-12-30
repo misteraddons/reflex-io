@@ -10,6 +10,7 @@
 #include "../../../core/firmware_support.h"
 #include "../../../core/settings_store.h"
 #include "../../../core/turbo.h"
+#include "../../../input/autodetect/input_autodetect_runtime.h"
 #include "../../../input/psx/input_psx_guncon_runtime_state.h"
 #include "../../../menu/menu_display_state.h"
 #include "../../../menu/menu_mode_state.h"
@@ -42,6 +43,15 @@ void requestOledHomeClearRedraw() {
   needsU8g2Clear = true;
   padDisplayNeedsRedraw = true;
 #endif
+}
+
+// Restarts, because the host reads the changed USB device only when it starts.
+void restartForHost(bool inputUnchanged = true) {
+  if (!prepareForFirmwareReset()) return;
+  markIntentionalReset();
+  watchdog_enable(100, false);
+  if (inputUnchanged) keepLatchedInputForReboot();
+  while (1) {}
 }
 
 }  // namespace
@@ -326,11 +336,7 @@ void webhid_write_settings_report(const uint8_t* buffer, uint16_t bufsize) {
       saveSystemSettingByte(SettingId::WinOutput, value);
       menu_win_output = value;
       if (windowsOutputDescriptorChanged) {
-        if (prepareForFirmwareReset()) {
-          markIntentionalReset();
-          watchdog_enable(100, false);
-          while (1) {}
-        }
+        restartForHost();
       }
       }
       break;
@@ -369,11 +375,7 @@ void webhid_write_settings_report(const uint8_t* buffer, uint16_t bufsize) {
       saveClassicDualMergeEnabledForMode(deviceMode, newValue != 0);
       if (descriptorChanged) {
         menu_usb_descriptor_reboot_required = 1;
-        if (prepareForFirmwareReset()) {
-          markIntentionalReset();
-          watchdog_enable(100, false);
-          while (1) {}
-        }
+        restartForHost();
       }
       menu_classic_dual_merge = newValue;
       classic_dual_merge_enabled = menu_classic_dual_merge != 0;
@@ -444,11 +446,7 @@ void webhid_write_settings_report(const uint8_t* buffer, uint16_t bufsize) {
         saveSystemSettingByte(SettingId::MisterOutput, value);
         menu_mister_output = value;
         if (misterOutputDescriptorChanged) {
-          if (prepareForFirmwareReset()) {
-            markIntentionalReset();
-            watchdog_enable(100, false);
-            while (1) {}
-          }
+          restartForHost();
         }
       }
       break;
@@ -480,17 +478,13 @@ void webhid_write_settings_report(const uint8_t* buffer, uint16_t bufsize) {
       globalSettings.configured_output_mode = (uint8_t)newOutputMode;
       writeGlobalSettings(globalSettings);
 
+      const bool inputUnchanged = newInputMode == savedDeviceMode;
       savedDeviceMode = newInputMode;
       configuredOutputMode = newOutputMode;
       outputMode = sanitizeRuntimeOutputMode(configuredOutputMode);
       autoDetectState = AUTO_STATE_IDLE;
       auto_detect_clear_scratch_state();
-
-      if (prepareForFirmwareReset()) {
-        markIntentionalReset();
-        watchdog_enable(100, false);
-        while (1) {}
-      }
+      restartForHost(inputUnchanged);
       break;
     }
   }

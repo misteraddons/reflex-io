@@ -4,6 +4,9 @@
 
 inline bool productMenuPageActive() { return modern2UsbMenuPageActive(); }
 inline void closeProductMenuPage() { closeModern2UsbMenuPage(); }
+inline bool finishProductMenuPageForHold(bool save, bool& rebootRequired) {
+  return finishModern2UsbMenuPageForHold(save, rebootRequired);
+}
 inline bool handleProductMenuPage(const MenuControllerInput& ctrl,
                                   bool navigate, bool change,
                                   uint8_t selected, uint8_t scroll,

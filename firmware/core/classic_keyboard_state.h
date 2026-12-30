@@ -3,7 +3,7 @@
 #include <stdint.h>
 #include <string.h>
 
-// Keys held on a native classic keyboard (the Dreamcast keyboard), per
+// Keys held on a native classic keyboard (Dreamcast, Famicom or GameCube), per
 // physical input slot, in HID boot-keyboard form: modifier bits and up to six
 // usage codes. Kept outside controller_state_t so pads pay no RAM for it.
 // Keyboard output and the keyboard half of KB+Mouse send these keys as they
@@ -14,6 +14,12 @@
 extern "C++" {
 
 constexpr uint8_t kClassicKeyboardPorts = 2;
+
+// The controller type names whose keys live here.
+inline bool isClassicKeyboardTypeName(const char* name) {
+  return strcmp(name, "DC Keyboard") == 0 || strcmp(name, "FC Keyboard") == 0 ||
+         strcmp(name, "GC Keyboard") == 0;
+}
 
 struct ClassicKeyboardKeys {
   uint8_t modifiers;

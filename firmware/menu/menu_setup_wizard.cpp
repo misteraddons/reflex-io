@@ -70,7 +70,7 @@ const char* const kIdleTimerLabels[] = {
 const char* const kIdleActionLabels[] = {
   "Screensaver", "Dim screen", "Blank screen"};
 const char* const kOffOnLabels[] = {"Off", "On"};
-const char* const kWelcomeLabels[] = {"Guided setup", "Skip"};
+const char* const kWelcomeLabels[] = {"Guided Setup", "Skip"};
 const char* const kFinishLabels[] = {"Save and finish", "Change something"};
 
 const char* optionLabel(Step step, uint8_t index) {
@@ -233,21 +233,17 @@ void renderTour() {
   }
   const char* prompts[] = {"Tap LEFT to scroll", "Tap RIGHT to toggle",
                           "Hold LEFT to cancel", "Hold RIGHT to save",
-                          "Hold BOTH: defaults", "Home shortcuts", "Button tour complete"};
+                          "Hold BOTH: defaults", "Home Shortcuts", "Button Tour Complete"};
   if (tour.lesson == HomeShortcuts) {
     printCenteredMenuTitle(display, prompts[HomeShortcuts]);
 #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
     printRow(1, "Tap LEFT   Game setup");
-    printRow(2, "Tap RIGHT  Quick menu");
+    printRow(2, "Tap RIGHT  Quick Menu");
     printRow(3, "Hold BOTH 3s");
     printRow(4, "  Remap buttons");
 #else
     printRow(1, "Tap LEFT   Restart");
-#if ADAPT_POLICY_QUICK_SELECTED_CONTROLLER
-    printRow(2, "Tap RIGHT  Players");
-#else
-    printRow(2, "Tap RIGHT  Quick menu");
-#endif
+    printRow(2, "Tap RIGHT  Quick Menu");
 #if defined(ENABLE_INPUT_ESP32_SPI)
     printRow(3, "Hold LEFT 3s");
     printRow(4, "  Bluetooth pairing");
@@ -272,10 +268,10 @@ void renderTour() {
     printTourAction(6, "Skip keeps settings", false);
     return;
   }
-  printCenteredMenuTitle(display, "Button tour");
+  printCenteredMenuTitle(display, "Button Tour");
   printRow(1, prompts[tour.lesson]);
   printRow(2, tour.lesson == Save ? "No changes needed" : "Fake settings only");
-  const char* names[] = {"Demo lights", "Demo sound", "Demo option"};
+  const char* names[] = {"Demo Lights", "Demo Sound", "Demo Option"};
   char line[22];
   for (uint8_t i = 0; i < 3; ++i) {
     snprintf(line, sizeof(line), "%c%s: %s", tour.cursor == i ? kMenuCursorMark : ' ',
@@ -294,7 +290,7 @@ void renderWizard(bool pad) {
   if (wizard.step == StepWelcome) {
     snprintf(line, sizeof(line), "Welcome");
   } else if (wizard.step == StepFinish) {
-    snprintf(line, sizeof(line), "All set");
+    snprintf(line, sizeof(line), "All Set");
   } else {
     snprintf(line, sizeof(line), "Setup %u/%u",
              (unsigned)stepNumber(wizard, config), (unsigned)stepTotal(wizard, config));

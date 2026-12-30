@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../../core/controller_axis_roles.h"
+
 inline void map_gcwiiu_output(uint8_t gcindex, uint8_t port) {
   if (!gcwiiu_initialized) {
     _gcwiiu.port[gcindex] = _default_gcwiiu;
@@ -35,13 +37,15 @@ inline void map_gcwiiu_output(uint8_t gcindex, uint8_t port) {
   _gcwiiu.port[gcindex].x = (faceButtons & INPUT_X) != 0;
   _gcwiiu.port[gcindex].y = (faceButtons & INPUT_Y) != 0;
 
-  bool native_gc_input = false;
+  // A GameCube pad on its own port, or on a USB adapter.
+  bool native_gc_input = std::strcmp(frame.controller_type_name, "GameCube") == 0;
 #ifdef ENABLE_INPUT_GAMECUBE
-  native_gc_input = (deviceMode == RZORD_GAMECUBE);
+  native_gc_input = native_gc_input || deviceMode == RZORD_GAMECUBE;
 #endif
-  const uint8_t gc_z = native_gc_input ? frame.SELECT : frame.R1;
-  const uint8_t gc_l = native_gc_input ? frame.L1 : (isN64ZCombined() ? (frame.L1 || frame.L2) : frame.L2);
-  const uint8_t gc_r = native_gc_input ? frame.R1 : output_n64_c_backing_r2(frame);
+  // A GameCube pad's Z arrives on R1; a remap onto Z arrives on Select.
+  const uint8_t gc_z = frame.R1 || (native_gc_input && frame.SELECT);
+  const uint8_t gc_l = isN64ZCombined() ? (frame.L1 || frame.L2) : frame.L2;
+  const uint8_t gc_r = output_n64_c_backing_r2(frame);
 
   _gcwiiu.port[gcindex].z = gc_z;
   _gcwiiu.port[gcindex].l = gc_l;
@@ -52,6 +56,27 @@ inline void map_gcwiiu_output(uint8_t gcindex, uint8_t port) {
   int8_t ly = convertAnalogPrecision(frame.LY, input_precision, output_precision);
   int8_t rx = convertAnalogPrecision(frame.RX, input_precision, output_precision);
   int8_t ry = convertAnalogPrecision(frame.RY, input_precision, output_precision);
+
+  const uint8_t effective_dpad_mode = effective_dpad_mode_for_sticks(
+    controllerDpadMode(frame, dpad_mode),
+    frame.HAS_ANALOG_STICK_MAIN,
+    frame.HAS_ANALOG_STICK_AUX);
+  if (effective_dpad_mode == DPAD_MODE_LEFT_STICK || effective_dpad_mode == DPAD_MODE_RIGHT_STICK) {
+    // Opposed directions cancel, as they do on the hat.
+    const int8_t dpad_x = 127 * (frame.PAD_R - frame.PAD_L);
+    const int8_t dpad_y = 127 * (frame.PAD_D - frame.PAD_U);
+    if (effective_dpad_mode == DPAD_MODE_LEFT_STICK) {
+      lx = dpad_x;
+      ly = dpad_y;
+    } else {
+      rx = dpad_x;
+      ry = dpad_y;
+    }
+    _gcwiiu.port[gcindex].hat_u = 0;
+    _gcwiiu.port[gcindex].hat_d = 0;
+    _gcwiiu.port[gcindex].hat_l = 0;
+    _gcwiiu.port[gcindex].hat_r = 0;
+  }
 
   if (stick_invert & 0x01) ly = -ly;
   if (stick_invert & 0x02) ry = -ry;
@@ -64,8 +89,9 @@ inline void map_gcwiiu_output(uint8_t gcindex, uint8_t port) {
   if (frame.HAS_ANALOG_TRIGGERS) {
     _gcwiiu.port[gcindex].lt = frame.ANALOG_L2;
     _gcwiiu.port[gcindex].rt = frame.ANALOG_R2;
-    _gcwiiu.port[gcindex].l = gc_l | (frame.ANALOG_L2 > 100);
-    _gcwiiu.port[gcindex].r = gc_r | (frame.ANALOG_R2 > 100);
+    // A GameCube pad's L and R click only at the end of their travel.
+    _gcwiiu.port[gcindex].l = gc_l | (!native_gc_input && frame.ANALOG_L2 > 100);
+    _gcwiiu.port[gcindex].r = gc_r | (!native_gc_input && frame.ANALOG_R2 > 100);
   } else {
     _gcwiiu.port[gcindex].lt = gc_l ? 0xff : 0x00;
     _gcwiiu.port[gcindex].rt = gc_r ? 0xff : 0x00;

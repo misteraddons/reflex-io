@@ -364,9 +364,6 @@ void QuickConfigMenu::buildHotkeyItems() {
   hotkey_items[hotkey_count++] = QCI_START_LEFT;
   hotkey_items[hotkey_count++] = QCI_START_RIGHT;
   hotkey_items[hotkey_count++] = QCI_START_UP;
-  hotkey_items[hotkey_count++] = QCI_JVS_MENU_HOLD;
-  hotkey_items[hotkey_count++] = QCI_JVS_HOME_HOTKEY;
-  hotkey_items[hotkey_count++] = QCI_JVS_HOLD_START;
   return;
 #endif
   if (menuModeUsesBasicKeypadQuickConfig(temp_input_mode)) {
@@ -918,9 +915,9 @@ const char* QuickConfigMenu::getItemName(QuickConfigItem item) {
       return !mousePageActive() ? "Analog" : "Buttons";
     case QCI_MOUSE_WHEEL: return "Wheel";
     case QCI_MOUSE_GAIN: return "Gain";
-    case QCI_MOUSE_LEFT: return "Left click";
-    case QCI_MOUSE_MIDDLE: return "Middle click";
-    case QCI_MOUSE_RIGHT: return "Right click";
+    case QCI_MOUSE_LEFT: return "Left Click";
+    case QCI_MOUSE_MIDDLE: return "Middle Click";
+    case QCI_MOUSE_RIGHT: return "Right Click";
     case QCI_MOUSE_BUTTON4: return "Button 4";
     case QCI_MOUSE_BUTTON5: return "Button 5";
     case QCI_HOTKEYS_MENU: return "Hotkeys";
@@ -934,13 +931,13 @@ const char* QuickConfigMenu::getItemName(QuickConfigItem item) {
       if (temp_input_mode == RZORD_DREAMCAST && isLiveInputSelection() &&
           controllerFrameIsDreamcastTwinStick(selectedControllerFrame()) &&
           dreamcastTwinStickOutputSupportsRouting(quickConfigResolvedOutputMode(temp_output_mode))) {
-        return "D-Pad 1";
+        return "DPad 1";
       }
 #endif
       return "DPad";
       #endif
 #ifdef ENABLE_INPUT_DREAMCAST
-    case QCI_DPAD2_MODE: return "D-Pad 2";
+    case QCI_DPAD2_MODE: return "DPad 2";
 #endif
     case QCI_SOCD: return "SOCD";
     case QCI_STICK_INVERT: return "Stick Inv";
@@ -952,9 +949,6 @@ const char* QuickConfigMenu::getItemName(QuickConfigItem item) {
 #else
       return "Triggers";
 #endif
-    case QCI_JVS_MENU_HOLD: return "Menu Hold";
-    case QCI_JVS_HOME_HOTKEY: return "Down+Start";
-    case QCI_JVS_HOLD_START: return "Hold Start";
     case QCI_SWITCH_RTRIG_STICK:
 #if defined(ADAPT_CAP_JVS_INPUT_STATUS)
       return "Pedals to RStick";
@@ -1156,26 +1150,6 @@ const char* QuickConfigMenu::getItemValue(QuickConfigItem item) {
         case RUMBLE_MODE_MAX: return "Max";
         default: return "?";
       }
-    case QCI_JVS_MENU_HOLD: {
-      static const char* const names[] = {"1.0s", "1.0s", "1.0s", "1.5s", "2.0s", "2.5s", "3.0s"};
-#if defined(ADAPT_CAP_JVS_INPUT_STATUS)
-      return names[temp_jvs_menu_hold <= 6 ? temp_jvs_menu_hold : 2];
-#else
-      return names[2];
-#endif
-    }
-    case QCI_JVS_HOME_HOTKEY:
-#if defined(ADAPT_CAP_JVS_INPUT_STATUS)
-      return temp_jvs_home_hotkey ? "OSD" : "Off";
-#else
-      return "Off";
-#endif
-    case QCI_JVS_HOLD_START:
-#if defined(ADAPT_CAP_JVS_INPUT_STATUS)
-      return temp_jvs_hold_start ? "OSD" : "Off";
-#else
-      return "Off";
-#endif
     case QCI_TRIGGERS:
       switch (temp_triggers) {
         case TRIGGER_MODE_DIGITAL: return "Digital";
@@ -1232,6 +1206,8 @@ const char* QuickConfigMenu::getItemValue(QuickConfigItem item) {
         case NES_DEVICE_POWERPAD: return "PowerPad";
         case NES_DEVICE_VAUS_NES: return "Vaus NES";
         case NES_DEVICE_VAUS_FAMICOM: return "Vaus FC";
+        case NES_DEVICE_FAMICOM_KEYBOARD: return "Keyboard";
+        case NES_DEVICE_HYPER_SHOT: return "HyperShot";
         default: return "Pad";
       }
     case QCI_CLASSIC_DUAL_MERGE:
@@ -1304,10 +1280,7 @@ const char* QuickConfigMenu::getItemValue(QuickConfigItem item) {
 bool QuickConfigMenu::isDirectlyEditable(QuickConfigItem item) {
   switch (item) {
     case QCI_START_LEFT: case QCI_START_RIGHT: case QCI_START_UP:
-    case QCI_START_DOWN:
-    case QCI_JVS_MENU_HOLD:
-    case QCI_JVS_HOME_HOTKEY:
-    case QCI_JVS_HOLD_START: return true;
+    case QCI_START_DOWN: return true;
 #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
     case QCI_USB2DB15_ACTIVATION:
     case QCI_USB2DB15_AUTO_SHOOT:
@@ -1403,9 +1376,6 @@ bool QuickConfigMenu::needsSubmenu(QuickConfigItem item) {
 #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
     case QCI_USB2DB15_ACTIVATION:
     case QCI_USB2DB15_AUTO_SHOOT:
-#endif
-#if defined(ADAPT_CAP_JVS_INPUT_STATUS)
-    case QCI_JVS_MENU_HOLD:
 #endif
       return true;
     // These offer fewer values on some pads and outputs, and cycle there.

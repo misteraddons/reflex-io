@@ -5,7 +5,8 @@
 
 #if defined(ARDUINO_ARCH_RP2040) && !defined(ARDUINO_ARCH_MBED) && \
     (defined(ADAPT_OUTPUT_USB_DEVICE) || \
-     defined(ADAPT_USB_HOST_NATIVE_RHPORT))
+     defined(ADAPT_USB_HOST_NATIVE_RHPORT) || \
+     defined(ADAPT_CAP_NATIVE_USB_OFF))
 extern "C" bool tud_disconnect(void);
 
 extern "C" void TinyUSB_Device_Init(uint8_t rhport) {
@@ -20,6 +21,8 @@ extern "C" void TinyUSB_Device_Init(uint8_t rhport) {
   // Arduino-Pico's main() always makes this weak device-init call when the
   // TinyUSB core is selected. Native-host-only products compile CFG_TUD=0, so
   // the call must be a deliberate no-op before USBHost.begin(0) owns rhport 0.
+  // A product that shares its native pair compiles CFG_TUD=0 too and leaves
+  // the controller off for good.
 #endif
 }
 #endif

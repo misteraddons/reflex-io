@@ -16,7 +16,7 @@ for dir in "$here" /media/usb*; do
   fi
 done
 if [ -z "$source_dir" ]; then
-  echo "Classic2USB drive not found."
+  echo "Adapt Classic drive not found."
   echo "Set Output to DInput or a MiSTer mode and System Settings > USB Drive to On."
   echo "Save, reconnect, then run this again."
   exit 1

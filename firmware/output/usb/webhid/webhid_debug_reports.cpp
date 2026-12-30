@@ -393,6 +393,8 @@ void webhid_set_input_state_player(const uint8_t* buffer, uint16_t bufsize) {
   }
 }
 
+uint8_t webhid_get_input_state_player() { return webhid_input_state_player; }
+
 uint16_t webhid_get_input_state_report(uint8_t* buffer) {
   // Return live controller input state for visualization (split display: input vs output)
   // Format:

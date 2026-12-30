@@ -28,6 +28,9 @@
 #include "../features/jaguar_trace/jaguar_trace.h"
 #endif
 #include "../input/shared/input_button_bits.h"
+#ifdef ENABLE_INPUT_USB_BT
+#include "../input/usb_bt_composite/usb_bt_output_routing.h"
+#endif
 #include "../input/usb_host/input_usb/usb_wheel_devices.h"
 #include "../menu/menu_runtime_state.h"
 #include "../menu/menu_ui_state.h"
@@ -90,16 +93,17 @@ int16_t __not_in_flash_func(scaleStickThresholdFrom8Bit)(analog_stick_precision 
 
 #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
 bool __not_in_flash_func(remapRuntimeStateChanged)() {
-  static uint8_t last_runtime_remaps[REMAP_MAX_BUTTONS] = {};
-  static bool initialized = false;
+  static uint8_t last_runtime_remaps[ADAPT_ARCADE_PLAYER_COUNT][REMAP_MAX_BUTTONS] = {};
+  static bool initialized[ADAPT_ARCADE_PLAYER_COUNT] = {};
+  const uint8_t player = usb2db15Player();
 
-  if (initialized &&
-      std::memcmp(last_runtime_remaps, active_remaps, REMAP_MAX_BUTTONS) == 0) {
+  if (initialized[player] &&
+      std::memcmp(last_runtime_remaps[player], active_remaps, REMAP_MAX_BUTTONS) == 0) {
     return false;
   }
 
-  std::memcpy(last_runtime_remaps, active_remaps, REMAP_MAX_BUTTONS);
-  initialized = true;
+  std::memcpy(last_runtime_remaps[player], active_remaps, REMAP_MAX_BUTTONS);
+  initialized[player] = true;
   return true;
 }
 #endif
@@ -226,7 +230,9 @@ void __not_in_flash_func(updateStickCenteringFromPoll)(bool updated) {
     // changes, so a learned offset would be subtracted again on every poll and
     // walk the axis to an endpoint while the wheel sits still.
     if (rotaryInputKindForFrame(frame) != RotaryInputKind::None ||
-        controllerTypeNameIsUsbWheel(frame.controller_type_name)) {
+        controllerTypeNameIsUsbWheel(frame.controller_type_name) ||
+        controllerStaysWhereLeft(frame) ||
+        controllerHasCenterTrimmers(frame)) {
       stickCenter.update(i, false, 0, 0, 0, 0);
       continue;
     }
@@ -242,7 +248,7 @@ void __not_in_flash_func(updateStickCenteringFromPoll)(bool updated) {
     int16_t sc_lx = frame.LX;
     int16_t sc_ly = frame.LY;
     const bool skipAuxCentering = controllerHasReelSpeedAxis(frame) ||
-        controllerHasNotchedHandles(frame)
+        controllerHasNotchedHandles(frame) || controllerHasWhammyBar(frame)
 #ifdef ENABLE_INPUT_DREAMCAST
         || controllerIsDreamcastFishing(frame)
 #endif
@@ -314,15 +320,18 @@ void __not_in_flash_func(snapshotPhysicalButtonsBeforeTransforms)() {
     const controller_state_t& frame = controllerFrameConst(i);
     if (frame.connected) {
       pre_remap_buttons[i] = frame.digital_buttons;
+      pre_remap_pressure[i].capture(frame);
       pre_transform_hotkey_buttons[i] = hotkeyButtonsForControllerFrame(frame);
     } else {
       pre_remap_buttons[i] = 0;
+      pre_remap_pressure[i] = {};
       pre_transform_hotkey_buttons[i] = 0;
     }
   }
 }
 
 void __not_in_flash_func(applyButtonRemapTransforms)() {
+  if (settingsPassRanPerPlayer(applyButtonRemapTransforms)) return;
 #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
   // Cabinet turbo is intentionally attached to virtual arcade actions.
   if (remapRuntimeStateChanged()) turbo.resetRuntimeState();
@@ -339,6 +348,7 @@ void __not_in_flash_func(applyButtonRemapTransforms)() {
   }
 
   for (uint8_t i = 0; i < max_devices && i < MAX_USB_OUT; ++i) {
+    if (settingsPassSkipsPort(i)) continue;
     controller_state_t& frame = controllerFrame(i);
     if (frame.connected) {
 #if ADAPT_POLICY_MIXED_RETRO_INPUT
@@ -357,6 +367,7 @@ void __not_in_flash_func(applyButtonRemapTransforms)() {
 }
 
 void __not_in_flash_func(applyButtonChordRemapTransforms)() {
+  if (settingsPassRanPerPlayer(applyButtonChordRemapTransforms)) return;
 #if ADAPT_POLICY_TOURNAMENT_KIOSK
   // Chord remaps can synthesize a multi-button macro. Tournament mode retains
   // ordinary one-to-one remaps but must bypass those expansions at runtime.
@@ -369,6 +380,7 @@ void __not_in_flash_func(applyButtonChordRemapTransforms)() {
   }
 
   for (uint8_t i = 0; i < max_devices && i < MAX_USB_OUT; ++i) {
+    if (settingsPassSkipsPort(i)) continue;
     controller_state_t& frame = controllerFrame(i);
 #if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
     // Fixed Start+direction shortcuts belong exclusively to the per-mode
@@ -383,8 +395,14 @@ void __not_in_flash_func(applyButtonChordRemapTransforms)() {
 }
 
 void __not_in_flash_func(applyTurboTransforms)() {
+  if (settingsPassRanPerPlayer(applyTurboTransforms)) return;
 #if ADAPT_POLICY_TOURNAMENT_KIOSK
+#if ADAPT_ARCADE_PLAYER_COUNT > 1
+  static bool wasActive[ADAPT_ARCADE_PLAYER_COUNT] = {};
+  bool& tournamentWasActive = wasActive[usb2db15Player()];
+#else
   static bool tournamentWasActive = false;
+#endif
   const bool tournamentActive = menu_kiosk_mode != 0;
   if (tournamentActive != tournamentWasActive) {
     turbo.resetRuntimeState();
@@ -405,6 +423,7 @@ void __not_in_flash_func(applyTurboTransforms)() {
   }
 
   for (uint8_t i = 0; i < max_devices && i < MAX_USB_OUT; ++i) {
+    if (settingsPassSkipsPort(i)) continue;
     controller_state_t& frame = controllerFrame(i);
 #if ADAPT_POLICY_MIXED_RETRO_INPUT
     TurboController& turbo = mixedControllerTurbo(i);
@@ -412,6 +431,7 @@ void __not_in_flash_func(applyTurboTransforms)() {
     if (inputMixedModeActive() && !frame.connected) turbo.resetRuntimeState();
 #endif
     if (!frame.connected) {
+      turbo.releasePlayer(i);
       continue;
     }
 
@@ -448,6 +468,9 @@ void __not_in_flash_func(captureDualInputMergeSourceSlots)() {
     if (!controllerFrameConst(index).connected) continue;
     if (dualMergePrimarySource == 0xFF) {
       dualMergePrimarySource = index;
+#ifdef ENABLE_INPUT_USB_BT
+      if (usbBtJoyconPairJoined()) break;  // This pad holds both halves.
+#endif
     } else {
       dualMergeSecondarySource = index;
       break;
@@ -563,8 +586,29 @@ void __not_in_flash_func(applyClassicDualControllerMergeTransform)() {
   const bool n64Merge = (deviceMode == RZORD_N64);
   const uint32_t n64CButtonMask = INPUT_X | INPUT_Y | INPUT_L3 | INPUT_R3;
 
+  uint32_t usbSharedExtraMask = 0u;
+  uint32_t usbSideButtonMask = 0u;
+#ifdef ENABLE_INPUT_USB
+  if (deviceMode == RZORD_USB) {
+    usbSharedExtraMask = INPUT_EXTRA1;
+    usbSideButtonMask = INPUT_EXTRA2 | INPUT_EXTRA3;
+  }
+#endif
+#ifdef ENABLE_INPUT_ESP32_SPI
+  if (deviceMode == RZORD_ESP32_SPI) {
+    usbSharedExtraMask = INPUT_EXTRA1;
+    usbSideButtonMask = INPUT_EXTRA2 | INPUT_EXTRA3;
+  }
+#endif
+  // Both halves of a Joy-Con pair have SL and SR. Player 2's go out as buttons
+  // 20 and 21, which no input sets, so neither half hides the other's.
+  constexpr uint8_t kPlayer2SideButtonShift = 3;
+  static_assert((INPUT_EXTRA2 << kPlayer2SideButtonShift) == INPUT_EXTRA5 &&
+                (INPUT_EXTRA3 << kPlayer2SideButtonShift) == INPUT_EXTRA6,
+                "player 2 side buttons use EXTRA5 and EXTRA6");
   const uint32_t player2Actions = secondaryConnected
-    ? (secondarySnapshot.digital_buttons & digitalButtonMask)
+    ? ((secondarySnapshot.digital_buttons & (digitalButtonMask | usbSharedExtraMask)) |
+       ((secondarySnapshot.digital_buttons & usbSideButtonMask) << kPlayer2SideButtonShift))
     : 0;
   const uint8_t player2AnalogL2 = secondaryConnected ? secondarySnapshot.ANALOG_L2 : 0;
   const uint8_t player2AnalogR2 = secondaryConnected ? secondarySnapshot.ANALOG_R2 : 0;
@@ -775,6 +819,7 @@ void __not_in_flash_func(applySocdCleaningToInputs)() {
 #if ADAPT_POLICY_SOCD_FIXED_OFF
   return;
 #endif
+  if (settingsPassRanPerPlayer(applySocdCleaningToInputs)) return;
   socdMode_t effectiveSocdMode = socdMode;
 #if ADAPT_POLICY_TOURNAMENT_KIOSK
   // Neutral is the safest generic tournament policy. It is a no-op for a
@@ -794,6 +839,7 @@ void __not_in_flash_func(applySocdCleaningToInputs)() {
   } last_direction_state[MAX_USB_OUT] { 0 };
 
   for (uint8_t i = 0; i < max_devices && i < MAX_USB_OUT; ++i) {
+    if (settingsPassSkipsPort(i)) continue;
     controller_state_t& frame = controllerFrame(i);
     bool isSpecialLR = false;
     bool isSpecialUD = false;

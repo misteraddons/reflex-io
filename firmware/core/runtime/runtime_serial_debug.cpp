@@ -2260,6 +2260,8 @@ void printJvsSerialStatus() {
 
   runtimeDebugCdc.print(F("JVS HOST="));
   runtimeDebugCdc.print((int)debug.machine_state);
+  runtimeDebugCdc.print(F(" STOPPED_AT="));
+  runtimeDebugCdc.print((int)debug.fault_step);
   runtimeDebugCdc.print(F(" CONN="));
   runtimeDebugCdc.print(state.connected ? 1 : 0);
   runtimeDebugCdc.print(F(" READY="));

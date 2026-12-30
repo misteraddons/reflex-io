@@ -5,19 +5,26 @@
 #include "JVSIO_c.h"
 
 #include <stdlib.h>
+#include <string.h>
 #if defined(JVS_LIB_DEBUG)
 #include <stdio.h>
 #endif
 
 enum {
-  kResetInterval = 500,
+  // Finding a lost board again must stay inside the 1500 ms that
+  // input_jvs_poll.cpp keeps its players, so these three add up to one second.
+  kResetInterval = 500,        // Before the first RESET
+  kResetRepeatInterval = 50,   // Between the two RESETs
+  kResetSettleInterval = 450,  // After the second, before the first address
   kResponseTimeout = 50,  // Must be > kInterByteTimeout for forcePacketComplete to work
+  kStartupResponseTimeout = 200,  // During startup, when a board may be slower
   kMaxSyncFailures = 3,   // Consecutive failed polls before re-enumerating
   kSenseSettleTimeout = 50,  // How long sense may take to fall after an address ack
   // Each coin is one Coin press this long, then a release this long before the
   // next coin is taken from the board, so two coins never read as one press.
   kCoinPressMs = 100,
   kCoinReleaseMs = 100,
+  kMaxCoinSlots = 4,  // Per board
 };
 
 enum State {
@@ -26,6 +33,7 @@ enum State {
   kStateReset,
   kStateResetWaitInterval,
   kStateReset2,
+  kStateReset2WaitInterval,
   kStateAddress,
   kStateAddressWaitResponse,
   kStateReadyCheck,
@@ -85,6 +93,7 @@ struct JVSIO_Work {
   uint8_t buttons[JVSIO_MAX_DEVICES];
   uint8_t coin_slots[JVSIO_MAX_DEVICES];
   uint8_t analog_ch[JVSIO_MAX_DEVICES];  // Analog channels per device.
+  uint8_t output_bytes[JVSIO_MAX_DEVICES];  // Bytes that hold a device's outputs.
   uint8_t player_device[JVSIO_MAX_DEVICES];
   uint8_t analog_device[JVSIO_MAX_ANALOG_CHANNELS];
   uint8_t total_player;
@@ -94,8 +103,23 @@ struct JVSIO_Work {
   uint8_t analog_channels;
   uint16_t analog_values[JVSIO_MAX_ANALOG_CHANNELS];
   uint32_t coin_time[JVSIO_MAX_DEVICES];  // Last coin detection per slot.
+  // Coins already pressed that the board still counts, because it refused to
+  // take them off. They would otherwise be pressed again on every poll.
+  uint16_t coins_kept[JVSIO_MAX_DEVICES][kMaxCoinSlots];
+  // The counts before the first complete poll, which no press belongs to on a
+  // board that never takes a coin off.
+  uint16_t coins_before[JVSIO_MAX_DEVICES][kMaxCoinSlots];
+  // The coin just asked off the counter: its board, 0 once the board agreed,
+  // its slot, and the count it was in.
+  uint8_t coin_asked_target;
+  uint8_t coin_asked_slot;
+  uint8_t coin_asked_mask;  // Its player's bit in coin_state.
+  uint16_t coin_asked_count;
   uint8_t sync_failures;
+  uint8_t step;        // The state the host last worked in.
+  uint8_t fault_step;  // The step where startup last failed.
   bool sync_established;
+  bool start_answered;  // A valid reply has arrived since the last RESET.
   bool probe_chain;
   struct JVSIO_HostClient* host_client;
 #endif
@@ -573,6 +597,15 @@ static bool timeInRange(uint32_t start, uint32_t now, uint32_t duration) {
 // Inter-byte timeout for incomplete packet detection (ms)
 enum { kInterByteTimeout = 20 };
 
+// Polls stay quick. So does asking for one more board, because silence is the
+// normal answer there.
+static uint32_t responseTimeout(const struct JVSIO_Work* work) {
+  if (work->sync_established ||
+      (work->state == kStateAddressWaitResponse && work->devices > 1))
+    return kResponseTimeout;
+  return kStartupResponseTimeout;
+}
+
 static uint8_t* receiveStatus(struct JVSIO_Work* work, uint8_t* len) {
   work->address[0] = kHostAddress;
   receive(work);
@@ -602,7 +635,7 @@ static uint8_t* receiveStatus(struct JVSIO_Work* work, uint8_t* len) {
       printf("receiveStatus: rx_error (checksum?)\n");
 #endif
     // The FIFO was read first: a stalled main loop keeps a reply that arrived.
-    if (!timeInRange(work->tick, now, kResponseTimeout)) {
+    if (!timeInRange(work->tick, now, responseTimeout(work))) {
       work->state = kStateTimeout;
 #if defined(JVS_LIB_DEBUG)
       printf("receiveStatus: TIMEOUT rx_size=%d rx_receiving=%d\n",
@@ -620,6 +653,7 @@ static uint8_t* receiveStatus(struct JVSIO_Work* work, uint8_t* len) {
   work->rx_available = false;
   work->rx_receiving = false;
   work->rx_last_size = 0;
+  work->start_answered = true;
   return &work->rx_data[2];
 }
 
@@ -640,6 +674,75 @@ static void finishAddressing(struct JVSIO_Work* work) {
   work->state = kStateRequestIoId;
 }
 
+// This board's outputs are done: go to the next board, or start polling.
+static void finishDriverInit(struct JVSIO_Work* work) {
+  if (work->target != work->devices) {
+    work->state = kStateRequestDriverInit;
+    work->target++;
+  } else {
+    work->state = kStateReady;
+  }
+}
+
+// The board with the most players is the panel. A trackball or turntable board
+// lists one player of its own and often takes address 1, at the far end of the
+// chain, but it is not player 1. Boards alike keep the order of the chain.
+static uint8_t firstPlayerOf(const struct JVSIO_Work* work, uint8_t device) {
+  uint8_t first = 0;
+  for (uint8_t i = 0; i < JVSIO_MAX_DEVICES; ++i) {
+    if (work->players[i] > work->players[device] ||
+        (i < device && work->players[i] == work->players[device]))
+      first += work->players[i];
+  }
+  return first;
+}
+
+// A board may refuse a request for inputs it does not have, which would fail
+// the whole poll, so each is asked only for what it lists. One that lists
+// nothing is still asked for its Test switch, and may refuse that.
+static bool listsInputs(const struct JVSIO_Work* work, uint8_t device) {
+  return work->players[device] > 0 || work->coin_slots[device] > 0 ||
+         work->analog_ch[device] > 0;
+}
+
+static bool asksSwitches(const struct JVSIO_Work* work, uint8_t device) {
+  return work->players[device] > 0 || !listsInputs(work, device);
+}
+
+// This board has been read: go to the next one, or report the complete poll.
+static void finishSync(struct JVSIO_Work* work, struct JVSIO_HostClient* client) {
+  if (work->target != work->devices) {
+    work->state = kStateRequestSync;
+    work->target++;
+    return;
+  }
+  work->state = kStateReady;
+  work->sync_established = true;
+  work->sync_failures = 0;
+  if (client->synced) {
+    client->synced(client, work->total_player, work->coin_state,
+                   work->sw_state0, work->sw_state1,
+                   work->analog_channels, work->analog_values,
+                   work->player_device, work->analog_device);
+  }
+}
+
+// The board still counts the coin it was asked to take off, so it is only
+// remembered as pressed. A board that takes none keeps its old coins too, and
+// the first refusal is about one of those.
+static void keepAskedCoin(struct JVSIO_Work* work, bool takes_none) {
+  const uint8_t device = (uint8_t)(work->coin_asked_target - 1u);
+  const uint8_t slot = work->coin_asked_slot;
+  uint16_t* const kept = &work->coins_kept[device][slot];
+  if (takes_none && *kept == 0 && work->coins_before[device][slot] != 0) {
+    *kept = work->coins_before[device][slot];
+    work->coin_state &= (uint8_t)~work->coin_asked_mask;
+  } else {
+    ++*kept;
+  }
+  work->coin_asked_target = 0;
+}
+
 static bool host(struct JVSIO_Lib* lib, struct JVSIO_HostClient* client) {
   struct JVSIO_Work* work = lib->work;
   uint8_t* status = 0;
@@ -650,7 +753,10 @@ static bool host(struct JVSIO_Lib* lib, struct JVSIO_HostClient* client) {
     if (work->state != kStateDisconnected && client->resetMetadata)
       client->resetMetadata(client);
     work->state = kStateDisconnected;
+    work->fault_step = kStateDisconnected;  // Unplugged, so nothing failed.
   }
+  if (work->state < kStateTimeout)
+    work->step = (uint8_t)work->state;
 
   switch (work->state) {
     case kStateDisconnected:
@@ -660,17 +766,32 @@ static bool host(struct JVSIO_Lib* lib, struct JVSIO_HostClient* client) {
       }
       return false;
     case kStateConnected:
-    case kStateResetWaitInterval:
       // Wait til 500[ms] to operate the RESET.
       if (timeInRange(work->tick, work->time->getTick(work->time),
                       kResetInterval)) {
         return false;
       }
       break;
+    case kStateResetWaitInterval:
+      if (timeInRange(work->tick, work->time->getTick(work->time),
+                      kResetRepeatInterval)) {
+        return false;
+      }
+      break;
+    case kStateReset2WaitInterval:
+      // A board still busy with the RESET would miss its address.
+      if (timeInRange(work->tick, work->time->getTick(work->time),
+                      kResetSettleInterval)) {
+        return false;
+      }
+      break;
     case kStateReset:
     case kStateReset2:
-      if (work->state == kStateReset && client->fault)
-        client->fault(client, kJvsioFaultBusReset);
+      if (work->state == kStateReset) {
+        if (client->fault)
+          client->fault(client, kJvsioFaultBusReset);
+        work->start_answered = false;
+      }
       if (client->resetMetadata)
         client->resetMetadata(client);
       work->sync_established = false;
@@ -692,6 +813,7 @@ static bool host(struct JVSIO_Lib* lib, struct JVSIO_HostClient* client) {
         work->buttons[i] = 0;
         work->coin_slots[i] = 0;
         work->analog_ch[i] = 0;
+        work->output_bytes[i] = 0;
         work->player_device[i] = 0xff;
         work->coin_time[i] = 0;
       }
@@ -764,6 +886,8 @@ static bool host(struct JVSIO_Lib* lib, struct JVSIO_HostClient* client) {
       if (client->receiveIoId && status_len > 2)
         client->receiveIoId(client, work->target, &status[2], status_len - 2);
       break;
+    // Nothing uses the three version replies, so a board that answers one with
+    // "unknown command" is still read.
     case kStateRequestCommandRev:
       work->tx_data[0] = work->target;
       work->tx_data[1] = 2;  // Bytes
@@ -776,12 +900,7 @@ static bool host(struct JVSIO_Lib* lib, struct JVSIO_HostClient* client) {
       status = receiveStatus(work, &status_len);
       if (!status)
         return false;
-      // Relaxed validation for Taito boards
-      if (status_len < 2 || status[0] != 1) {
-        work->state = kStateInvalidResponse;
-        return false;
-      }
-      if (client->receiveCommandRev && status_len >= 3)
+      if (client->receiveCommandRev && status_len >= 3 && status[0] == 1)
         client->receiveCommandRev(client, work->target, status[2]);
       break;
     case kStateRequestJvRev:
@@ -796,12 +915,7 @@ static bool host(struct JVSIO_Lib* lib, struct JVSIO_HostClient* client) {
       status = receiveStatus(work, &status_len);
       if (!status)
         return false;
-      // Relaxed validation for Taito boards
-      if (status_len < 2 || status[0] != 1) {
-        work->state = kStateInvalidResponse;
-        return false;
-      }
-      if (client->receiveJvRev && status_len >= 3)
+      if (client->receiveJvRev && status_len >= 3 && status[0] == 1)
         client->receiveJvRev(client, work->target, status[2]);
       break;
     case kStateRequestProtocolVer:
@@ -816,12 +930,7 @@ static bool host(struct JVSIO_Lib* lib, struct JVSIO_HostClient* client) {
       status = receiveStatus(work, &status_len);
       if (!status)
         return false;
-      // Relaxed validation for Taito boards
-      if (status_len < 2 || status[0] != 1) {
-        work->state = kStateInvalidResponse;
-        return false;
-      }
-      if (client->receiveProtocolVer && status_len >= 3)
+      if (client->receiveProtocolVer && status_len >= 3 && status[0] == 1)
         client->receiveProtocolVer(client, work->target, status[2]);
       break;
     case kStateRequestFunctionCheck:
@@ -857,7 +966,7 @@ static bool host(struct JVSIO_Lib* lib, struct JVSIO_HostClient* client) {
               break;
             case 0x02:
               work->coin_slots[work->target - 1] =
-                  status[i + 1] < 4 ? status[i + 1] : 4;
+                  status[i + 1] < kMaxCoinSlots ? status[i + 1] : kMaxCoinSlots;
               break;
             case 0x03:
               // Analog inputs: store channel count
@@ -865,6 +974,11 @@ static bool host(struct JVSIO_Lib* lib, struct JVSIO_HostClient* client) {
                   status[i + 1] < JVSIO_MAX_ANALOG_CHANNELS
                       ? status[i + 1]
                       : JVSIO_MAX_ANALOG_CHANNELS;
+              break;
+            case 0x12:
+              // General-purpose outputs: eight fit in a byte
+              work->output_bytes[work->target - 1] =
+                  (uint8_t)((status[i + 1] + 7) >> 3);
               break;
             default:
               break;
@@ -941,40 +1055,47 @@ static bool host(struct JVSIO_Lib* lib, struct JVSIO_HostClient* client) {
       // Continue regardless - not all boards require/support Main ID
       break;
 #endif
-    case kStateRequestDriverInit:
+    case kStateRequestDriverInit: {
       // Initialize optional GPO outputs to the electrically safe OFF state.
+      const uint8_t output_bytes = work->output_bytes[work->target - 1];
+      if (output_bytes == 0) {
+        finishDriverInit(work);
+        return false;
+      }
       work->tx_data[0] = work->target;
-      work->tx_data[1] = 9;  // command(1) + count(1) + 6 bytes data + sum
+      work->tx_data[1] = (uint8_t)(output_bytes + 3);  // command + count + data + sum
       work->tx_data[2] = kCmdDriverOutput;  // 0x32
-      work->tx_data[3] = 6;  // 6 bytes of output data
-      work->tx_data[4] = 0;
-      work->tx_data[5] = 0;
-      work->tx_data[6] = 0;
-      work->tx_data[7] = 0;
-      work->tx_data[8] = 0;
-      work->tx_data[9] = 0;
+      work->tx_data[3] = output_bytes;
+      for (uint8_t i = 0; i < output_bytes; ++i)
+        work->tx_data[4 + i] = 0;
       work->data->setOutput(work->data);
       sendPacket(work, work->tx_data);
       work->tick = work->time->getTick(work->time);
 #if defined(JVS_LIB_DEBUG)
-      printf("Sent Driver Init (6 bytes GPO)\n");
+      printf("Sent Driver Init (%d bytes GPO)\n", output_bytes);
 #endif
       break;
+    }
     case kStateWaitDriverInitResponse:
       status = receiveStatus(work, &status_len);
-      if (!status)
-        return false;
+      if (!status) {
+        if (work->state != kStateTimeout)
+          return false;
+        // No input depends on this reply, so a board that stays silent is
+        // still read. Restarting would only bring the same silence again.
+        work->fault_step = work->step;
+        if (client->fault)
+          client->fault(client, work->rx_error ? kJvsioFaultBadReply
+                                               : kJvsioFaultTimeout);
+        resetReceiveState(work, false);
+      }
       // Relaxed validation - continue regardless of response
 #if defined(JVS_LIB_DEBUG)
       printf("Driver Init response: len=%d status=%02X\n",
              status_len, status_len > 0 ? status[0] : 0);
 #endif
-      if (work->target != work->devices) {
-        work->state = kStateRequestDriverInit;
-        work->target++;
-        return false;
-      }
-      break;
+      finishDriverInit(work);
+      return false;
     case kStateReady:
       return true;
     case kStateRequestSync: {
@@ -992,21 +1113,23 @@ static bool host(struct JVSIO_Lib* lib, struct JVSIO_HostClient* client) {
       for (uint8_t i = 0; i < JVSIO_MAX_ANALOG_CHANNELS; ++i)
         work->analog_device[i] = 0xff;
       }
+      uint8_t size = 2;
       work->tx_data[0] = work->target;
-      work->tx_data[2] = kCmdSwInput;
-      work->tx_data[3] = work->players[target_index];
-      work->tx_data[4] = (work->buttons[target_index] + 7) >> 3;
-      work->tx_data[5] = kCmdCoinInput;
-      work->tx_data[6] = work->coin_slots[target_index];
-      // Add analog read command if board has analog inputs
+      if (asksSwitches(work, target_index)) {
+        work->tx_data[size++] = kCmdSwInput;
+        work->tx_data[size++] = work->players[target_index];
+        work->tx_data[size++] = (work->buttons[target_index] + 7) >> 3;
+      }
+      if (work->coin_slots[target_index] > 0) {
+        work->tx_data[size++] = kCmdCoinInput;
+        work->tx_data[size++] = work->coin_slots[target_index];
+      }
       // Some boards (like Sega 837-14572) may require polling all capabilities
       if (work->analog_ch[target_index] > 0) {
-        work->tx_data[7] = kCmdAnalogInput;
-        work->tx_data[8] = work->analog_ch[target_index];
-        work->tx_data[1] = 8;  // Bytes: cmd(1)+players(1)+bytes(1)+cmd(1)+slots(1)+cmd(1)+channels(1) + sum
-      } else {
-        work->tx_data[1] = 6;  // Bytes (original)
+        work->tx_data[size++] = kCmdAnalogInput;
+        work->tx_data[size++] = work->analog_ch[target_index];
       }
+      work->tx_data[1] = (uint8_t)(size - 1);  // The commands and the checksum
       work->data->setOutput(work->data);
       sendPacket(work, work->tx_data);
       work->tick = work->time->getTick(work->time);
@@ -1023,23 +1146,30 @@ static bool host(struct JVSIO_Lib* lib, struct JVSIO_HostClient* client) {
       }
       uint8_t target_index = work->target - 1;
       uint8_t button_bytes = (work->buttons[target_index] + 7) >> 3;
-      const uint16_t sw_bytes =
-          1u + (uint16_t)button_bytes * work->players[target_index];
-      const uint16_t coin_bytes =
-          (uint16_t)work->coin_slots[target_index] * 2u;
-      const uint16_t coin_report_index = 2u + sw_bytes;
+      // The reply has a section for each request that was sent.
+      const bool has_switches = asksSwitches(work, target_index);
+      const bool has_coins = work->coin_slots[target_index] > 0;
+      const bool has_analog = work->analog_ch[target_index] > 0;
+      const uint16_t sw_report_index = 1u;
+      const uint16_t test_index = sw_report_index + 1u;
+      const uint16_t sw_data_index = test_index + 1u;
+      const uint16_t coin_report_index =
+          has_switches ? sw_data_index + (uint16_t)button_bytes *
+                                             work->players[target_index]
+                       : sw_report_index;
       const uint16_t coin_data_index = coin_report_index + 1u;
-      const uint16_t after_coin_index = coin_data_index + coin_bytes;
-      const uint16_t analog_report_index = after_coin_index;
+      const uint16_t analog_report_index =
+          has_coins ? coin_data_index +
+                          (uint16_t)work->coin_slots[target_index] * 2u
+                    : coin_report_index;
       const uint16_t analog_data_index = analog_report_index + 1u;
       const uint16_t required_status_bytes =
-          work->analog_ch[target_index] > 0
-              ? analog_data_index +
-                    (uint16_t)work->analog_ch[target_index] * 2u
-              : after_coin_index;
+          has_analog ? analog_data_index +
+                           (uint16_t)work->analog_ch[target_index] * 2u
+                     : analog_report_index;
 #if defined(JVS_LIB_DEBUG)
-      printf("Sync: len=%d buttons=%d sw_bytes=%d analog_ch=%d data=",
-             status_len, work->buttons[target_index], (int)sw_bytes,
+      printf("Sync: len=%d buttons=%d coin_at=%d analog_ch=%d data=",
+             status_len, work->buttons[target_index], (int)coin_report_index,
              work->analog_ch[target_index]);
       for (uint8_t i = 0; i < status_len && i < 20; i++) {
         printf("%02X ", status[i]);
@@ -1053,32 +1183,35 @@ static bool host(struct JVSIO_Lib* lib, struct JVSIO_HostClient* client) {
       if (required_status_bytes > UINT8_MAX ||
           status_len < required_status_bytes ||
           status[0] != 1 ||
-          status[1] != 1 ||
-          status[coin_report_index] != 1 ||
-          (work->analog_ch[target_index] > 0 &&
-           status[analog_report_index] != 1)) {
-        work->state = kStateInvalidResponse;
+          (has_switches && status[sw_report_index] != 1) ||
+          (has_coins && status[coin_report_index] != 1) ||
+          (has_analog && status[analog_report_index] != 1)) {
+        // A board with only lamps or a rotary has nothing to read. The boards
+        // behind it are still polled.
+        if (!listsInputs(work, target_index) &&
+            (status[0] == 1 || status[0] == 2))
+          finishSync(work, client);
+        else
+          work->state = kStateInvalidResponse;
         return false;
       }
-      uint8_t player_index = 0;
-      for (uint8_t i = 0; i < target_index; ++i) {
-        player_index += work->players[i];  // Fixed: was work->players[target_index]
-      }
-      work->coin_state |= status[2] & 0x80;
+      const uint8_t player_index = firstPlayerOf(work, target_index);
+      if (has_switches)
+        work->coin_state |= status[test_index] & 0x80;
       for (uint8_t player = 0; player < work->players[target_index]; ++player) {
         const uint8_t slot = (uint8_t)(player_index + player);
         if (slot >= 4) {
           break;
         }
         const uint16_t switch_index =
-            3u + (uint16_t)button_bytes * player;
+            sw_data_index + (uint16_t)button_bytes * player;
         work->sw_state0[slot] =
             button_bytes >= 1 ? status[switch_index] : 0;
         work->sw_state1[slot] =
             button_bytes >= 2 ? status[switch_index + 1u] : 0;
         work->player_device[slot] = target_index;
       }
-      if (work->analog_ch[target_index] > 0) {
+      if (has_analog) {
         uint8_t analog_base = 0;
         for (uint8_t i = 0; i < target_index; ++i)
           analog_base += work->analog_ch[i];
@@ -1101,6 +1234,25 @@ static bool host(struct JVSIO_Lib* lib, struct JVSIO_HostClient* client) {
       // board's players belongs to its last player, not the next board's.
       const uint8_t board_players = work->players[target_index];
       const uint32_t coin_now = work->time->getTick(work->time);
+      for (uint8_t coin_slot = 0; !work->sync_established &&
+           coin_slot < work->coin_slots[target_index]; ++coin_slot) {
+        const uint16_t index = coin_data_index + (uint16_t)coin_slot * 2u;
+        work->coins_before[target_index][coin_slot] =
+            ((status[index] << 8) | status[index + 1]) & 0x3fff;
+      }
+      // The answer to the last coin request was lost. The count tells whether
+      // the board took that coin off, before another slot asks.
+      if (work->coin_asked_target == work->target &&
+          work->coin_asked_slot < work->coin_slots[target_index]) {
+        const uint16_t index =
+            coin_data_index + (uint16_t)work->coin_asked_slot * 2u;
+        const uint16_t coin = (status[index] << 8) | status[index + 1];
+        if (!(coin & 0x4000)) {
+          if ((coin & 0x3fff) >= work->coin_asked_count)
+            keepAskedCoin(work, !work->sync_established);
+          work->coin_asked_target = 0;
+        }
+      }
       for (uint8_t coin_slot = 0;
            board_players > 0 && coin_slot < work->coin_slots[target_index];
            ++coin_slot) {
@@ -1110,6 +1262,15 @@ static bool host(struct JVSIO_Lib* lib, struct JVSIO_HostClient* client) {
         if (slot >= 4) {
           continue;
         }
+        const uint16_t index = coin_data_index + (uint16_t)coin_slot * 2u;
+        const uint16_t coin = (status[index] << 8) | status[index + 1];
+        // The top bits are 0 for normal and 2 for an unplugged coin meter,
+        // which still counts. A jam (1) or a busy counter (3) has no count.
+        const bool counted = !(coin & 0x4000);
+        const uint16_t count = coin & 0x3fff;
+        uint16_t* const kept = &work->coins_kept[target_index][coin_slot];
+        if (counted && *kept > count)
+          *kept = count;
         const uint8_t mask = (uint8_t)(1u << slot);
         if (work->coin_state & mask) {
           if (!timeInRange(work->coin_time[slot], coin_now, kCoinPressMs)) {
@@ -1121,11 +1282,13 @@ static bool host(struct JVSIO_Lib* lib, struct JVSIO_HostClient* client) {
         if (timeInRange(work->coin_time[slot], coin_now, kCoinReleaseMs)) {
           continue;
         }
-        const uint16_t index = coin_data_index + (uint16_t)coin_slot * 2u;
-        const uint16_t coin = (status[index] << 8) | status[index + 1];
-        if (!(coin & 0xc000) && coin > 0) {
+        if (counted && count > *kept) {
           work->coin_state |= mask;
           work->coin_time[slot] = coin_now;
+          work->coin_asked_target = work->target;
+          work->coin_asked_slot = coin_slot;
+          work->coin_asked_mask = mask;
+          work->coin_asked_count = count;
           work->tx_data[0] = work->target;
           work->tx_data[1] = 5;  // Bytes
           work->tx_data[2] = kCmdCoinSub;
@@ -1139,48 +1302,28 @@ static bool host(struct JVSIO_Lib* lib, struct JVSIO_HostClient* client) {
           return false;
         }
       }
-      if (work->target == work->devices) {
-        work->state = kStateReady;
-        work->sync_established = true;
-        work->sync_failures = 0;
-        if (client->synced) {
-          client->synced(client, work->total_player, work->coin_state,
-                         work->sw_state0, work->sw_state1,
-                         work->analog_channels, work->analog_values,
-                         work->player_device, work->analog_device);
-        }
-      } else {
-        work->state = kStateRequestSync;
-        work->target++;
-      }
+      finishSync(work, client);
       return false;
     }
     case kStateWaitCoinSyncResponse:
       status = receiveStatus(work, &status_len);
       if (!status)
         return false;
-      if (status_len != 2 || status[0] != 1 || status[1] != 1) {
+      if (status[0] == 1 && status_len == 2 && status[1] == 1) {
+        work->coin_asked_target = 0;
+      } else if (status[0] == 2 || (status[0] == 1 && status_len == 2)) {
+        keepAskedCoin(work, true);  // An answer, so no poll was lost.
+      } else {
         work->state = kStateInvalidResponse;
         return false;
       }
-      if (work->target == work->devices) {
-        work->state = kStateReady;
-        work->sync_established = true;
-        work->sync_failures = 0;
-        if (client->synced) {
-          client->synced(client, work->total_player, work->coin_state,
-                         work->sw_state0, work->sw_state1,
-                         work->analog_channels, work->analog_values,
-                         work->player_device, work->analog_device);
-        }
-      } else {
-        work->state = kStateRequestSync;
-        work->target++;
-      }
+      finishSync(work, client);
       return false;
     case kStateTimeout:
     case kStateInvalidResponse:
     case kStateUnexpected:
+      if (!work->sync_established)
+        work->fault_step = work->step;
       if (work->state != kStateUnexpected && client->fault) {
         client->fault(client, work->state == kStateTimeout && !work->rx_error
                                   ? kJvsioFaultTimeout
@@ -1238,9 +1381,15 @@ struct JVSIO_Lib* JVSIO_open(struct JVSIO_DataClient* data,
   jvsio->sync = sync;
 
   work->state = kStateDisconnected;
+  work->step = kStateDisconnected;
+  work->fault_step = kStateDisconnected;
   work->sync_failures = 0;
   work->sync_established = false;
+  work->start_answered = false;
   work->probe_chain = true;
+  memset(work->coins_kept, 0, sizeof(work->coins_kept));
+  memset(work->coins_before, 0, sizeof(work->coins_before));
+  work->coin_asked_target = 0;
 #endif
 
   work->data = data;
@@ -1273,6 +1422,18 @@ uint8_t JVSIO_getHostState(struct JVSIO_Lib* lib) {
   return (uint8_t)lib->work->state;
 }
 
+uint8_t JVSIO_getHostFaultStep(struct JVSIO_Lib* lib) {
+  return lib->work->fault_step;
+}
+
+bool JVSIO_isHostUnanswered(struct JVSIO_Lib* lib) {
+  return lib->work->fault_step == kStateAddressWaitResponse;
+}
+
+bool JVSIO_wasHostAnswered(struct JVSIO_Lib* lib) {
+  return lib->work->start_answered;
+}
+
 bool JVSIO_isHostDisplaySafe(struct JVSIO_Lib* lib) {
   if (!lib || !lib->work) {
     return false;
@@ -1282,6 +1443,7 @@ bool JVSIO_isHostDisplaySafe(struct JVSIO_Lib* lib) {
     case kStateDisconnected:
     case kStateConnected:
     case kStateResetWaitInterval:
+    case kStateReset2WaitInterval:
       return true;
     default:
       return false;
@@ -1312,6 +1474,7 @@ void JVSIO_abortTransaction(struct JVSIO_Lib* lib) {
   }
   struct JVSIO_Work* work = lib->work;
   if (!work->sync_established) {
+    work->fault_step = work->step;
     JVSIO_resetHost(lib);
     return;
   }

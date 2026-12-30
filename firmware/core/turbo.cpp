@@ -5,12 +5,14 @@
 
 #include "controller_frame_state.h"
 #include "controller_settings_state.h"
+#include "../output/output_runtime_state.h"
 #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
 #include "../features/usb2db15/usb2db15_arcade_session.h"
 #endif
 
 namespace {
 
+#if !defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
 bool liveInputHasAnalogTriggers() {
   for (uint8_t i = 0; i < max_devices && i < MAX_USB_OUT; ++i) {
     const controller_state_t& frame = controllerFrameConst(i);
@@ -31,6 +33,7 @@ bool isAnalogTriggerTurboButton(TurboInputMode mode, TurboButton btn) {
 bool inputModeHasIndependentDigitalTriggerButtons(TurboInputMode mode) {
   return mode == TURBO_MODE_PSX || mode == TURBO_MODE_GAMECUBE;
 }
+#endif
 
 bool turboButtonVisibleForMode(TurboInputMode mode, TurboButton btn) {
   const TurboButtonConfig& config = getTurboButtonConfig(mode);
@@ -61,12 +64,17 @@ uint32_t TurboController::getTurboButtonMask(TurboButton btn) const {
   if (!turboButtonVisibleForMode(input_mode, btn)) {
     return 0;
   }
-  if (isAnalogTriggerTurboButton(input_mode, btn) &&
+#if !defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
+  // An analog output sends the trigger's travel, which can't pulse. A cabinet
+  // output has only buttons, so a trigger is one there like any other.
+  if (get_effective_output_mode() != OUTPUT_JVS &&
+      isAnalogTriggerTurboButton(input_mode, btn) &&
       trigger_mode != TRIGGER_MODE_DIGITAL &&
       liveInputHasAnalogTriggers() &&
       !inputModeHasIndependentDigitalTriggerButtons(input_mode)) {
     return 0;
   }
+#endif
   return turbo_button_masks[btn];
 }
 
@@ -227,6 +235,13 @@ void TurboController::updateRawButtons(uint8_t device, uint32_t current_buttons)
   }
 
   last_physical_buttons[device] = current_buttons;
+}
+
+void TurboController::releasePlayer(uint8_t device) {
+  if (device >= MAX_USB_OUT) return;
+  raw_held_buttons[device] = 0;
+  latched_buttons[device] = 0;
+  last_physical_buttons[device] = 0;
 }
 
 bool TurboController::isHoldingTurboButton(uint8_t device) {

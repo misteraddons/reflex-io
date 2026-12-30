@@ -33,6 +33,7 @@ void rebuildDigitalButtonsForOutputFrame(bool applyRemap,
 void applyAnalogCalibrationToConnectedInputs();
 void applyFinalStickDeadzoneToConnectedInputs();
 void applyRotaryTuningToOutputFrames();
+void applyDreamcastReelToOutputFrames();
 void applyNegconInputPressesToProcessedFrames();  // PSX products only
 void applyOutputButtonModeMappingsToConnectedInputs();
 void clearJaguarRotaryDpadBeforeUsbSend();

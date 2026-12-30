@@ -62,6 +62,18 @@ uint16_t readSmsSportsPadPacket(const input_sms_config_t& pins) {
   return packet;
 }
 
+// One MSX mouse packet, see msx_mouse_reader.h. The strobe idles low, which is
+// also a pad's ground on this pin.
+uint16_t readMsxMousePacket(const input_sms_config_t& pins) {
+  uint16_t packet = 0;
+  for (uint8_t phase = 0; phase < 4; ++phase) {
+    driveSmsTh(pins.tr, (phase & 1) == 0);
+    delayMicroseconds(phase == 0 ? msx_mouse::kFirstNibbleWaitUs : msx_mouse::kNibbleWaitUs);
+    packet = static_cast<uint16_t>((packet << 4) | readSmsLines(pins));
+  }
+  return packet;
+}
+
 bool waitForSmsPinLevel(uint8_t pin, uint8_t targetLevel, uint32_t timeoutUs) {
   const uint32_t startUs = micros();
   while (readSmsPin(pin) != targetLevel) {
@@ -260,6 +272,8 @@ bool __not_in_flash_func(RZInputSms::poll)() {
         drivingStep[port] = 0;
         continue;
       }
+    } else if (msxMouseHoldsPort(port, readSmsLines(pins))) {
+      continue;
     }
 
     uint8_t up    = readSmsPin(pins.up);
@@ -661,6 +675,114 @@ void __attribute__((noinline)) RZInputSms::serviceSportsPad(uint8_t port, uint32
   setClassicMouseInput(port, true);
   const uint32_t buttons = (readSmsPin(pins.tl) == LOW ? INPUT_A : 0) |
                            (readSmsPin(pins.tr) == LOW ? INPUT_B : 0);
+  const int8_t mouseX = classicMouseChunk(dx);
+  const int8_t mouseY = classicMouseChunk(dy);
+  if (dx != 0 || dy != 0 || frame.digital_buttons != buttons ||
+      frame.mouse_x != mouseX || frame.mouse_y != mouseY) {
+    frame.digital_buttons = buttons;
+    frame.mouse_x = mouseX;
+    frame.mouse_y = mouseY;
+    setUpdated(port);
+  }
+}
+
+// True while a Japanese PC port's lines are not a pad's: an identified mouse,
+// one being identified, or what a moving mouse's last probe left. A port is
+// probed until a pad's first press, and whenever all four lines go low. A pad
+// in use is read on between those probes.
+bool RZInputSms::msxMouseHoldsPort(uint8_t port, uint8_t lines) {
+  MsxMousePort& mouse = msxMouse[port];
+  const uint32_t nowUs = micros();
+  const bool wentLow = lines == 0 && !mouse.allLow;
+  const bool due = (wentLow && !mouse.active) || static_cast<int32_t>(nowUs - mouse.dueUs) >= 0;
+  mouse.allLow = lines == 0;
+  if (due) {
+    serviceMsxMouse(port, nowUs);
+    if (!mouse.active) mouse.allLow = readSmsLines(input_sms_config[port]) == 0;
+  } else if (lines != mouse.tail) {
+    mouse.tail = msx_mouse::kNoTail;
+  }
+  if (mouse.active) return true;
+  if (inputFrame(port).connected) return due && lines == 0;
+  return mouse.confirm != 0 || mouse.tail != msx_mouse::kNoTail;
+}
+
+// Runs from flash when a port's next packet is due. An identified mouse is
+// left after a run of pad-like packets, whose motion is held back until then:
+// a mouse moving equally on both axes sends the same nibbles as an empty port.
+void __attribute__((noinline)) RZInputSms::serviceMsxMouse(uint8_t port, uint32_t nowUs) {
+  using namespace msx_mouse;
+  MsxMousePort& mouse = msxMouse[port];
+  const input_sms_config_t& pins = input_sms_config[port];
+  controller_state_t& frame = inputFrame(port);
+  if (!mouse.active) {
+    if (frame.connected && readSmsLines(pins) != 0) {
+      mouse.confirm = 0;
+      mouse.tail = kNoTail;
+      mouse.dueUs = nowUs + kProbeIntervalUs;
+      return;
+    }
+    const uint16_t packet = readMsxMousePacket(pins);
+    const bool pad = padLikePacket(packet) || (packet & 0xF0F0) == 0xF0F0;
+    mouse.tail = pad ? kNoTail : static_cast<uint8_t>(packet & 0x0F);
+    mouse.dueUs = nowUs + (pad ? kProbeIntervalUs : kPacketIntervalUs);
+    if (packet != 0) {
+      mouse.confirm = 0;
+      return;
+    }
+    if (++mouse.confirm < (frame.connected ? kConfirmPacketsInUse : kConfirmPackets)) return;
+    mouse = {};
+    mouse.active = true;
+    mouse.dueUs = nowUs + kPacketIntervalUs;
+    resetClassicMouseMotion(port);
+    resetState(port);
+    frame.HAS_BTN_SELECT = 0;
+    frame.HAS_BTN_START = 0;
+    setInputFrameTypeName(frame, "MSX Mouse");
+    setInputFrameConnected(frame, true);
+    setClassicMouseInput(port, true);
+    setUpdated(port);
+    return;
+  }
+
+  const uint16_t packet = readMsxMousePacket(pins);
+  mouse.dueUs = nowUs + kPacketIntervalUs;
+  int16_t dx = 0;
+  int16_t dy = 0;
+  if (padLikePacket(packet)) {
+    if (++mouse.leave >= kLeavePackets) {
+      mouse = {};
+      mouse.dueUs = nowUs + kProbeIntervalUs;
+      resetClassicMouseMotion(port);
+      setClassicMouseInput(port, false);
+      frame.HAS_BTN_SELECT = 1;
+      frame.HAS_BTN_START = 1;
+      setInputFrameConnected(frame, false);
+      setInputFrameTypeName(frame, "JPN PC");
+      lastState[port] = 0xFF;
+      setUpdated(port);
+      return;
+    }
+    mouse.deferX = classicMouseBoundedAdd(mouse.deferX, usbDx(packet));
+    mouse.deferY = classicMouseBoundedAdd(mouse.deferY, usbDy(packet));
+  } else {
+    dx = classicMouseBoundedAdd(mouse.deferX, usbDx(packet));
+    dy = classicMouseBoundedAdd(mouse.deferY, usbDy(packet));
+    mouse.deferX = 0;
+    mouse.deferY = 0;
+    mouse.leave = 0;
+  }
+  if (dx != 0 || dy != 0) queueClassicMouseMotion(port, dx, dy);
+
+  // Auto's frame clearing drops the identity; the mouse is still here.
+  if (!frame.connected) {
+    setInputFrameTypeName(frame, "MSX Mouse");
+    setInputFrameConnected(frame, true);
+    setUpdated(port);
+  }
+  setClassicMouseInput(port, true);
+  const uint32_t buttons = (readSmsPin(pins.tl) == LOW ? INPUT_A : 0) |
+                           (readSmsPin(pins.th) == LOW ? INPUT_B : 0);
   const int8_t mouseX = classicMouseChunk(dx);
   const int8_t mouseY = classicMouseChunk(dy);
   if (dx != 0 || dy != 0 || frame.digital_buttons != buttons ||

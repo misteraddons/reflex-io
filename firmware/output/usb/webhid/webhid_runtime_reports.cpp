@@ -3,11 +3,14 @@
 #include <string.h>
 
 #include "../../../core/button_remap.h"
+#include "../../../core/controller_frame_state.h"
 #include "../../../core/device_runtime_state.h"
 #include "../../../core/remap_pairs.h"
 #include "../../output_runtime_state.h"
 #include "../../../core/turbo.h"
+#include "../../../core/usb_device_mapping_profiles.h"
 #include "../../../platform/webhid_runtime.h"
+#include "webhid_debug_reports.h"
 #include "webhid_protocol.h"
 #include "webhid_runtime_reports.h"
 
@@ -24,12 +27,37 @@ uint16_t webhid_get_turbo_report(uint8_t* buffer) {
   return WEBHID_REPORT_SIZE;
 }
 
+uint8_t webhid_remap_player() {
+  const uint8_t players = max_devices < MAX_USB_OUT ? max_devices : MAX_USB_OUT;
+  const uint8_t shown = webhid_get_input_state_player();
+  if (shown < players && controllerFrameConst(shown).connected) return shown;
+  // Live View asks empty ports too while it looks for a controller. It then
+  // shows the first one connected.
+  for (uint8_t player = 0; player < players; ++player) {
+    if (controllerFrameConst(player).connected) return player;
+  }
+  return 0;
+}
+
 uint16_t webhid_get_remap_report(uint8_t* buffer) {
   buffer[0] = WEBHID_MAGIC_BYTE;
   buffer[1] = REMAP_RECORD_BUTTONS;
 
+  uint8_t remaps[REMAP_MAX_BUTTONS];
+  memcpy(remaps, active_remaps, REMAP_MAX_BUTTONS);
+#if defined(ADAPT_CAP_PER_DEVICE_OUTPUT_REMAPS)
+  // A controller's own map replaces the shared one.
+  const uint8_t player = webhid_remap_player();
+  const bool ownMap = deviceMode == RZORD_USB &&
+                      usbDeviceMappingHasIdentityForPlayer(player);
+  if (ownMap) {
+    (void)usbDeviceMappingReadForPlayer(player, remapPairOutputFor(configuredOutputMode), remaps);
+  }
+  buffer[WEBHID_REMAP_OWNER_OFFSET] =
+      static_cast<uint8_t>(WEBHID_REMAP_OWNER_MARKER | (ownMap ? player + 1u : 0u));
+#endif
   for (uint8_t i = 0; i < REMAP_RECORD_BUTTONS; i++) {
-    buffer[2 + i] = active_remaps[i];
+    buffer[2 + i] = remaps[i];
   }
 
   constexpr uint8_t modeOffset = 2 + REMAP_RECORD_BUTTONS;
@@ -37,7 +65,7 @@ uint16_t webhid_get_remap_report(uint8_t* buffer) {
 
   bool has_remaps = false;
   for (uint8_t i = 0; i < REMAP_MAX_BUTTONS; i++) {
-    if (active_remaps[i] != i) {
+    if (remaps[i] != i) {
       has_remaps = true;
       break;
     }
@@ -53,7 +81,7 @@ uint16_t webhid_get_remap_report(uint8_t* buffer) {
   static_assert(WEBHID_REMAP_DPAD_OFFSET == modeOffset + 4, "remap D-pad block");
   buffer[WEBHID_REMAP_DPAD_OFFSET] = WEBHID_REMAP_DPAD_MARKER;
   for (uint8_t d = 0; d < REMAP_DPAD_SLOTS; ++d) {
-    buffer[WEBHID_REMAP_DPAD_OFFSET + 1 + d] = active_remaps[REMAP_DPAD_FIRST_SLOT + d];
+    buffer[WEBHID_REMAP_DPAD_OFFSET + 1 + d] = remaps[REMAP_DPAD_FIRST_SLOT + d];
   }
 #endif
 

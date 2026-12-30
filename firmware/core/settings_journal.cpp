@@ -123,6 +123,7 @@ void closeFlashWindow(uint32_t irqState) {
   rp2040.resumeOtherCore();
   restore_interrupts(irqState);
   if (productFlashMayFeedWatchdog()) watchdog_update();
+  productAfterFlashWindow();
 }
 void eraseSector(const uint8_t* sector) {
   flash_range_erase(reflexFlashOffset(reinterpret_cast<uintptr_t>(sector)), kSectorSize);

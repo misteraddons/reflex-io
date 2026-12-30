@@ -219,7 +219,11 @@ inline void __not_in_flash_func(map_hid_output)(uint8_t port) {
 #endif
     // The hat cannot show opposed directions, so a dance pad keeps them as
     // buttons, as the analog path does for Up+Down.
+#if defined(ADAPT_CAP_OPPOSED_DPAD_INPUT)
+    const bool opposed = false;
+#else
     const bool opposed = (frame.PAD_U && frame.PAD_D) || (frame.PAD_L && frame.PAD_R);
+#endif
     _hidgp.buttons = opposed
       ? buttons : buttons & ~(INPUT_PAD_U | INPUT_PAD_D | INPUT_PAD_L | INPUT_PAD_R);
     _hidgp.hat = directionsToHat(port);
@@ -258,8 +262,12 @@ inline void __not_in_flash_func(map_hid_output)(uint8_t port) {
      frameTriggerMode == TRIGGER_MODE_RSTICK ||
      frameTriggerMode == TRIGGER_MODE_BOTH);
 
+#if defined(ADAPT_CAP_OPPOSED_DPAD_INPUT)
+  const bool dancePadDetected = false;
+#else
   bool isPopnOrGuitarFreaks = frame.PAD_L && frame.PAD_R;
   bool dancePadDetected = frame.PAD_U && frame.PAD_D && !isPopnOrGuitarFreaks;
+#endif
   const bool dreamcastWheelDpadButtons = hid_output_dreamcast_wheel_dpad_buttons(frame);
 
   uint8_t effective_dpad_mode = effective_dpad_mode_for_sticks(
@@ -315,6 +323,11 @@ inline void __not_in_flash_func(map_hid_output)(uint8_t port) {
     if (frame.PAD_R) dpad_x = 127;
     if (frame.PAD_U) dpad_y = -127;
     if (frame.PAD_D) dpad_y = 127;
+#if defined(ADAPT_CAP_OPPOSED_DPAD_INPUT)
+    // Opposed directions cancel, as they do on the hat.
+    if (frame.PAD_L && frame.PAD_R) dpad_x = 0;
+    if (frame.PAD_U && frame.PAD_D) dpad_y = 0;
+#endif
 
     if (effective_dpad_mode == DPAD_MODE_LEFT_STICK) {
       lx = dpad_x;

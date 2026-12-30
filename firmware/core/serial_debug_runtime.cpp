@@ -1,5 +1,6 @@
 #include "../product_config.h"
 
+#include "../firmware_build_info.h"
 #include "serial_debug_runtime.h"
 #include "serial_command_parser.h"
 #ifdef ENABLE_JVS_DUAL_BENCH
@@ -62,6 +63,7 @@
 #endif
 #include "../input/runtime/input_module_runtime.h"
 #ifdef ENABLE_INPUT_ESP32_SPI
+#include "../input/esp32_spi/Input_Esp32Spi.h"
 #include "../input/esp32_spi/esp32_service_uart.h"
 #endif
 #ifdef ENABLE_INPUT_AUTODETECT
@@ -143,6 +145,9 @@
 #if defined(ENABLE_INPUT_USB) && !defined(ENABLE_USB_AUTH_SIDECAR)
 #include "../input/usb_host/input_usb_host_service.h"
 #endif
+#ifdef ENABLE_INPUT_USB
+#include "../input/usb_host/input_usb/input_usb.h"
+#endif
 
 #ifdef ENABLE_XBOX_WIRELESS_ADAPTER_FIRMWARE_LAB
 #include "../input/usb_host/usb_xbox_wireless_adapter.h"
@@ -156,6 +161,10 @@ char debugUartCommandBuffer[kDebugCommandBufferSize];
 size_t debugUartCommandLength = 0;
 bool debugUartCommandDiscarding = false;
 bool debugUartOledStreamActive = false;
+#ifdef ADAPT_FEATURE_DEBUG_UART
+constexpr uint32_t kDebugCommandIdleMs = 1000;
+uint32_t debugUartLastByteMs = 0;
+#endif
 
 #ifndef DEBUG_UART_BAUD
 constexpr uint32_t kDebugUartBaud = 115200;
@@ -789,6 +798,16 @@ void serialDebugRuntimeTask() {
   }
 #endif
   bool sawSerialActivity = false;
+#ifdef ADAPT_FEATURE_DEBUG_UART
+  // A disconnected terminal can leave a command prefix behind. Discard through
+  // the next delimiter so a delayed suffix cannot run as a separate command.
+  if (debugUartCommandLength && millis() - debugUartLastByteMs >= kDebugCommandIdleMs) {
+    debugUartCommandLength = 0;
+    debugUartCommandBuffer[0] = '\0';
+    debugUartCommandDiscarding = true;
+    Serial2.println(F("ERR:CMD_TIMEOUT"));
+  }
+#endif
   while (Serial2.available() > 0) {
     const int raw = Serial2.read();
     if (raw < 0) {
@@ -803,6 +822,9 @@ void serialDebugRuntimeTask() {
 #endif
 
     const char ch = (char)raw;
+#ifdef ADAPT_FEATURE_DEBUG_UART
+    debugUartLastByteMs = millis();
+#endif
     const SerialCommandLineResult lineResult = serialCommandLinePush(
         ch, debugUartCommandBuffer, kDebugCommandBufferSize,
         &debugUartCommandLength, &debugUartCommandDiscarding);
@@ -1078,6 +1100,40 @@ bool handleSerialDebugCommand(const char* command, Print& out) {
     return true;
   }
 #endif
+  if (serialTextEqualsExact(command, "DEVDEBUG") ||
+      serialTextEqualsExact(command, "USBHOST REPORT")) {
+    char line[160];
+    snprintf(line, sizeof(line),
+             "DEVDEBUG PRODUCT=%s TARGET=%s VERSION=%s IN=%d OUT=%d",
+             PRODUCT_IDENTITY_KEY, PRODUCT_HARDWARE_TARGET,
+             FIRMWARE_VERSION_STRING, (int)deviceMode, (int)outputMode);
+    out.println(line);
+#if defined(ENABLE_INPUT_USB) || defined(ENABLE_USB_AUTH_SIDECAR)
+    usb_host_service_write_compact_status(out);
+#endif
+#ifdef ENABLE_INPUT_USB
+    inputusb_write_device_debug(out);
+#endif
+#ifdef ENABLE_INPUT_ESP32_SPI
+    esp32SpiWriteStatus(out);
+#endif
+    for (uint8_t p = 0; p < MAX_USB_OUT; ++p) {
+      const controller_state_t& f = controllerFrameConst(p);
+      if (!f.connected && f.controller_type_name[0] == '\0') continue;
+      snprintf(line, sizeof(line),
+               "DEVPLAYER P=%u CONN=%u NAME=\"%s\" CFG=0x%X PREC=%u BTN=0x%lX LX=%d LY=%d RX=%d RY=%d L2=%u R2=%u",
+               static_cast<unsigned>(p + 1), f.connected ? 1u : 0u,
+               f.controller_type_name, f.config,
+               static_cast<unsigned>(f.sticks_precision_bits),
+               static_cast<unsigned long>(f.digital_buttons),
+               (int)f.LX, (int)f.LY, (int)f.RX, (int)f.RY,
+               static_cast<unsigned>(f.ANALOG_L2),
+               static_cast<unsigned>(f.ANALOG_R2));
+      out.println(line);
+    }
+    out.println(F("OK:DEVDEBUG"));
+    return true;
+  }
   if (serialCommandStartsWith(command, "SET", &remainder)) {
     return handleSerialSetCommand(remainder, out);
   }

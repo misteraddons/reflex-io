@@ -25,10 +25,8 @@ or Edge, and Adapt Modern set to **DInput / MiSTer** output.
 3. Choose the shoulder buttons and triggers it has.
 4. On the **TEST** screen, try the D-pad and face buttons. Press right if they're
    correct. Press left to choose again and teach every control, sticks included.
-   On v1.1.0, pressing right can show **MAP FAILED**. If it does, start again and
-   press left here instead.
 5. Play a game or two with it.
-6. In `Adapt.html`, open **Modern2USB** and choose **Export JSON** under
+6. In `Adapt.html`, open **Adapt Modern** and choose **Export JSON** under
    **Unknown DInput Profiles**.
 7. [Send us the file](https://github.com/misteraddons/reflex-io/issues/new/choose).
    It holds every map saved on your adapter, so tell us which controllers it covers.
@@ -58,13 +56,8 @@ list, and we get it when we update our copy.
 
 ## Send a debug file
 
-**Save Device Debug** comes with the first release after v1.1.0. Until then, send
-us the controller's USB ID instead. On a Windows PC, plug the controller in and
-find it in Device Manager. Open **Properties > Details**, choose **Hardware Ids**
-and copy the line with `VID_` and `PID_`.
-
 1. Try both USB ports. If the controller has a mode switch, try each mode.
-2. Leave the controller plugged in. In `Adapt.html`, open **Modern2USB** and
+2. Leave the controller plugged in. In `Adapt.html`, open **Adapt Modern** and
    choose **Save Device Debug (.txt)**.
 3. [Send us the file](https://github.com/misteraddons/reflex-io/issues/new/choose)
    and say what you tried.

@@ -28,6 +28,7 @@
 #include "hid_descriptor_decoder.h"
 #include "generic_hid_exact_maps.h"
 #include "generic_hid_quirks.h"
+#include "daptor_d9.h"
 #include "gc_adapter_input_decoder.h"
 #include "mini_console_input_decoder.h"
 #include "sonik_dinput_decoder.h"
@@ -36,10 +37,14 @@
 #include "sdl_gamecontrollerdb.h"
 #include "../../../core/mapping_export_store.h"
 #include "switch_nso_input_decoder.h"
+#include "switch_pro_stick_calib.h"
 #include "switch2_input_decoder.h"
 #include "xgip_input_decoder.h"
 #include "xid_input_decoder.h"
 #include "xusb_wireless_report.h"
+#ifdef ENABLE_XUSB_RECEIVER_COMPARE
+#include "xusb_receiver_compare.h"
+#endif
 #ifdef ENABLE_XUSB_DISCONNECT_TRACE
 #include "xusb_disconnect_trace.h"
 #endif
@@ -271,6 +276,7 @@ typedef struct {
   bool switch_usb_rumble_enable_pending;
   uint32_t switch_usb_rumble_enable_sent_ms;
   uint32_t switch_usb_rumble_retry_at_ms;
+  SwitchProStickCalibration switch_stick_calib;
   HidDescriptorLayout descriptor_layout;
   HidDecodedState decoded_state;
   GenericHidQuirkContext quirk_context;
@@ -280,6 +286,9 @@ typedef struct {
   bool needs_mapping;
   bool database_mapping_candidate;
   uint8_t signature_family;  // HidSignatureFamily of the mounted descriptor
+#if defined(ADAPT_FEATURE_DAPTOR_D9)
+  bool daptor_d9;  // Reports name the attached controller (daptor_d9.h)
+#endif
 #ifdef ENABLE_HID_COMPAT_CAPTURE
   uint16_t capture_descriptor_length;
   bool capture_descriptor_truncated;
@@ -324,6 +333,97 @@ static uint8_t latency_input_class_for_hid(const hid_device_info_t& hid) {
 // full descriptor copy to every player slot.
 static uint8_t generic_hid_quirk_descriptor[
     GENERIC_HID_QUIRK_DESCRIPTOR_CAPACITY];
+
+enum UsbHidDebugOutcome : uint8_t {
+  USB_HID_DEBUG_NONE = 0,
+  USB_HID_DEBUG_MOUNTED,
+  USB_HID_DEBUG_GC_ADAPTER,
+  USB_HID_DEBUG_REJECTED_KBD_MOUSE,
+  USB_HID_DEBUG_REJECTED_VENDOR,
+  USB_HID_DEBUG_REJECTED_AUTH,
+  USB_HID_DEBUG_REJECTED_NO_SLOT,
+};
+
+struct UsbLastHidDebugEvent {
+  bool valid;
+  uint8_t outcome;
+  uint8_t dev_addr;
+  uint8_t interface_number;
+  uint8_t interface_protocol;
+  uint8_t ctrl_type;
+  uint16_t vid;
+  uint16_t pid;
+  uint16_t bcd_device;
+  uint16_t descriptor_len;
+  uint16_t stored_len;
+  bool truncated;
+  uint32_t descriptor_crc32;
+  uint8_t descriptor_bytes[512];
+};
+
+static UsbLastHidDebugEvent last_hid_debug_event = {};
+
+static __attribute__((noinline)) void record_last_hid_debug_event(
+    uint8_t outcome, uint8_t dev_addr, uint8_t idx, uint8_t protocol,
+    uint16_t vid, uint16_t pid, uint8_t ctrl_type,
+    const uint8_t* report_desc, uint16_t desc_len) {
+  const bool hasDescriptor = (report_desc != nullptr && desc_len > 0);
+  if (!hasDescriptor && last_hid_debug_event.valid &&
+      last_hid_debug_event.dev_addr == dev_addr &&
+      last_hid_debug_event.interface_number == idx &&
+      last_hid_debug_event.stored_len > 0) {
+    last_hid_debug_event.outcome = outcome;
+    last_hid_debug_event.ctrl_type = ctrl_type;
+    return;
+  }
+  last_hid_debug_event.valid = true;
+  last_hid_debug_event.outcome = outcome;
+  last_hid_debug_event.dev_addr = dev_addr;
+  last_hid_debug_event.interface_number = idx;
+  last_hid_debug_event.interface_protocol = protocol;
+  last_hid_debug_event.ctrl_type = ctrl_type;
+  last_hid_debug_event.vid = vid;
+  last_hid_debug_event.pid = pid;
+  last_hid_debug_event.bcd_device = inputusb_device_bcd(dev_addr);
+  last_hid_debug_event.descriptor_len = desc_len;
+  last_hid_debug_event.stored_len = hasDescriptor
+      ? min(desc_len, static_cast<uint16_t>(
+            sizeof(last_hid_debug_event.descriptor_bytes)))
+      : 0;
+  last_hid_debug_event.truncated =
+      hasDescriptor && desc_len > sizeof(last_hid_debug_event.descriptor_bytes);
+  last_hid_debug_event.descriptor_crc32 =
+      hasDescriptor ? hidDescriptorCrc32(report_desc, desc_len) : 0;
+  if (last_hid_debug_event.stored_len > 0) {
+    memcpy(last_hid_debug_event.descriptor_bytes, report_desc,
+           last_hid_debug_event.stored_len);
+  }
+}
+
+static const char* usb_hid_debug_outcome_name(uint8_t outcome) {
+  static const char* const kNames[] = {
+      "NONE", "OK", "GC", "KBD_MOUSE", "VENDOR", "AUTH", "NO_SLOT"};
+  return outcome < (sizeof(kNames) / sizeof(kNames[0])) ? kNames[outcome] : "?";
+}
+
+static void print_hex_bytes(Print& out, const uint8_t* data, size_t len) {
+  static const char kHex[] = "0123456789ABCDEF";
+  char buf[65];
+  size_t pos = 0;
+  for (size_t i = 0; i < len; ++i) {
+    buf[pos++] = kHex[(data[i] >> 4) & 0x0F];
+    buf[pos++] = kHex[data[i] & 0x0F];
+    if (pos == 64) {
+      buf[pos] = '\0';
+      out.print(buf);
+      pos = 0;
+    }
+  }
+  if (pos > 0) {
+    buf[pos] = '\0';
+    out.print(buf);
+  }
+}
 static int bluetooth_hid_slot = -1;
 static uint8_t bluetooth_controller_type_hint = BLUETOOTH_CONTROLLER_TYPE_UNKNOWN;
 static uint8_t bluetooth_hid_last_controller_type = BLUETOOTH_CONTROLLER_TYPE_UNKNOWN;
@@ -592,6 +692,28 @@ static bool request_hid_report(uint8_t dev_addr, uint8_t idx) {
   return ok;
 }
 
+// The onboard hub port a device is plugged into, itself or through a hub of its
+// own. 0 when that can't be read.
+static uint8_t onboard_hub_port(uint8_t dev_addr) {
+  uint8_t port = 0;
+  tuh_bus_info_t busInfo = {};
+  for (uint8_t depth = 0; depth < 4 && dev_addr != 0 &&
+       tuh_bus_info_get(dev_addr, &busInfo) && busInfo.hub_addr != 0; ++depth) {
+    port = busInfo.hub_port;
+    dev_addr = busInfo.hub_addr;
+  }
+  return port;
+}
+
+// A port recovery resets one port and may take 12 s over a pad that never
+// starts. Only that port's reports wait for it: the other pads keep reporting,
+// as they do while a newly plugged pad enumerates.
+static bool hub_recovery_holds(uint8_t dev_addr) {
+  if (!usb_host_service_hub_recovery_active()) return false;
+  const uint8_t port = onboard_hub_port(dev_addr);
+  return port == 0 || port == usb_host_service_hub_recovery_port();
+}
+
 static uint8_t connected_input_device_count(void) {
   uint8_t count = 0;
   for (uint8_t i = 0; i < MAX_USB_DEVICES; ++i) {
@@ -664,11 +786,13 @@ constexpr uint8_t kSwitchUsbInitSequence[] = {
 };
 constexpr uint8_t kSwitchUsbSetFullReport = 0xA0;
 constexpr uint8_t kSwitchUsbRequestInfo = 0xA1;
+constexpr uint8_t kSwitchUsbReadFactoryCalib = 0xA2;
 constexpr uint8_t kSwitchUsbCommandReply = 0x81;
 constexpr uint8_t kSwitchUsbSubcommandReply = 0x21;
 constexpr uint8_t kSwitchUsbMaxCommandRetries = 3;
 constexpr uint8_t kSwitchUsbFastRestartLimit = 3;
 constexpr uint32_t kSwitchUsbAckTimeoutMs = 1000;
+constexpr uint32_t kSwitchUsbCalibAckTimeoutMs = 250;
 constexpr uint32_t kSwitchUsbDeviceInfoAckTimeoutMs = 2000;
 constexpr uint32_t kSwitchUsbFirstInputTimeoutMs = 1000;
 constexpr uint32_t kSwitchUsbCommandGapMs = 8;
@@ -705,6 +829,12 @@ static bool send_switch_usb_set_full_report(
 static bool send_switch_usb_request_info(
     hid_device_info_t* hid) {
   return send_switch_usb_subcommand(hid, 0x02, nullptr, 0);
+}
+
+static bool send_switch_usb_read_factory_calib(
+    hid_device_info_t* hid) {
+  const uint8_t spiReq[5] = {0x3Du, 0x60u, 0x00u, 0x00u, 18u};
+  return send_switch_usb_subcommand(hid, 0x10, spiReq, sizeof(spiReq));
 }
 
 static uint8_t switch_rumble_amplitude_index(uint8_t amplitude) {
@@ -885,7 +1015,9 @@ static void begin_switch_usb_ack_wait(hid_device_info_t* hid,
   hid->switch_usb_waiting_input = false;
   const uint32_t timeoutMs = command == kSwitchUsbRequestInfo
       ? kSwitchUsbDeviceInfoAckTimeoutMs
-      : kSwitchUsbAckTimeoutMs;
+      : (command == kSwitchUsbReadFactoryCalib
+             ? kSwitchUsbCalibAckTimeoutMs
+             : kSwitchUsbAckTimeoutMs);
   hid->switch_usb_ack_deadline_ms = millis() + timeoutMs;
 }
 
@@ -912,6 +1044,14 @@ static void service_switch_usb_command(hid_device_info_t* hid) {
   if (hid->switch_usb_waiting_ack &&
       static_cast<int32_t>(now - hid->switch_usb_ack_deadline_ms) >= 0) {
     const uint8_t command = hid->switch_usb_inflight_command;
+    if (command == kSwitchUsbReadFactoryCalib) {
+      // Optional calibration read: keep nominal Switch Pro range and continue.
+      clear_switch_usb_wait(hid);
+      hid->switch_usb_retry_count = 0;
+      queue_switch_usb_command(hid, kSwitchUsbSetFullReport);
+      hid->switch_usb_retry_at_ms = now + kSwitchUsbSubcommandGapMs;
+      return;
+    }
     retry_or_restart_switch_usb_command(hid, command);
     return;
   }
@@ -940,11 +1080,19 @@ static void service_switch_usb_command(hid_device_info_t* hid) {
     sent = send_switch_usb_set_full_report(hid);
   } else if (command == kSwitchUsbRequestInfo) {
     sent = send_switch_usb_request_info(hid);
+  } else if (command == kSwitchUsbReadFactoryCalib) {
+    sent = send_switch_usb_read_factory_calib(hid);
   } else {
     sent = send_switch_usb_command(
         hid->dev_addr, hid->instance, command);
   }
   if (!sent) {
+    if (command == kSwitchUsbReadFactoryCalib) {
+      hid->switch_usb_pending_command = 0;
+      queue_switch_usb_command(hid, kSwitchUsbSetFullReport);
+      hid->switch_usb_retry_at_ms = now + kSwitchUsbSubcommandGapMs;
+      return;
+    }
     retry_or_restart_switch_usb_command(hid, command);
     return;
   }
@@ -955,12 +1103,16 @@ static void service_switch_usb_command(hid_device_info_t* hid) {
     usb_devices[slot].switch_init_pending = 0;
     usb_devices[slot].switch_init_state =
         command == kSwitchUsbSetFullReport ? 0x30 :
-        command == kSwitchUsbRequestInfo ? 0x21 : command;
+        (command == kSwitchUsbRequestInfo || command == kSwitchUsbReadFactoryCalib)
+            ? 0x21 : command;
   }
 
   if (command == kSwitchUsbRequestInfo) {
     begin_switch_usb_ack_wait(
         hid, command, kSwitchUsbSubcommandReply, 0x02);
+  } else if (command == kSwitchUsbReadFactoryCalib) {
+    begin_switch_usb_ack_wait(
+        hid, command, kSwitchUsbSubcommandReply, 0x10);
   } else if (command == kSwitchUsbSetFullReport) {
     begin_switch_usb_ack_wait(
         hid, command, kSwitchUsbSubcommandReply, 0x03);
@@ -1030,11 +1182,27 @@ static bool process_switch_usb_init_report(
         report[14] == hid->switch_usb_expected_ack_value) {
       const uint8_t command = hid->switch_usb_inflight_command;
       if ((report[13] & 0x80u) == 0) {
-        retry_or_restart_switch_usb_command(hid, command);
+        if (command == kSwitchUsbReadFactoryCalib) {
+          clear_switch_usb_wait(hid);
+          hid->switch_usb_retry_count = 0;
+          queue_switch_usb_command(hid, kSwitchUsbSetFullReport);
+          hid->switch_usb_retry_at_ms = millis() + kSwitchUsbSubcommandGapMs;
+        } else {
+          retry_or_restart_switch_usb_command(hid, command);
+        }
       } else {
         clear_switch_usb_wait(hid);
         hid->switch_usb_retry_count = 0;
         if (command == kSwitchUsbRequestInfo) {
+          queue_switch_usb_command(hid, kSwitchUsbReadFactoryCalib);
+          hid->switch_usb_retry_at_ms =
+              millis() + kSwitchUsbSubcommandGapMs;
+        } else if (command == kSwitchUsbReadFactoryCalib) {
+          if (len >= 38 && report[15] == 0x3Du && report[16] == 0x60u &&
+              report[17] == 0x00u && report[18] == 0x00u && report[19] >= 18u) {
+            switchProParseFactoryCalibration(
+                report + 20, report[19], hid->switch_stick_calib);
+          }
           queue_switch_usb_command(hid, kSwitchUsbSetFullReport);
           hid->switch_usb_retry_at_ms =
               millis() + kSwitchUsbSubcommandGapMs;
@@ -1227,6 +1395,7 @@ static void classify_kk2_xinput_display_identity(uint8_t slot,
   }
 }
 
+#if !defined(ADAPT_CAP_CONTROLLER_SLOT_PER_PORT)
 // Find free device slot
 static int find_free_device_slot(void) {
   for (int i = 0; i < MAX_USB_DEVICES; i++) {
@@ -1235,6 +1404,66 @@ static int find_free_device_slot(void) {
     }
   }
   return -1;
+}
+
+// A Steam Controller dongle has an interface for each of four pads. The last
+// idle one makes room for another device. Leave it eligible for the mounted
+// scan so it can report again when a slot opens, without unplugging the dongle.
+static int release_idle_steam_dongle_slot(uint8_t dev_addr) {
+  int idle = -1;
+  for (int i = 0; i < MAX_USB_DEVICES; i++) {
+    const hid_device_info_t& hid = hid_devices[i];
+    if (hid.mounted && hid.dev_addr != dev_addr &&
+        hid.vid == kSteamControllerVid && hid.pid == kSteamControllerDonglePid &&
+        !usb_devices[i].connected &&
+        (idle < 0 || hid.instance > hid_devices[idle].instance)) {
+      idle = i;
+    }
+  }
+  if (idle >= 0) {
+    clear_usb_device_slot(static_cast<uint8_t>(idle));
+  }
+  return idle;
+}
+#endif
+
+// The slot a newly mounted device gets, -1 for none.
+static int slot_for_new_device(uint8_t dev_addr, bool allow_steam_eviction = true) {
+#if defined(ADAPT_CAP_CONTROLLER_SLOT_PER_PORT)
+  (void)allow_steam_eviction;
+  // Each receptacle is one player's. A second pad on it, or one the hub does
+  // not place on either receptacle, gets no slot rather than the other player's.
+  const uint8_t port = onboard_hub_port(dev_addr);
+  const int slot = port == ADAPT_USB_HOST_LEFT_ROOT_PORT ? 0
+      : port == ADAPT_USB_HOST_RIGHT_ROOT_PORT ? 1 : -1;
+  return slot >= 0 && usb_devices[slot].dev_addr == 0 && !hid_devices[slot].mounted ? slot : -1;
+#else
+  const int slot = find_free_device_slot();
+  if (slot >= 0 || !allow_steam_eviction) return slot;
+  return release_idle_steam_dongle_slot(dev_addr);
+#endif
+}
+
+// The controls of an Xbox-type pad are on its Xbox interface. TinyUSB counts a
+// pad's HID interfaces from 0 as well, so one beside it would take over the
+// pad's slot before its start-up command, or a second player.
+static bool device_has_xbox_interface(uint8_t dev_addr) {
+  for (int i = 0; i < MAX_USB_DEVICES; i++) {
+    if (usb_devices[i].dev_addr == dev_addr && !hid_devices[i].mounted &&
+        usb_devices[i].report.CONFIG.DEVICE_TYPE == DEVICE_TYPE_XINPUT) {
+      return true;
+    }
+  }
+  return false;
+}
+
+static void drop_hid_interfaces_beside_xbox(uint8_t dev_addr) {
+  for (int i = 0; i < MAX_USB_DEVICES; i++) {
+    if (hid_devices[i].mounted && hid_devices[i].dev_addr == dev_addr) {
+      rejected_hid_interfaces.reject(dev_addr, hid_devices[i].instance);
+      clear_usb_device_slot(static_cast<uint8_t>(i));
+    }
+  }
 }
 
 // Find device by address
@@ -1359,7 +1588,7 @@ static int ensure_bluetooth_hid_device(uint8_t dev_addr,
     return bluetooth_hid_slot;
   }
 
-  int slot = find_free_device_slot();
+  int slot = slot_for_new_device(dev_addr);
   if (slot < 0) {
     return -1;
   }
@@ -1662,14 +1891,18 @@ const char* inputusb_device_display_name(uint8_t device_index) {
   }
   const HidMappingProfileKey& key = hid.mapping_key;
   if (key.descriptor_crc32 == 0x410ADC2Fu && key.vid == 0x0079 &&
-      key.pid == 0x0122 && key.bcd_device == 0x0109 &&
-      key.interface_number == 0 && key.report_id == 0) {
+      key.pid == 0x0122 && key.bcd_device == 0x0109 && key.report_id == 0) {
     return "GK KK2P-D";
   }
   if (const char* steamName =
           inputusb_steam_controller_device_name(key.vid, key.pid)) {
     return steamName;
   }
+#if defined(ADAPT_FEATURE_DAPTOR_D9)
+  if (const char* d9Name = hidDaptorD9ControllerName(key)) {
+    return d9Name;
+  }
+#endif
   if (const char* sdlName =
           sdlGameControllerDbName(key.vid, key.pid, key.bcd_device)) {
     return sdlName;
@@ -2059,7 +2292,9 @@ static uint16_t switch_axis12_y(const uint8_t* data) {
   return ((uint16_t)data[1] >> 4) | ((uint16_t)data[2] << 4);
 }
 
-static void parse_switch_full_report(const uint8_t* data, uint16_t len, usb_input_report_t* out) {
+static void parse_switch_full_report(
+    const uint8_t* data, uint16_t len, const SwitchProStickCalibration& calib,
+    usb_input_report_t* out) {
   if (len < 12 || data[0] != 0x30) return;
 
   const uint8_t buttons0 = data[3];
@@ -2096,24 +2331,26 @@ static void parse_switch_full_report(const uint8_t* data, uint16_t len, usb_inpu
   const bool rightStickAbsent =
       data[9] == 0 && data[10] == 0 && data[11] == 0;
 
-  out->LX.value = (int32_t)lx - 2048;
-  out->LX.precision = 12;
-  out->LY.value = 2048 - (int32_t)ly;
-  out->LY.precision = 12;
-  out->RX.value = rightStickAbsent ? 0 : (int32_t)rx - 2048;
-  out->RX.precision = rightStickAbsent ? 0 : 12;
-  out->RY.value = rightStickAbsent ? 0 : 2048 - (int32_t)ry;
-  out->RY.precision = rightStickAbsent ? 0 : 12;
+  out->LX.value = switchProScaleAxis(lx, calib.lx, false);
+  out->LX.precision = 16;
+  out->LY.value = switchProScaleAxis(ly, calib.ly, true);
+  out->LY.precision = 16;
+  out->RX.value = rightStickAbsent ? 0 : switchProScaleAxis(rx, calib.rx, false);
+  out->RX.precision = rightStickAbsent ? 0 : 16;
+  out->RY.value = rightStickAbsent ? 0 : switchProScaleAxis(ry, calib.ry, true);
+  out->RY.precision = rightStickAbsent ? 0 : 16;
 
   out->CONFIG.DEVICE_TYPE = DEVICE_TYPE_SWITCH;
   out->CONFIG.HAS_BTN_HOME = 1;
 }
 
-static void parse_switch_pro_report(const uint8_t* data, uint16_t len, usb_input_report_t* out) {
+static void parse_switch_pro_report(
+    const uint8_t* data, uint16_t len, const SwitchProStickCalibration& calib,
+    usb_input_report_t* out) {
   if (len < 12 || (data[0] != 0x30 && data[0] != 0x3F)) return;
 
   if (data[0] == 0x30) {
-    parse_switch_full_report(data, len, out);
+    parse_switch_full_report(data, len, calib, out);
     return;
   }
 
@@ -2448,6 +2685,11 @@ static void select_generic_hid_mapping(uint8_t slot) {
                                           hid.mapping_profile)) {
       // Exact built-ins supersede unclassified legacy profiles.
       hid.has_mapping_profile = false;
+#if defined(ADAPT_FEATURE_DAPTOR_D9)
+    } else if (hidBuildDaptorD9Profile(hid.descriptor_layout, hid.mapping_key,
+                                       hid.mapping_profile)) {
+      hid.has_mapping_profile = false;
+#endif
     } else {
       hid.needs_mapping = true;
       if (!hid.has_mapping_profile) {
@@ -2487,6 +2729,24 @@ static void select_generic_hid_mapping(uint8_t slot) {
   hid.database_mapping_candidate = false;
 #endif
 }
+
+#if defined(ADAPT_FEATURE_DAPTOR_D9)
+// A 2600-daptor D9 names its attached controller in every report, not in its
+// descriptor, so the map is chosen here instead of at mount. Returns false
+// until a report names one.
+static bool follow_daptor_d9_controller(uint8_t slot, const uint8_t* report,
+                                        uint16_t len) {
+  HidMappingProfileKey& key = hid_devices[slot].mapping_key;
+  const uint16_t identity = hidDaptorD9Identity(report, len,
+                                                key.identity_crc16);
+  if (identity != key.identity_crc16) {
+    key.identity_crc16 = identity;
+    select_generic_hid_mapping(slot);
+  }
+  return identity != 0;
+}
+#endif
+
 // DS3 feature report F4 starts its input reports (core1).
 static void send_ds3_enable(uint8_t slot) {
   static const uint8_t ps3_enable[] = {0x42, 0x0C, 0x00, 0x00};
@@ -2557,7 +2817,7 @@ static bool mount_gc_adapter(uint8_t dev_addr, uint8_t idx) {
   gc_adapter.noteInitAttempt(initSent, now);
 
   if (receiverLoaderOwnsUsbBus() ||
-      usb_host_service_hub_recovery_active() ||
+      hub_recovery_holds(dev_addr) ||
       !request_hid_report(dev_addr, idx)) {
     __atomic_store_n(&gc_adapter_report_rearm_pending, true, __ATOMIC_RELEASE);
   }
@@ -2584,7 +2844,7 @@ static void process_gc_adapter_report(uint8_t const* report, uint16_t len) {
 
     uint8_t slot = gc_adapter.port_slot[port];
     if (slot >= MAX_USB_DEVICES) {
-      const int freeSlot = find_free_device_slot();
+      const int freeSlot = slot_for_new_device(gc_adapter.dev_addr);
       if (freeSlot < 0) {
         continue;
       }
@@ -2631,6 +2891,7 @@ static void service_gc_adapter(uint32_t now, uint32_t watchdogMs) {
     usb_input_debug.stale_reap_count++;
     return;
   }
+  if (hub_recovery_holds(gc_adapter.dev_addr)) return;
 
   const bool rearmPending = __atomic_load_n(
       &gc_adapter_report_rearm_pending, __ATOMIC_ACQUIRE);
@@ -2681,10 +2942,26 @@ static bool register_hid_device(uint8_t dev_addr, uint8_t idx, uint8_t const* re
   // Composite wireless receivers commonly expose a boot-keyboard interface
   // beside the actual gamepad interface. Registering both creates a phantom
   // neutral controller and shifts the real pad to P2. Mouse interfaces are
-  // likewise not controller inputs for MODERN2USB.
+  // likewise not controller inputs for MODERN2USB, except devices such as
+  // Konami's Pop'n Music Lively controller (1CCF:1038) that declare
+  // bInterfaceProtocol=Mouse while their HID report descriptor is a Joystick
+  // (0x04) or Gamepad (0x05).
   const uint8_t interfaceProtocol = tuh_hid_interface_protocol(dev_addr, idx);
+  uint16_t vid = 0;
+  uint16_t pid = 0;
+  tuh_vid_pid_get(dev_addr, &vid, &pid);
+  const bool descriptorDeclaresController =
+      report_desc != nullptr && desc_len >= 6 &&
+      report_desc[0] == 0x05u && report_desc[1] == 0x01u &&
+      report_desc[2] == 0x09u &&
+      (report_desc[3] == 0x04u || report_desc[3] == 0x05u) &&
+      report_desc[4] == 0xA1u && report_desc[5] == 0x01u;
   if (interfaceProtocol == HID_ITF_PROTOCOL_KEYBOARD ||
-      interfaceProtocol == HID_ITF_PROTOCOL_MOUSE) {
+      (interfaceProtocol == HID_ITF_PROTOCOL_MOUSE &&
+       !descriptorDeclaresController)) {
+    record_last_hid_debug_event(
+        USB_HID_DEBUG_REJECTED_KBD_MOUSE, dev_addr, idx, interfaceProtocol,
+        vid, pid, CTRL_TYPE_UNKNOWN, report_desc, desc_len);
     rejected_hid_interfaces.reject(dev_addr, idx);
     return false;
   }
@@ -2700,10 +2977,6 @@ static bool register_hid_device(uint8_t dev_addr, uint8_t idx, uint8_t const* re
            descriptorCopyLength);
   }
 
-  uint16_t vid = 0;
-  uint16_t pid = 0;
-  tuh_vid_pid_get(dev_addr, &vid, &pid);
-
   // The 8BitDo Ultimate 2C receiver exposes a vendor maintenance HID
   // collection (usage page 0xFF7A) next to its real Xbox 360/XUSB interface.
   // It is not a controller report source and must not consume a player slot.
@@ -2712,6 +2985,9 @@ static bool register_hid_device(uint8_t dev_addr, uint8_t idx, uint8_t const* re
       desc_len >= 3 && report_desc[0] == 0x06 &&
       report_desc[1] == 0x7A && report_desc[2] == 0xFF;
   if (is8BitDoVendorSideInterface) {
+    record_last_hid_debug_event(
+        USB_HID_DEBUG_REJECTED_VENDOR, dev_addr, idx, interfaceProtocol,
+        vid, pid, CTRL_TYPE_UNKNOWN, report_desc, desc_len);
     rejected_hid_interfaces.reject(dev_addr, idx);
     return false;
   }
@@ -2721,13 +2997,27 @@ static bool register_hid_device(uint8_t dev_addr, uint8_t idx, uint8_t const* re
   // input. Keep it out of player allocation in every output mode, including
   // the ones that do not activate the auth sidecar.
   if (ps_auth_dongle_is_ps5_provider_device(vid, pid)) {
+    record_last_hid_debug_event(
+        USB_HID_DEBUG_REJECTED_AUTH, dev_addr, idx, interfaceProtocol,
+        vid, pid, CTRL_TYPE_UNKNOWN, report_desc, desc_len);
     rejected_hid_interfaces.reject(dev_addr, idx);
     return false;
   }
 #endif
 
   if (inputusb_is_gc_adapter(vid, pid)) {
+    record_last_hid_debug_event(
+        USB_HID_DEBUG_GC_ADAPTER, dev_addr, idx, interfaceProtocol,
+        vid, pid, CTRL_TYPE_UNKNOWN, report_desc, desc_len);
     return mount_gc_adapter(dev_addr, idx);
+  }
+
+  if (device_has_xbox_interface(dev_addr)) {
+    record_last_hid_debug_event(
+        USB_HID_DEBUG_REJECTED_VENDOR, dev_addr, idx, interfaceProtocol,
+        vid, pid, CTRL_TYPE_UNKNOWN, report_desc, desc_len);
+    rejected_hid_interfaces.reject(dev_addr, idx);
+    return false;
   }
 
   int slot = find_device_by_addr(dev_addr, idx);
@@ -2738,15 +3028,28 @@ static bool register_hid_device(uint8_t dev_addr, uint8_t idx, uint8_t const* re
     clear_usb_device_slot(static_cast<uint8_t>(slot));
     usb_input_debug.mount_replace_count++;
   } else {
-    slot = find_free_device_slot();
+    // Two dongles must not keep evicting each other's idle interfaces.
+    const bool steam_dongle = vid == kSteamControllerVid && pid == kSteamControllerDonglePid;
+    slot = slot_for_new_device(dev_addr, !steam_dongle);
+    // The scan retries these idle interfaces every pass. Keep the last mount
+    // diagnostic intact while another device is using the slot.
+    if (slot < 0 && steam_dongle && report_desc == nullptr) return false;
   }
-  if (slot < 0) return false;
+  if (slot < 0) {
+    record_last_hid_debug_event(
+        USB_HID_DEBUG_REJECTED_NO_SLOT, dev_addr, idx, interfaceProtocol,
+        vid, pid, CTRL_TYPE_UNKNOWN, report_desc, desc_len);
+    return false;
+  }
 
   controller_type_t ctrl_type = identify_controller(vid, pid);
   if (ctrl_type == CTRL_TYPE_GENERIC_HID &&
       inputusb_is_sonik_dinput_device(vid, pid)) {
     ctrl_type = CTRL_TYPE_SONIK_DINPUT;
   }
+  record_last_hid_debug_event(
+      USB_HID_DEBUG_MOUNTED, dev_addr, idx, interfaceProtocol,
+      vid, pid, static_cast<uint8_t>(ctrl_type), report_desc, desc_len);
 
   // A 2.4 GHz receiver can remain mounted with no controller paired. Reserve
   // its gamepad interface slot, but expose it to the neutral-frame pipeline
@@ -2798,6 +3101,7 @@ static bool register_hid_device(uint8_t dev_addr, uint8_t idx, uint8_t const* re
   hid_devices[slot].switch_usb_rumble_enable_pending = false;
   hid_devices[slot].switch_usb_rumble_enable_sent_ms = 0;
   hid_devices[slot].switch_usb_rumble_retry_at_ms = 0;
+  hid_devices[slot].switch_stick_calib = switchProDefaultStickCalibration();
   clear_switch_slot_runtime(slot);
   usb_devices[slot].switch_init_state = 0;
   usb_devices[slot].switch_init_pending = 0;
@@ -2823,6 +3127,9 @@ static bool register_hid_device(uint8_t dev_addr, uint8_t idx, uint8_t const* re
   hid_devices[slot].needs_mapping = false;
   hid_devices[slot].database_mapping_candidate = false;
   hid_devices[slot].signature_family = HID_SIGNATURE_FAMILY_NONE;
+#if defined(ADAPT_FEATURE_DAPTOR_D9)
+  hid_devices[slot].daptor_d9 = false;
+#endif
 #ifdef ENABLE_HID_COMPAT_CAPTURE
   hid_devices[slot].capture_descriptor_length =
       min(desc_len, static_cast<uint16_t>(
@@ -2854,6 +3161,10 @@ static bool register_hid_device(uint8_t dev_addr, uint8_t idx, uint8_t const* re
       hidParseReportDescriptor(decodedReportDescriptor, desc_len,
                                hid_devices[slot].descriptor_layout);
   if (hasDecodedLayout) {
+#if defined(ADAPT_FEATURE_DAPTOR_D9)
+    hid_devices[slot].daptor_d9 = hidIsDaptorD9(
+        vid, pid, hid_devices[slot].descriptor_layout);
+#endif
     genericHidApplyLayoutQuirks(
         hid_devices[slot].quirk_context,
         hid_devices[slot].descriptor_layout);
@@ -2863,7 +3174,16 @@ static bool register_hid_device(uint8_t dev_addr, uint8_t idx, uint8_t const* re
         decodedReportDescriptor, desc_len,
         hid_devices[slot].descriptor_layout,
         hid_devices[slot].mapping_key.report_id);
-    select_generic_hid_mapping(static_cast<uint8_t>(slot));
+#if defined(ADAPT_FEATURE_DAPTOR_D9)
+    if (hid_devices[slot].daptor_d9) {
+      // Unassigned, and so neutral, until a report names the controller.
+      hidMappingProfileInitialize(hid_devices[slot].mapping_profile,
+                                  hid_devices[slot].mapping_key);
+    } else
+#endif
+    {
+      select_generic_hid_mapping(static_cast<uint8_t>(slot));
+    }
   }
 
 
@@ -2913,7 +3233,7 @@ static bool register_hid_device(uint8_t dev_addr, uint8_t idx, uint8_t const* re
 
   hid_report_last_polled_at_ms[slot] = millis();
   if (receiverLoaderOwnsUsbBus() ||
-      usb_host_service_hub_recovery_active()) {
+      hub_recovery_holds(dev_addr)) {
     __atomic_store_n(&generic_hid_report_rearm_pending[slot], true,
                      __ATOMIC_RELEASE);
   } else if (!request_hid_report(dev_addr, idx)) {
@@ -3018,19 +3338,13 @@ bool inputusb_report_rate_snapshot(uint8_t device_index,
   return false;
 }
 
-bool inputusb_generic_mapping_pending(uint8_t* device_index) {
-  for (uint8_t slot = 0; slot < MAX_USB_DEVICES; ++slot) {
-    if (usb_devices[slot].connected && hid_devices[slot].mounted &&
-        hid_devices[slot].ctrl_type == CTRL_TYPE_GENERIC_HID &&
-        hid_devices[slot].descriptor_layout.valid &&
-        hid_devices[slot].needs_mapping) {
-      if (device_index) {
-        *device_index = slot;
-      }
-      return true;
-    }
-  }
-  return false;
+uint32_t inputusb_generic_mapping_pending(uint8_t slot) {
+  const bool pending = slot < MAX_USB_DEVICES && usb_devices[slot].connected &&
+                       hid_devices[slot].mounted &&
+                       hid_devices[slot].ctrl_type == CTRL_TYPE_GENERIC_HID &&
+                       hid_devices[slot].descriptor_layout.valid &&
+                       hid_devices[slot].needs_mapping;
+  return pending ? usb_devices[slot].connection_order : 0;
 }
 
 bool inputusb_generic_accept_current_mapping(uint8_t device_index) {
@@ -3077,6 +3391,8 @@ bool inputusb_generic_learning_snapshot(uint8_t device_index,
   memcpy(snapshot->axes, hid.decoded_state.axes, sizeof(snapshot->axes));
   snapshot->axis_valid_mask = hid.decoded_state.axis_valid_mask;
   for (uint8_t axis = 0; axis < hid.descriptor_layout.axis_count; ++axis) {
+    snapshot->axis_min[axis] = hid.descriptor_layout.axes[axis].logical_min;
+    snapshot->axis_max[axis] = hid.descriptor_layout.axes[axis].logical_max;
     if (!(snapshot->axis_valid_mask & (1u << axis))) continue;
     const int8_t direction = hidAxisDpadDirection(
         hid.descriptor_layout.axes[axis], snapshot->axes[axis]);
@@ -3421,6 +3737,121 @@ void inputusb_device_mount_cb(uint8_t daddr) {
   (void)daddr;
 }
 
+void inputusb_write_device_debug(Print& out) {
+  char line[168];
+  for (uint8_t daddr = 1; daddr <= CFG_TUH_DEVICE_MAX; ++daddr) {
+    if (!tuh_mounted(daddr)) continue;
+    tuh_bus_info_t busInfo = {};
+    tuh_bus_info_get(daddr, &busInfo);
+    tusb_desc_device_t desc = {};
+    const bool hasDesc = tuh_descriptor_get_device_local(daddr, &desc);
+    uint16_t vid = 0;
+    uint16_t pid = 0;
+    tuh_vid_pid_get(daddr, &vid, &pid);
+    snprintf(line, sizeof(line),
+             "USBDEV ADDR=%u HUB=%u/%u VID=%04X PID=%04X BCD=%04X CLASS=%02X/%02X/%02X EP0=%u CFG=%u HID=%u PWR=%u",
+             daddr, busInfo.hub_addr, busInfo.hub_port, vid, pid,
+             hasDesc ? desc.bcdDevice : 0u,
+             hasDesc ? desc.bDeviceClass : 0u,
+             hasDesc ? desc.bDeviceSubClass : 0u,
+             hasDesc ? desc.bDeviceProtocol : 0u,
+             hasDesc ? desc.bMaxPacketSize0 : 0u,
+             hasDesc ? desc.bNumConfigurations : 0u,
+             tuh_hid_itf_get_count(daddr),
+             usb_host_callback_max_power_ma(daddr));
+    out.println(line);
+  }
+
+  if (last_hid_debug_event.valid) {
+    snprintf(line, sizeof(line),
+             "USBHID LAST OUTCOME=%s ADDR=%u ITF=%u PROTO=%u VID=%04X PID=%04X BCD=%04X TYPE=%u DESC_LEN=%u TRUNC=%u CRC=0x%08lX",
+             usb_hid_debug_outcome_name(last_hid_debug_event.outcome),
+             last_hid_debug_event.dev_addr,
+             last_hid_debug_event.interface_number,
+             last_hid_debug_event.interface_protocol,
+             last_hid_debug_event.vid, last_hid_debug_event.pid,
+             last_hid_debug_event.bcd_device,
+             last_hid_debug_event.ctrl_type,
+             last_hid_debug_event.descriptor_len,
+             last_hid_debug_event.truncated ? 1u : 0u,
+             static_cast<unsigned long>(last_hid_debug_event.descriptor_crc32));
+    out.println(line);
+    for (uint16_t off = 0; off < last_hid_debug_event.stored_len; off += 32) {
+      const uint16_t chunk = min(
+          static_cast<uint16_t>(32),
+          static_cast<uint16_t>(last_hid_debug_event.stored_len - off));
+      snprintf(line, sizeof(line), "USBHID DESC OFFSET=%u DATA=", off);
+      out.print(line);
+      print_hex_bytes(out, last_hid_debug_event.descriptor_bytes + off, chunk);
+      out.println();
+    }
+  }
+
+  for (uint8_t slot = 0; slot < MAX_USB_DEVICES; ++slot) {
+    const usb_input_device_t& dev = usb_devices[slot];
+    const hid_device_info_t& hid = hid_devices[slot];
+    if (!hid.mounted && !dev.connected && dev.dev_addr == 0) continue;
+    const char* name = inputusb_device_display_name(slot);
+    snprintf(line, sizeof(line),
+             "USBSLOT S=%u C=%u %u/%u %04X:%04X B=%04X T=%u \"%s\" R=%lu M=%u/%u/%u SG=%u",
+             slot, dev.connected ? 1u : 0u, dev.dev_addr, dev.instance,
+             dev.vid, dev.pid, dev.bcd_device,
+             static_cast<unsigned>(hid.ctrl_type),
+             name != nullptr ? name : "",
+             static_cast<unsigned long>(dev.input_report_count),
+             hid.needs_mapping ? 1u : 0u,
+             hid.has_mapping_profile ? 1u : 0u,
+             hid.database_mapping_candidate ? 1u : 0u,
+             hid.signature_family);
+    out.println(line);
+
+    if (hid.mounted && hid.descriptor_layout.valid) {
+      const HidDescriptorLayout& layout = hid.descriptor_layout;
+      snprintf(line, sizeof(line),
+               "USBLAYOUT S=%u R=%u/%u B=%u A=%u H=%u D=0x%X CRC=0x%08lX",
+               slot, hid.mapping_key.report_id, layout.has_report_ids,
+               layout.button_count, layout.axis_count, layout.has_hat,
+               layout.dpad_mask,
+               static_cast<unsigned long>(layout.descriptor_crc32));
+      out.println(line);
+
+      const uint8_t axisCount = min(layout.axis_count, HID_DECODED_AXIS_COUNT);
+      for (uint8_t a = 0; a < axisCount; ++a) {
+        const HidDecodedField& f = layout.axes[a];
+        snprintf(line, sizeof(line),
+                 "USBAXIS S=%u I=%u %X:%X O=%u/%u %ld..%ld R=%u V=%ld",
+                 slot, a, f.usage_page, f.usage, f.bit_offset, f.bit_size,
+                 static_cast<long>(f.logical_min),
+                 static_cast<long>(f.logical_max),
+                 f.report_id,
+                 static_cast<long>(hid.decoded_state.axes[a]));
+        out.println(line);
+      }
+      if (layout.has_hat) {
+        const HidDecodedField& h = layout.hat;
+        snprintf(line, sizeof(line),
+                 "USBHAT S=%u O=%u/%u %ld..%ld R=%u V=%u",
+                 slot, h.bit_offset, h.bit_size,
+                 static_cast<long>(h.logical_min),
+                 static_cast<long>(h.logical_max),
+                 h.report_id, hid.decoded_state.hat);
+        out.println(line);
+      }
+    }
+
+    if (dev.last_input_report_len > 0) {
+      const uint8_t rptLen = min(
+          dev.last_input_report_len,
+          static_cast<uint8_t>(sizeof(dev.last_input_report)));
+      snprintf(line, sizeof(line), "USBRPT S=%u L=%u ",
+               slot, dev.last_input_report_len);
+      out.print(line);
+      print_hex_bytes(out, dev.last_input_report, rptLen);
+      out.println();
+    }
+  }
+}
+
 void inputusb_device_umount_cb(uint8_t daddr) {
   uncount_mounted_device_addr(daddr);
   rejected_hid_interfaces.forgetDevice(daddr);
@@ -3459,8 +3890,7 @@ void inputusb_scan_mounted_devices(void) {
   // while the bus is busy: they touch RAM only.
   service_generic_hid_reapply();
   reap_stale_bluetooth_hid_device();
-  if (receiverLoaderOwnsUsbBus() ||
-      usb_host_service_hub_recovery_active()) {
+  if (receiverLoaderOwnsUsbBus()) {
     return;
   }
   usb_input_debug.mounted_scan_count++;
@@ -3514,6 +3944,7 @@ void inputusb_scan_mounted_devices(void) {
     if (!recoveryPending && !watchdogDue) {
       continue;
     }
+    if (hub_recovery_holds(hid.dev_addr)) continue;
     const bool accepted = request_hid_report(hid.dev_addr, hid.instance);
     hid_report_last_polled_at_ms[slot] = now;
     if (recoveryPending && accepted) {
@@ -3534,6 +3965,10 @@ void inputusb_scan_mounted_devices(void) {
       usb_input_debug.stale_reap_count++;
     }
   }
+
+  // Everything below may use a control transfer, and TinyUSB runs only one at
+  // a time. A port recovery needs them all.
+  if (usb_host_service_hub_recovery_active()) return;
 
   // Repeat one-shot Sony requests that can be lost: DS3 F4 until the pad
   // reports, the Bluetooth-address read until it has answered.
@@ -4017,7 +4452,7 @@ void inputusb_hid_report_received_cb(uint8_t dev_addr, uint8_t idx, uint8_t cons
     process_gc_adapter_report(report, len);
     gc_adapter.last_polled_at_ms = millis();
     if (receiverLoaderOwnsUsbBus() ||
-        usb_host_service_hub_recovery_active() ||
+        hub_recovery_holds(dev_addr) ||
         !request_hid_report(dev_addr, idx)) {
       __atomic_store_n(&gc_adapter_report_rearm_pending, true, __ATOMIC_RELEASE);
     } else {
@@ -4080,8 +4515,15 @@ void inputusb_hid_report_received_cb(uint8_t dev_addr, uint8_t idx, uint8_t cons
         steamResult = inputusb_process_steam_controller_report(
             steam_controller_state[slot], report, len, millis(), out);
       }
+#if defined(ADAPT_FEATURE_DAPTOR_D9)
+      const bool controllerKnown =
+          !hid->daptor_d9 ||
+          follow_daptor_d9_controller(static_cast<uint8_t>(slot), report, len);
+#else
+      constexpr bool controllerKnown = true;
+#endif
       const bool controllerReport =
-          report != nullptr && len > 0 &&
+          report != nullptr && len > 0 && controllerKnown &&
           !switchInitResponse &&
           (!switchController || switchInputReport) &&
           (hid->ctrl_type != CTRL_TYPE_SWITCH2_PRO || switch2Report) &&
@@ -4100,7 +4542,7 @@ void inputusb_hid_report_received_cb(uint8_t dev_addr, uint8_t idx, uint8_t cons
         case CTRL_TYPE_SWITCH_PRO:
         case CTRL_TYPE_SWITCH_JOYCON:
           if (switchInputReport) {
-            parse_switch_pro_report(report, len, out);
+            parse_switch_pro_report(report, len, hid->switch_stick_calib, out);
           }
           break;
         case CTRL_TYPE_SWITCH2_PRO:
@@ -4111,7 +4553,7 @@ void inputusb_hid_report_received_cb(uint8_t dev_addr, uint8_t idx, uint8_t cons
         case CTRL_TYPE_SWITCH_NSO:
           if (inputusb_is_switch_nso_input_report(report, len)) {
             inputusb_decode_switch_nso_input_report(
-                report, len, hid->pid, out);
+                report, len, hid->pid, hid->switch_stick_calib, out);
           }
           break;
         case CTRL_TYPE_PS_CLASSIC:
@@ -4170,7 +4612,7 @@ void inputusb_hid_report_received_cb(uint8_t dev_addr, uint8_t idx, uint8_t cons
     hid_report_last_polled_at_ms[rearmedSlot] = millis();
   }
   if (receiverLoaderOwnsUsbBus() ||
-      usb_host_service_hub_recovery_active()) {
+      hub_recovery_holds(dev_addr)) {
     if (rearmedSlot >= 0) {
       __atomic_store_n(&generic_hid_report_rearm_pending[rearmedSlot], true,
                        __ATOMIC_RELEASE);
@@ -4345,13 +4787,14 @@ void inputusb_xusb_mount_cb(uint8_t dev_addr, uint8_t instance, uint8_t subtype)
   usb_input_debug.last_dev_addr = dev_addr;
   usb_input_debug.last_instance = instance;
   tuh_vid_pid_get(dev_addr, &usb_input_debug.last_vid, &usb_input_debug.last_pid);
+  drop_hid_interfaces_beside_xbox(dev_addr);
 
   int slot = find_device_by_addr(dev_addr, instance);
   if (slot >= 0) {
     clear_usb_device_slot(static_cast<uint8_t>(slot));
     usb_input_debug.mount_replace_count++;
   } else {
-    slot = find_free_device_slot();
+    slot = slot_for_new_device(dev_addr);
   }
   if (slot < 0) {
     return;
@@ -4467,7 +4910,37 @@ void inputusb_xusb_wireless_report_received_cb(
     uint8_t dev_addr, uint8_t instance, uint8_t const* report,
     uint16_t len) {
   const auto kind = classifyXusbWirelessReport(report, len);
-  if (kind == XusbWirelessReport::Ignore) return;
+  if (kind == XusbWirelessReport::Ignore) {
+#ifdef ENABLE_XUSB_RECEIVER_COMPARE
+    if (xusb_compare::mountOnPresence() && report != nullptr && len >= 2 &&
+        (report[0] & 0x08u) != 0 && (report[1] & 0x80u) != 0) {
+      int slot = find_device_by_addr(dev_addr, instance);
+      if (slot < 0) {
+        inputusb_xusb_mount_cb(dev_addr, instance, 0x01);
+        slot = find_device_by_addr(dev_addr, instance);
+        if (slot >= 0) {
+          xusb_init_phase[slot] = 1;
+          usb_input_report_t neutral = {};
+          neutral.ANALOG_L2.precision = 8;
+          neutral.ANALOG_R2.precision = 8;
+          neutral.LX.precision = 16;
+          neutral.LY.precision = 16;
+          neutral.RX.precision = 16;
+          neutral.RY.precision = 16;
+          neutral.CONFIG.DEVICE_TYPE = DEVICE_TYPE_XINPUT;
+          neutral.CONFIG.HAS_ANALOG_TRIGGERS = 1;
+          neutral.CONFIG.HAS_BTN_HOME = 1;
+          publish_device_report(static_cast<uint8_t>(slot), neutral);
+          mark_device_connected(slot);
+        }
+      } else if (!usb_devices[slot].connected) {
+        xusb_init_phase[slot] = 1;
+        mark_device_connected(slot);
+      }
+    }
+#endif
+    return;
+  }
   if (kind == XusbWirelessReport::Disconnect) {
     const int disconnectedSlot = find_device_by_addr(dev_addr, instance);
     if (disconnectedSlot >= 0) {
@@ -4504,13 +4977,14 @@ void inputusb_xgip_mount_cb(uint8_t dev_addr, uint8_t instance,
   usb_input_debug.last_instance = instance;
   tuh_vid_pid_get(dev_addr, &usb_input_debug.last_vid,
                   &usb_input_debug.last_pid);
+  drop_hid_interfaces_beside_xbox(dev_addr);
 
   int slot = find_device_by_addr(dev_addr, instance);
   if (slot >= 0) {
     clear_usb_device_slot(static_cast<uint8_t>(slot));
     usb_input_debug.mount_replace_count++;
   } else {
-    slot = find_free_device_slot();
+    slot = slot_for_new_device(dev_addr);
   }
   if (slot < 0) {
     return;
@@ -4604,7 +5078,7 @@ void inputusb_xid_mount_cb(uint8_t dev_addr, uint8_t instance) {
     clear_usb_device_slot(static_cast<uint8_t>(slot));
     usb_input_debug.mount_replace_count++;
   } else {
-    slot = find_free_device_slot();
+    slot = slot_for_new_device(dev_addr);
   }
   if (slot < 0) return;
 
@@ -4730,7 +5204,8 @@ void tuh_bluetoothusb_hid_report_received_cb(uint8_t dev_addr,
       (hidReport[0] == 0x30 || hidReport[0] == 0x3F)) {
     parse_switch_bt_compact_report(hidReport, hidReportLen, &parsed);
     if (parsed.CONFIG.DEVICE_TYPE == DEVICE_TYPE_NONE) {
-      parse_switch_pro_report(hidReport, hidReportLen, &parsed);
+      parse_switch_pro_report(
+          hidReport, hidReportLen, switchProDefaultStickCalibration(), &parsed);
     }
   }
   if (parsed.CONFIG.DEVICE_TYPE == DEVICE_TYPE_NONE) {
@@ -4785,7 +5260,7 @@ void inputusb_xinput_mount_cb(uint8_t dev_addr, uint8_t instance, const xinputh_
     clear_usb_device_slot(static_cast<uint8_t>(slot));
     usb_input_debug.mount_replace_count++;
   } else {
-    slot = find_free_device_slot();
+    slot = slot_for_new_device(dev_addr);
   }
   if (slot < 0) return;
 
@@ -4993,5 +5468,6 @@ void inputusb_horifs2_umount_cb(uint8_t dev_addr, uint8_t instance) { (void)dev_
 void inputusb_horifs2_report_received_cb(uint8_t dev_addr, uint8_t instance, uint8_t const* report, uint16_t len) {
   (void)dev_addr; (void)instance; (void)report; (void)len;
 }
+void inputusb_write_device_debug(Print& out) { (void)out; }
 
 #endif // ENABLE_INPUT_USB

@@ -8,6 +8,8 @@
 #include <Arduino.h>
 
 #include "../core/button_remap.h"
+#include "../core/n64_output_helpers.h"
+#include "../core/usb_device_mapping_profiles.h"
 #include "controller_graphics.h"
 #include "../output/output_runtime_state.h"
 
@@ -102,6 +104,18 @@ const char* getMappingOutputName(outputMode_t mode) {
   }
 }
 
+// The GameCube drawing lights its Z from R1. A GameCube pad's own Z is Select.
+uint32_t gameCubeZGlyph(ControllerGfxType type, uint32_t state) {
+#ifdef ENABLE_INPUT_GAMECUBE
+  if (type == GFX_CTRL_GC && deviceMode == RZORD_GAMECUBE && (state & GFX_BTN_SELECT)) {
+    state |= GFX_BTN_R1;
+  }
+#else
+  (void)type;
+#endif
+  return state;
+}
+
 class MappingDisplay {
 private:
   bool active;
@@ -126,7 +140,7 @@ private:
     bool l3 = frame.L3;
     bool r3 = frame.R3;
 
-    drawController(type, x, y, state, lx, ly, rx, ry, l3, r3);
+    drawController(type, x, y, gameCubeZGlyph(type, state), lx, ly, rx, ry, l3, r3);
   }
 
   void drawOutputController(uint32_t state) {
@@ -142,10 +156,16 @@ private:
     bool l3 = state & GFX_BTN_L3;
     bool r3 = state & GFX_BTN_R3;
 
-    drawController(type, x, y, state, lx, ly, rx, ry, l3, r3);
+    drawController(type, x, y, gameCubeZGlyph(type, state), lx, ly, rx, ry, l3, r3);
+  }
+
+  // The display follows the first player, who may have a map of their own.
+  static const uint8_t* shownRemaps() {
+    return usbDeviceMappingRuntimeRemapsForPort(0, active_remaps);
   }
 
   uint32_t applyRemapToMask(uint32_t inputState) {
+    const uint8_t* remaps = shownRemaps();
     uint32_t outputState = 0;
 
     uint32_t buttonMasks[] = {
@@ -158,17 +178,20 @@ private:
     static constexpr uint32_t dpadMasks[] = {GFX_BTN_UP, GFX_BTN_DOWN, GFX_BTN_LEFT, GFX_BTN_RIGHT};
     for (uint8_t d = 0; d < 4; ++d) {
       if (!(inputState & dpadMasks[d])) continue;
-      const uint8_t target = d < REMAP_DPAD_SLOTS ? active_remaps[REMAP_DPAD_FIRST_SLOT + d] : 0xFF;
+      const uint8_t target = d < REMAP_DPAD_SLOTS ? remaps[REMAP_DPAD_FIRST_SLOT + d] : 0xFF;
       outputState |= target < 13 ? buttonMasks[target] : dpadMasks[d];
     }
 
     for (uint8_t i = 0; i < 13; i++) {
       if (inputState & buttonMasks[i]) {
-        uint8_t target = active_remaps[i];
+        uint8_t target = remaps[i];
         if (target < 13) {
           outputState |= buttonMasks[target];
         }
       }
+    }
+    if (isGameCubeZMappedToR1() && (outputState & GFX_BTN_SELECT)) {
+      outputState = (outputState & ~GFX_BTN_SELECT) | GFX_BTN_R1;
     }
 
     return outputState;
@@ -236,15 +259,16 @@ public:
     drawInputController(inputState);
     drawOutputController(outputState);
 
+    const uint8_t* remaps = shownRemaps();
     bool hasRemaps = false;
     for (uint8_t i = 0; i < 13; i++) {
-      if (active_remaps[i] != i) {
+      if (remaps[i] != i) {
         hasRemaps = true;
         break;
       }
     }
     for (uint8_t i = REMAP_DPAD_FIRST_SLOT; i < REMAP_MAX_BUTTONS; i++) {
-      if (active_remaps[i] != i) hasRemaps = true;
+      if (remaps[i] != i) hasRemaps = true;
     }
 
     if (hasRemaps) {

@@ -389,7 +389,7 @@ void renderAutoDetectScanningStatus() {
   oled_pixel::Origin statusOrigin(1, 25, 63);
   display.setRow(3);
   display.setCol(0);
-  display.print("Assisted detect hold...");
+  display.print("Assisted detect hold:");
 
   display.setRow(4);
   display.setCol(0);
@@ -545,9 +545,8 @@ void renderConnectedPortNames() {
       port2_has_device = true;
       port2_name = "Multitap";
     } else {
-      if ((deviceMode == RZORD_SNES || deviceMode == RZORD_NES || deviceMode == RZORD_VBOY)
-          && snes_debug_mtap_enabled0 && snes_debug_tap0 > 0) {
-        port2_first_idx = snes_port0_controller_count;
+      if (deviceMode == RZORD_SNES || deviceMode == RZORD_NES || deviceMode == RZORD_VBOY) {
+        port2_first_idx = snes_port1_first_slot;
       }
     #else
     {

@@ -122,7 +122,8 @@ void preserveInputModeForPlayerCountReboot(DeviceEnum mode, uint8_t port_count,
     watchdog_hw->scratch[AUTO_INPUT_MODE_SCRATCH_MODE] =
       makeAutoInputScratchValue(
         mode,
-        kAutoInputResolveSourceOutputReenum,
+        inputAutoDetectLatched() ? kAutoInputResolveSourceAssistedHotSwap
+                                 : kAutoInputResolveSourceOutputReenum,
         port_count,
         connected_count,
         input_auto_resolve_port);
@@ -137,6 +138,10 @@ void preserveInputModeForPlayerCountReboot(DeviceEnum mode, uint8_t port_count,
     }
     watchdog_hw->scratch[AUTO_INPUT_MODE_SCRATCH_MODE] = 0;
   }
+}
+
+void keepLatchedInputForReboot() {
+  if (inputAutoDetectLatched()) preserveDetectedInputModeForReboot(deviceMode);
 }
 
 void preserveAutoDetectHomeForReboot() {

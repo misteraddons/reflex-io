@@ -92,6 +92,9 @@ struct StyleChoice {
   const char* label;
 };
 
+// Dual joystick is not offered: it teaches the same controls as four face
+// buttons, and listing it suggested that the other choices leave out the
+// sticks. Maps already saved with it, and built-in ones, still load.
 const StyleChoice kStyleChoices[] = {
     {HID_MAPPING_LAYOUT_TWO_FACE, "2 face buttons"},
     {HID_MAPPING_LAYOUT_THREE_FACE, "3 face buttons"},
@@ -102,7 +105,6 @@ const StyleChoice kStyleChoices[] = {
     {HID_MAPPING_LAYOUT_VIRTUAL_BOY, "Virtual Boy"},
     {HID_MAPPING_LAYOUT_RACING_WHEEL, "Racing wheel"},
     {HID_MAPPING_LAYOUT_HOTAS, "HOTAS"},
-    {HID_MAPPING_LAYOUT_DUAL_JOYSTICK, "Dual joystick"},
     {HID_MAPPING_LAYOUT_OTHER, "Other"},
 };
 constexpr uint8_t kStyleChoiceCount =
@@ -140,6 +142,9 @@ uint8_t axisSources[HID_MAPPING_AXIS_COUNT];
 uint8_t axisFlags[HID_MAPPING_AXIS_COUNT];
 uint16_t axisCenters[HID_MAPPING_AXIS_COUNT];
 int32_t axisBaseline[USB_HID_LEARNING_AXIS_COUNT];
+// Where each axis sat before the first axis prompt, and which are known.
+int32_t axisRest[USB_HID_LEARNING_AXIS_COUNT];
+uint16_t axisRestKnown = 0;
 uint32_t previousButtons = 0;
 uint32_t stateStartedMs = 0;
 uint32_t captureFlashUntilMs = 0;
@@ -172,7 +177,9 @@ HidMappingProfile baseProfile{};
 bool baseProfileAvailable = false;
 uint8_t quickCheckDpad = 0xFF;
 uint8_t quickCheckFace = 0xFF;
-uint8_t dismissedDevice = 0xFF;
+// Per USB slot, the connection number of the pad whose setup was cancelled.
+// Another pad in that slot has another number and is asked.
+uint32_t dismissedConnections[MAX_USB_DEVICES] = {};
 // The last save refused analog L2/R2 without a trigger-axis pair.
 bool saveMissedTriggerAxes = false;
 
@@ -340,9 +347,6 @@ void renderDatabaseQuickCheck(
   drawDatabaseQuickCheckPad(snapshot);
 }
 void renderLayoutChoice(const usb_hid_learning_snapshot_t& snapshot) {
-  char descriptorInfo[22];
-  snprintf(descriptorInfo, sizeof(descriptorInfo), "%u HID buttons",
-           snapshot.descriptor_button_count);
   uint8_t first = 0;
   if (styleChoiceIndex >= kStyleRows) {
     first = styleChoiceIndex - kStyleRows + 1;
@@ -356,7 +360,15 @@ void renderLayoutChoice(const usb_hid_learning_snapshot_t& snapshot) {
   display.setCursor(0, 1);
   display.print("CONTROLLER STYLE");
   display.setCursor(0, 2);
-  display.print(descriptorInfo);
+  if (kRequireManualDirections) {
+    // The arcade session teaches one movement control and has no stick output.
+    char descriptorInfo[22];
+    snprintf(descriptorInfo, sizeof(descriptorInfo), "%u HID buttons",
+             snapshot.descriptor_button_count);
+    display.print(descriptorInfo);
+  } else {
+    display.print("Sticks are set later");
+  }
   for (uint8_t row = 0; row < kStyleRows; ++row) {
     const uint8_t choice = first + row;
     printChoiceRow(3 + row, kStyleChoices[choice].label, choice == styleChoiceIndex);
@@ -817,6 +829,54 @@ void captureAxisBaseline(const usb_hid_learning_snapshot_t& snapshot) {
   stateStartedMs = millis();
 }
 
+void captureAxisRest(const usb_hid_learning_snapshot_t& snapshot) {
+  memcpy(axisRest, snapshot.axes, sizeof(axisRest));
+  axisRestKnown = snapshot.axis_valid_mask;
+}
+
+// Returns the free axis pushed furthest from rest, or HID_MAPPING_SOURCE_NONE.
+// An axis counts once it has moved an eighth of its declared range since this
+// prompt opened. A fixed count let the idle wobble of a 16-bit stick answer
+// the prompt. Movement back toward rest is a stick being let go after the last
+// prompt, so it does not count.
+uint8_t findPushedAxis(const usb_hid_learning_snapshot_t& snapshot) {
+  uint8_t pushedSource = HID_MAPPING_SOURCE_NONE;
+  int64_t pushedShare = 0;
+  for (uint8_t source = 0; source < USB_HID_LEARNING_AXIS_COUNT; ++source) {
+    const uint16_t bit = static_cast<uint16_t>(1u << source);
+    if (!(snapshot.axis_valid_mask & bit) ||
+        (kRequireManualDirections && directionCapture.usesAxis(source)) ||
+        sourceAlreadyUsed(axisSources, HID_MAPPING_AXIS_COUNT, source)) {
+      continue;
+    }
+    const int64_t value = snapshot.axes[source];
+    if (!(axisRestKnown & bit)) {
+      // This axis had not reported yet when the prompts began.
+      axisRest[source] = axisBaseline[source] = snapshot.axes[source];
+      axisRestKnown |= bit;
+      continue;
+    }
+    int64_t range = static_cast<int64_t>(snapshot.axis_max[source]) -
+                    snapshot.axis_min[source];
+    if (range <= 0) range = 64;
+    const int64_t threshold = (range + 7) / 8;
+    const int64_t fromRest = value - axisRest[source];
+    const int64_t distance = fromRest < 0 ? -fromRest : fromRest;
+    if (distance * 2 < threshold) axisBaseline[source] = axisRest[source];
+    const int64_t moved = value - axisBaseline[source];
+    if (distance < threshold || (moved < 0 ? -moved : moved) < threshold ||
+        (moved < 0) != (fromRest < 0)) {
+      continue;
+    }
+    const int64_t share = distance * 1024 / range;
+    if (share > pushedShare) {
+      pushedShare = share;
+      pushedSource = source;
+    }
+  }
+  return pushedSource;
+}
+
 void loadFullBaseMapping(
     const usb_hid_learning_snapshot_t& snapshot) {
   clearMappingAssignments();
@@ -973,6 +1033,7 @@ void skipUnavailableAxisSteps(
 
 void beginAxisSteps(const usb_hid_learning_snapshot_t& snapshot) {
   initializeVisiblePad(snapshot);
+  captureAxisRest(snapshot);
   wizardStep = 0;
   skipUnavailableAxisSteps(snapshot);
   if (wizardStep >= HID_MAPPING_AXIS_COUNT) {
@@ -1053,25 +1114,32 @@ void clearButtonStepMapping(uint8_t step) {
   visibleButtonPrompts |= promptBit(step);
 }
 
-bool retreatToLastMappedAxis(
-    const usb_hid_learning_snapshot_t& snapshot) {
-  for (int8_t axis = HID_MAPPING_AXIS_COUNT - 1; axis >= 0; --axis) {
-    if (axisSources[axis] == HID_MAPPING_SOURCE_NONE) continue;
+// Steps back to the nearest axis prompt before `step` and clears only that
+// one, whether it was answered or skipped with Mode. Before the first prompt
+// this returns to the screen that led here.
+void retreatToAxisBefore(uint8_t step,
+                         const usb_hid_learning_snapshot_t& snapshot) {
+  while (step > 0) {
+    --step;
+    if (!axisDestinationSupported(step) ||
+        (axisSources[step] == HID_MAPPING_SOURCE_NONE &&
+         !hasUnusedAxis(snapshot))) {
+      continue;
+    }
     wizardState = WizardState::Axes;
-    wizardStep = static_cast<uint8_t>(axis);
-    axisSources[axis] = HID_MAPPING_SOURCE_NONE;
-    axisFlags[axis] = 0;
-    axisCenters[axis] = 0;
+    wizardStep = step;
+    axisSources[step] = HID_MAPPING_SOURCE_NONE;
+    axisFlags[step] = 0;
+    axisCenters[step] = 0;
     captureAxisBaseline(snapshot);
     renderAxisStep();
-    return true;
+    return;
   }
   if (kRequireManualDirections) beginManualDirectionSteps(snapshot);
   else {
     wizardState = WizardState::Controls;
     renderControlsChoice();
   }
-  return false;
 }
 
 // Moving forward skips a prompt whose button is already known, which is how a
@@ -1092,7 +1160,7 @@ void retreatButtonStep(const usb_hid_learning_snapshot_t& snapshot) {
     candidate--;
   }
   if (candidate < 0) {
-    retreatToLastMappedAxis(snapshot);
+    retreatToAxisBefore(HID_MAPPING_AXIS_COUNT, snapshot);
     return;
   }
   wizardStep = static_cast<uint8_t>(candidate);
@@ -1102,34 +1170,25 @@ void retreatButtonStep(const usb_hid_learning_snapshot_t& snapshot) {
   renderButtonStep();
 }
 
-void retreatAxisStep(const usb_hid_learning_snapshot_t& snapshot) {
-  if (wizardStep == 0) {
-    if (kRequireManualDirections) beginManualDirectionSteps(snapshot);
-    else {
-      wizardState = WizardState::Controls;
-      renderControlsChoice();
-    }
-    return;
-  }
-  do {
-    wizardStep--;
-  } while (wizardStep > 0 &&
-           axisStepShouldSkip(wizardStep, snapshot));
-  if (kRequireManualDirections && !axisDestinationSupported(wizardStep)) {
-    beginManualDirectionSteps(snapshot);
-    return;
-  }
-  axisSources[wizardStep] = HID_MAPPING_SOURCE_NONE;
-  axisFlags[wizardStep] = 0;
-  axisCenters[wizardStep] = 0;
-  captureAxisBaseline(snapshot);
-  renderAxisStep();
-}
-
 void skipButtonStep(const usb_hid_learning_snapshot_t& snapshot) {
   clearButtonStepMapping(wizardStep);
   visibleButtonPrompts &= ~promptBit(wizardStep);
   advanceButtonStep(snapshot);
+}
+
+// The first pad that waits for its setup and was not cancelled. One cancelled
+// pad must not hide the next.
+uint8_t nextPendingDevice() {
+  uint8_t next = 0xFF;
+  for (uint8_t slot = 0; slot < MAX_USB_DEVICES; ++slot) {
+    const uint32_t connection = inputusb_generic_mapping_pending(slot);
+    if (connection == 0) {
+      dismissedConnections[slot] = 0;
+    } else if (next == 0xFF && connection != dismissedConnections[slot]) {
+      next = slot;
+    }
+  }
+  return next;
 }
 
 }  // namespace
@@ -1138,18 +1197,20 @@ bool hidMappingWizardActive = false;
 
 bool hidMappingWizardPending() {
   if (hidMappingWizardActive) return true;
-  uint8_t pendingDevice = 0;
-  if (!inputusb_generic_mapping_pending(&pendingDevice)) {
-    dismissedDevice = 0xFF;
-    return false;
-  }
+  const uint8_t pendingDevice = nextPendingDevice();
+  if (pendingDevice == 0xFF) return false;
   if (!displayRuntimeAvailable()) {
     (void)inputusb_generic_accept_current_mapping(pendingDevice);
-    dismissedDevice = 0xFF;
     return false;
   }
-  return pendingDevice != dismissedDevice;
+  return true;
 }
+
+#if ADAPT_ARCADE_PLAYER_COUNT > 1
+uint8_t hidMappingWizardPlayer() {
+  return hidMappingWizardActive ? wizardDevice : nextPendingDevice();
+}
+#endif
 
 bool restartHidMappingWizard(uint8_t deviceIndex) {
   if (!displayRuntimeAvailable()) {
@@ -1162,7 +1223,7 @@ bool restartHidMappingWizard(uint8_t deviceIndex) {
   }
 
   wizardDevice = deviceIndex;
-  dismissedDevice = 0xFF;
+  dismissedConnections[deviceIndex] = 0;
   resetLearnedMapping();
   initializeBaseProfile(snapshot);
   hidMappingWizardActive = true;
@@ -1180,9 +1241,8 @@ bool restartHidMappingWizard(uint8_t deviceIndex) {
 
 void cancelHidMappingWizard() {
   if (hidMappingWizardActive && wizardState != WizardState::Saved) {
-    // Dismiss only for this attachment. Once it disconnects there is no pending
-    // device and hidMappingWizardPending() clears the dismissal.
-    dismissedDevice = wizardDevice;
+    // Dismiss only for this attachment.
+    dismissedConnections[wizardDevice] = inputusb_generic_mapping_pending(wizardDevice);
   }
   hidMappingWizardActive = false;
   wizardState = WizardState::Idle;
@@ -1192,11 +1252,8 @@ void cancelHidMappingWizard() {
 
 bool handleHidMappingWizard(ButtonEvent modeEvent, ButtonEvent resetEvent) {
   if (!hidMappingWizardActive) {
-    uint8_t pendingDevice = 0;
-    if (!inputusb_generic_mapping_pending(&pendingDevice)) {
-      return false;
-    }
-    if (!restartHidMappingWizard(pendingDevice)) return false;
+    const uint8_t pendingDevice = nextPendingDevice();
+    if (pendingDevice == 0xFF || !restartHidMappingWizard(pendingDevice)) return false;
   }
 
   usb_hid_learning_snapshot_t snapshot{};
@@ -1308,7 +1365,12 @@ bool handleHidMappingWizard(ButtonEvent modeEvent, ButtonEvent resetEvent) {
         renderLayoutChoice(snapshot);
         buzzer.playMenuNav();
       } else if (modeEvent == BTN_EVENT_SINGLE) {
-        finishWizard(inputusb_generic_confirm_database_mapping(wizardDevice));
+        // Only an SDL candidate can be confirmed as it stands. A default or
+        // earlier map is saved as previewed, with the style and controls that
+        // were just picked; confirming it always failed as a "FLASH ERROR".
+        finishWizard(databaseCandidate
+                         ? inputusb_generic_confirm_database_mapping(wizardDevice)
+                         : saveCurrentMapping(false));
       }
       break;
 
@@ -1384,7 +1446,7 @@ bool handleHidMappingWizard(ButtonEvent modeEvent, ButtonEvent resetEvent) {
 
     case WizardState::Axes: {
       if (resetEvent == BTN_EVENT_SINGLE) {
-        retreatAxisStep(snapshot);
+        retreatToAxisBefore(wizardStep, snapshot);
         buzzer.playMenuNav();
         break;
       }
@@ -1397,26 +1459,18 @@ bool handleHidMappingWizard(ButtonEvent modeEvent, ButtonEvent resetEvent) {
         break;
       }
       if (millis() - stateStartedMs < 250) break;
-      uint8_t bestSource = HID_MAPPING_SOURCE_NONE;
-      int32_t bestDelta = 0;
-      for (uint8_t source = 0; source < USB_HID_LEARNING_AXIS_COUNT; ++source) {
-        if (!(snapshot.axis_valid_mask & (1u << source)) ||
-            (kRequireManualDirections && directionCapture.usesAxis(source)) ||
-            sourceAlreadyUsed(axisSources, HID_MAPPING_AXIS_COUNT, source)) {
-          continue;
-        }
-        const int32_t delta = snapshot.axes[source] - axisBaseline[source];
-        const int32_t magnitude = delta < 0 ? -delta : delta;
-        if (magnitude > bestDelta) {
-          bestDelta = magnitude;
-          bestSource = source;
-        }
+      const uint8_t source = findPushedAxis(snapshot);
+      if (source == HID_MAPPING_SOURCE_NONE) break;
+      const bool inverted = snapshot.axes[source] < axisRest[source];
+      int32_t center = axisRest[source];
+      if (wizardStep >= 4 && selectedStyle() == HID_MAPPING_LAYOUT_HOTAS) {
+        // A lever or rudder rests anywhere, and both directions matter. Start
+        // at the end of its travel so the whole of it is used.
+        center = inverted ? snapshot.axis_max[source] : snapshot.axis_min[source];
       }
-      if (bestSource == HID_MAPPING_SOURCE_NONE || bestDelta < 8) break;
-      const int32_t delta = snapshot.axes[bestSource] - axisBaseline[bestSource];
-      axisSources[wizardStep] = bestSource;
-      axisCenters[wizardStep] = static_cast<uint16_t>(axisBaseline[bestSource]);
-      axisFlags[wizardStep] = delta < 0 ? HID_MAPPING_AXIS_INVERT : 0;
+      axisSources[wizardStep] = source;
+      axisCenters[wizardStep] = static_cast<uint16_t>(center);
+      axisFlags[wizardStep] = inverted ? HID_MAPPING_AXIS_INVERT : 0;
       if (wizardStep >= 4) axisFlags[wizardStep] |= HID_MAPPING_AXIS_TRIGGER;
       renderAxisStep(true);
       captureFlashUntilMs = millis() + kCaptureFlashMs;

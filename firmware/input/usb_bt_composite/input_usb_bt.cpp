@@ -21,6 +21,7 @@
 #if defined(ADAPT_CAP_JVS_DUAL_ROLE)
 #include "../../features/jvs_dual_role/jvs_dual_role_runtime.h"
 #endif
+#include "joycon_pair.h"
 #include "usb_bt_identity.h"
 #include "usb_bt_single_player_router.h"
 
@@ -36,6 +37,22 @@ namespace {
 UsbBtSlotOwner publishedOwners[USB_BT_COMPOSITE_PLAYER_COUNT] = {};
 UsbBtSinglePlayerRouter singlePlayerRouter;
 bool handoverReportActive = false;
+// Players whose Joy-Con halves are one pad. The second one's slot is empty.
+uint8_t joyconPairFirst = USB_BT_COMPOSITE_NO_SLOT;
+uint8_t joyconPairSecond = USB_BT_COMPOSITE_NO_SLOT;
+// The players 2P Merge sends as one pad, from slot 0.
+uint8_t mergedPlayers = 0;
+
+// 2P Merge is one player with two pads: the first of them speaks for both.
+uint8_t playerOfPad(uint8_t logical) {
+  if (logical >= USB_BT_COMPOSITE_PLAYER_COUNT ||
+      (mergedPlayers & (1u << logical)) == 0) {
+    return logical;
+  }
+  uint8_t first = 0;
+  while ((mergedPlayers & (1u << first)) == 0) ++first;
+  return first;
+}
 
 void clearFrame(controller_state_t& frame) {
   frame = {};
@@ -44,6 +61,17 @@ void clearFrame(controller_state_t& frame) {
 
 bool ownerChanged(const UsbBtSlotOwner& before, const UsbBtSlotOwner& after) {
   return before.source != after.source || before.source_slot != after.source_slot;
+}
+
+// 2P Merge leaves these two modes alone.
+bool mergesFirstTwoPlayers() {
+  const outputMode_t mode = get_effective_output_mode();
+  return classic_dual_merge_enabled && mode != OUTPUT_ROTARY_MOUSE &&
+      mode != OUTPUT_REMOTE;
+}
+
+uint8_t lowestPlayer(uint8_t players) {
+  return players & static_cast<uint8_t>(-players);
 }
 
 void buildUsbPreferredLogicalSlots(
@@ -153,8 +181,11 @@ uint8_t usbBtActivePlayer() {
 
 uint8_t usbBtSinglePlayerSourcePort() {
   const uint8_t active = singlePlayerRouter.active();
-  return active < USB_BT_COMPOSITE_PLAYER_COUNT ? active : 0;
+  if (active >= USB_BT_COMPOSITE_PLAYER_COUNT) return 0;
+  return (mergedPlayers & (1u << active)) != 0 ? 0 : active;
 }
+
+bool usbBtJoyconPairJoined() { return joyconPairFirst != USB_BT_COMPOSITE_NO_SLOT; }
 
 bool usbBtHandoverReportActive() { return handoverReportActive; }
 bool usbBtHandoverPending() { return usbBtSinglePlayerOutput() && singlePlayerRouter.neutralPending(); }
@@ -188,7 +219,12 @@ UsbBtSlotOwner usbBtLogicalPlayerOwner(uint8_t logicalPlayer) {
     defined(ADAPT_CAP_MULTI_SOURCE_CONTROLLER_INPUT)
 constexpr uint32_t kPs3PowerOffPending = 1u << 31;
 constexpr uint32_t kPs3PowerOffRequestMaxAgeMs = 30;
+// The ESP32 link carries one disconnect request at a time.
+constexpr uint32_t kPs3PowerOffNextPadMs = 50;
 static std::atomic<uint32_t> ps3PowerOffRequest{0};
+static uint8_t ps3PowerOffPads = 0;  // Bluetooth source slots still to go
+static uint8_t ps3PowerOffAddresses[USB_BT_COMPOSITE_PLAYER_COUNT][6];
+static uint32_t ps3PowerOffNextMs = 0;
 
 extern "C" void requestPs3ControllerPowerOff() {
   // TinyUSB can run this from its IRQ. Publish only an event here, since the
@@ -196,7 +232,32 @@ extern "C" void requestPs3ControllerPowerOff() {
   ps3PowerOffRequest.store(kPs3PowerOffPending | millis(), std::memory_order_relaxed);
 }
 
+// The pads the active player holds: one, a merged pair or two Joy-Con halves.
+static uint8_t ps3PowerOffTargets(uint8_t player) {
+  uint8_t pads = 0;
+  for (uint8_t logical = 0; logical < USB_BT_COMPOSITE_PLAYER_COUNT; ++logical) {
+    const uint8_t holder =
+        logical == joyconPairSecond ? joyconPairFirst : playerOfPad(logical);
+    const UsbBtSlotOwner owner = usbBtLogicalPlayerOwner(logical);
+    if (holder == player && owner.source == USB_BT_INPUT_BLUETOOTH) {
+      pads |= static_cast<uint8_t>(1u << owner.source_slot);
+    }
+  }
+  return pads;
+}
+
 static void servicePs3ControllerPowerOff() {
+  if (ps3PowerOffPads && get_effective_output_mode() != OUTPUT_PS3) {
+    ps3PowerOffPads = 0;
+  }
+  if (ps3PowerOffPads != 0 &&
+      static_cast<int32_t>(millis() - ps3PowerOffNextMs) >= 0) {
+    uint8_t slot = 0;
+    while ((ps3PowerOffPads & (1u << slot)) == 0) ++slot;
+    ps3PowerOffPads &= static_cast<uint8_t>(ps3PowerOffPads - 1u);
+    ps3PowerOffNextMs = millis() + kPs3PowerOffNextPadMs;
+    esp32SpiRequestDisconnectPad(slot, ps3PowerOffAddresses[slot]);
+  }
   if (ps3PowerOffRequest.load(std::memory_order_relaxed) == 0) return;
   const uint32_t timestamp = ps3PowerOffRequest.exchange(0, std::memory_order_relaxed);
   const uint32_t elapsed = (millis() - timestamp) & ~kPs3PowerOffPending;
@@ -206,10 +267,12 @@ static void servicePs3ControllerPowerOff() {
   const uint8_t player = usbBtActivePlayer();
   if (player >= USB_BT_COMPOSITE_PLAYER_COUNT || usbBtHandoverPending() ||
       !controllerFrameConst(player).connected) return;
-  const UsbBtSlotOwner owner = usbBtLogicalPlayerOwner(player);
-  if (owner.source == USB_BT_INPUT_BLUETOOTH) {
-    esp32SpiRequestDisconnectPad(owner.source_slot);
-  }
+  ps3PowerOffPads = ps3PowerOffTargets(player);
+  if (!ps3PowerOffPads) return;
+  // Bind all targets before the first disconnect can change the slot layout.
+  memcpy(ps3PowerOffAddresses, esp32SpiRuntimeStatus().identity_addr, sizeof(ps3PowerOffAddresses));
+  ps3PowerOffNextMs = millis();
+  servicePs3ControllerPowerOff();
 }
 #endif
 
@@ -394,15 +457,23 @@ void RZInputUsbBt::routeLogicalRumbleToSource(
       continue;
     }
 
-    const uint8_t logical = allocator_.logicalSlot(source, source_slot);
+    uint8_t logical = allocator_.logicalSlot(source, source_slot);
+    if (logical == joyconPairSecond) logical = joyconPairFirst;
+    // Both pads of 2P Merge feel its rumble. A rumble test stays on its pad.
+    const uint8_t player = playerOfPad(logical);
     uint8_t feedbackPlayer = source_slot;
     if (logical != USB_BT_COMPOSITE_NO_SLOT && logical < MAX_USB_OUT) {
       if (!singlePlayer) {
-        feedbackPlayer = logical;
-        rumble_left[source_slot] = logical_left[logical];
-        rumble_right[source_slot] = logical_right[logical];
+        feedbackPlayer = player;
+        uint8_t testLeft, testRight;
+        const bool testing =
+            rumbleRuntimeGetTestFeedback(logical, testLeft, testRight) ||
+            rumbleRuntimeGetTestFeedback(player, testLeft, testRight);
+        const uint8_t from = testing ? logical : player;
+        rumble_left[source_slot] = logical_left[from];
+        rumble_right[source_slot] = logical_right[from];
       } else {
-        const bool drivesHost = logical == active;
+        const bool drivesHost = player == active;
         feedbackPlayer = drivesHost ? 0 : CONTROLLER_FEEDBACK_NO_PLAYER;
         if (!rumbleRuntimeGetTestFeedback(logical, rumble_left[source_slot], rumble_right[source_slot]) &&
             drivesHost && !singlePlayerRouter.neutralPending()) {
@@ -440,8 +511,46 @@ void RZInputUsbBt::buildAggregateFrames(
   }
 }
 
+void RZInputUsbBt::joinJoyconHalves(
+    controller_state_t (&aggregate)[MAX_USB_OUT],
+    const Esp32SpiRuntimeStatus& bluetoothStatus) {
+  joyconPairFirst = joyconPairSecond = USB_BT_COMPOSITE_NO_SLOT;
+  if (!mergesFirstTwoPlayers()) return;
+  uint8_t player[2];
+  uint8_t side[2];
+  bool sideways[2];
+  uint8_t count = 0;
+  for (uint8_t logical = 0;
+       logical < USB_BT_COMPOSITE_PLAYER_COUNT && count < 2; ++logical) {
+    if (!aggregate[logical].connected) continue;
+    const UsbBtSlotOwner owner = allocator_.owner(logical);
+    const bool bluetooth = owner.source == USB_BT_INPUT_BLUETOOTH;
+    player[count] = logical;
+    side[count] = bluetooth ? bluetoothStatus.joycon_side[owner.source_slot] : 0;
+    sideways[count++] = bluetooth &&
+        bluetoothStatus.controller_type[owner.source_slot] ==
+            ESP32_SPI_CONTROLLER_SWITCH_JOYCON;
+  }
+  if (count < 2 || side[0] == 0 || side[1] == 0 || side[0] == side[1]) return;
+
+  // Join them ahead of the merge, which would drop the controls outside its
+  // player 2 list. It then passes the first player on whole.
+  joyconPairFirst = player[0];
+  joyconPairSecond = player[1];
+  for (uint8_t half = 0; half < 2; ++half) {
+    if (sideways[half]) {
+      turnJoyconUpright(aggregate[player[half]],
+                        side[half] == ESP32_SPI_PAD_JOYCON_LEFT);
+    }
+  }
+  joinJoyconPair(aggregate[player[0]], aggregate[player[1]],
+                 side[0] == ESP32_SPI_PAD_JOYCON_LEFT);
+  clearFrame(aggregate[player[1]]);
+}
+
 void RZInputUsbBt::setup() {
   allocator_.reset();
+  joyconPairFirst = joyconPairSecond = USB_BT_COMPOSITE_NO_SLOT;
   singlePlayerRouter = {};
   publishOwners(allocator_);
   bluetooth_updated_pending_ = false;
@@ -562,24 +671,36 @@ bool RZInputUsbBt::poll() {
   }
 
   buildAggregateFrames(aggregate);
+  joinJoyconHalves(aggregate, bluetoothStatus);
 #if defined(ADAPT_CAP_JVS_DUAL_ROLE)
   const bool jvs_updated = jvsDualRoleMergeMasterFrames(aggregate);
 #else
   constexpr bool jvs_updated = false;
 #endif
+  const uint8_t connected = connectedMask(aggregate);
+  const uint8_t firstPlayer = lowestPlayer(connected);
+  mergedPlayers = !mergesFirstTwoPlayers() ? 0 : usbBtJoyconPairJoined()
+      ? firstPlayer : firstPlayer | lowestPlayer(connected & ~firstPlayer);
   uint8_t changedOwners = 0;
   uint8_t homeHeld = 0;
   for (uint8_t logical = 0; logical < USB_BT_COMPOSITE_PLAYER_COUNT; ++logical) {
     if (aggregate[logical].connected && aggregate[logical].HOME) homeHeld |= 1u << logical;
     if (ownerChanged(prior_owners[logical], allocator_.owner(logical))) changedOwners |= 1u << logical;
   }
+  // Merged players are one player to the router, or Home on the second pad
+  // would take the output away from the pair.
+  const uint8_t mergedSecond = mergedPlayers & ~firstPlayer;
+  if (homeHeld & mergedSecond) homeHeld = (homeHeld & ~mergedSecond) | firstPlayer;
   if (singlePlayerRouter.update(usbBtSinglePlayerOutput(), !menuOwnsControllerInput(),
-                                connectedMask(aggregate), changedOwners & ~sameControllerHandoffs, homeHeld)) {
+                                connected & ~mergedSecond,
+                                changedOwners & ~sameControllerHandoffs, homeHeld)) {
     rumbleRuntimeSetHostFeedback(0, 0, 0, false);
     requestControllerFrameDelivery(usbBtSinglePlayerSourcePort());
   }
+  uint8_t consumedHome = singlePlayerRouter.consumedHome();
+  if (consumedHome & mergedPlayers) consumedHome |= mergedPlayers;
   for (uint8_t logical = 0; logical < USB_BT_COMPOSITE_PLAYER_COUNT; ++logical) {
-    if (singlePlayerRouter.consumedHome() & (1u << logical)) aggregate[logical].HOME = false;
+    if (consumedHome & (1u << logical)) aggregate[logical].HOME = false;
   }
   publishOwners(allocator_);
   restoreSourceFrames(aggregate);

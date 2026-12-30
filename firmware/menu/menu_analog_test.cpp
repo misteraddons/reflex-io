@@ -129,7 +129,8 @@ AnalogDiagnosticTarget refreshAnalogTestTarget() {
   return analogTestTarget;
 }
 
-void handleAnalogTestNavigation(const controller_state_t& frame) {
+void handleAnalogTestNavigation(const controller_state_t& frame,
+                                bool navigateBtnJustPressed) {
   const bool upJust = frame.PAD_U && !analogTestPrevUp;
   const bool downJust = frame.PAD_D && !analogTestPrevDown;
   const bool leftJust = frame.PAD_L && !analogTestPrevLeft;
@@ -147,6 +148,9 @@ void handleAnalogTestNavigation(const controller_state_t& frame) {
       upJust ? -1 : 1);
   } else if (leftJust || rightJust) {
     next = analogDiagnosticNextStickTarget(
+      deviceMode, controller_frames, frameCount, analogTestTarget);
+  } else if (navigateBtnJustPressed) {
+    next = analogDiagnosticNextViewTarget(
       deviceMode, controller_frames, frameCount, analogTestTarget);
   }
 
@@ -334,7 +338,7 @@ void renderAnalogTest(bool modeBtnJustPressed, bool navigateBtnJustPressed) {
   }
 
   const controller_state_t& frame = controllerFrameConst(target.port);
-  handleAnalogTestNavigation(frame);
+  handleAnalogTestNavigation(frame, navigateBtnJustPressed);
   target = refreshAnalogTestTarget();
   if (!analogDiagnosticTargetIsValid(target)) {
     exitAnalogTest();

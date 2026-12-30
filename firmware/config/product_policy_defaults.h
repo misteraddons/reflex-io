@@ -8,6 +8,13 @@
   #define ADAPT_POLICY_COOPERATIVE_OLED 0
 #endif
 
+// U8g2 resets the display with three waits of 100 ms when it starts. They are
+// kept in the first second after power-up only. A product whose boot must not
+// pause that long either, and whose display has no reset line, sets 0.
+#ifndef ADAPT_POLICY_OLED_RESET_WAITS
+  #define ADAPT_POLICY_OLED_RESET_WAITS 1
+#endif
+
 // Every RP2040 product reboots itself from a stuck boot (8 s) or main loop
 // (4 s) and keeps a hard-fault record and the stalled phase and loop step for
 // CRASH STATUS. A product that cannot keep both limits sets 0 and says why.

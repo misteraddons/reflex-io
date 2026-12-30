@@ -4,6 +4,7 @@
 #include "menu.h"
 #include "../product_config.h"
 #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
+  #include "../features/usb2db15/usb2db15_players.h"
   #include "../features/usb2db15/usb2db15_selector_navigation.h"
 #endif
 
@@ -310,6 +311,9 @@ uint32_t currentMenuActionButtons(bool includeStick = true) {
   const uint8_t playerCount =
       max_devices < MAX_USB_OUT ? max_devices : MAX_USB_OUT;
   for (uint8_t player = 0; player < playerCount; ++player) {
+#if ADAPT_ARCADE_PLAYER_COUNT > 1
+    if (player != usb2db15MenuPlayer()) continue;  // the other one is playing
+#endif
     const controller_state_t& frame = controllerFrameConst(player);
     if (frame.connected) {
       buttons |= getMenuWakeButtons(frame, deviceMode, includeStick);

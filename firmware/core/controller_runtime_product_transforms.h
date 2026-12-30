@@ -9,6 +9,20 @@
 #endif
 #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
 #include "../features/usb2db15/usb2db15_arcade_assignment_capture.h"
+#include "../features/usb2db15/usb2db15_players.h"
+#endif
+
+// The passes that apply a player's settings (remap, chords, turbo, SOCD) cover
+// every port with one set of settings. On a board where each player has their
+// own, such a pass starts by handing itself to settingsPassRanPerPlayer(): it
+// then runs once per player, with that player's settings live, and skips the
+// other ports.
+#if ADAPT_ARCADE_PLAYER_COUNT > 1
+bool settingsPassRanPerPlayer(void (*pass)());
+bool settingsPassSkipsPort(uint8_t port);
+#else
+constexpr bool settingsPassRanPerPlayer(void (*)()) { return false; }
+constexpr bool settingsPassSkipsPort(uint8_t) { return false; }
 #endif
 
 inline bool controllerProductBypassesStickDeadzone() {

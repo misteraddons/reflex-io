@@ -94,6 +94,8 @@ struct Esp32SpiRuntimeStatus {
   bool portal_blocked;
   bool wifi_configured;
   bool wifi_connected;
+  // The ESP32 is not looking for pads: Web Config or Wi-Fi setup has the radio.
+  bool bt_input_suspended;
   bool portal_provisioning;
   bool touch_transport_safe;
   bool touch_layout_seen;
@@ -125,6 +127,7 @@ struct Esp32SpiRuntimeStatus {
   uint8_t remote_persistence_operation;
   uint8_t remote_persistence_sequence;
   uint8_t controller_type[4];
+  uint8_t joycon_side[4];  // ESP32_SPI_PAD_JOYCON_LEFT, _RIGHT or 0
   uint8_t battery_percent[4];
   uint8_t identity_addr[4][6];
   uint8_t protocol_version;
@@ -160,7 +163,7 @@ void esp32SpiRequestForgetBond(uint8_t index);
 void esp32SpiRequestReconnectBond(uint8_t index);
 void esp32SpiSelectBond(uint8_t index);
 #if defined(ADAPT_FEATURE_NATIVE_PS3_OUTPUT) && defined(ADAPT_CAP_MULTI_SOURCE_CONTROLLER_INPUT)
-void esp32SpiRequestDisconnectPad(uint8_t source_slot);
+void esp32SpiRequestDisconnectPad(uint8_t source_slot, const uint8_t address[6]);
 #endif
 void esp32SpiSetLogicalPlayerForSource(uint8_t source_slot, uint8_t logical_player);
 void esp32SpiSetBtOutputEnabled(bool enabled, uint8_t persona);

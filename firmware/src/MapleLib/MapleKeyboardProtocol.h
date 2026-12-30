@@ -13,20 +13,6 @@
 // 16-bit pairs.
 constexpr uint8_t kMapleKeyboardConditionLength = 3;
 
-inline bool mapleKeyboardChecksumValid(const uint32_t* words, uint32_t received,
-                                       bool ended) {
-  constexpr uint32_t kWords = kMapleKeyboardConditionLength + 1;
-  if (!ended || received != kWords + 1 ||
-      (words[0] & 0xff) != kMapleKeyboardConditionLength) return false;
-  uint8_t checksum = 0;
-  for (uint32_t i = 0; i < kWords; ++i) {
-    const uint32_t word = words[i];
-    checksum ^= uint8_t(word) ^ uint8_t(word >> 8) ^
-                uint8_t(word >> 16) ^ uint8_t(word >> 24);
-  }
-  return (words[kWords] & 0xffffff00u) == 0 && uint8_t(words[kWords]) == checksum;
-}
-
 // Returns false for a frame that is not a keyboard condition. A rollover
 // report (more keys held than the keyboard can tell apart: usage 0x01 in the
 // key slots) is a valid frame but carries no key state, so it sets rollover

@@ -9,11 +9,13 @@
  *   SMS Sports Pad (US, Sports switch) as a native mouse (sms_sports_pad.h),
  *   and the SMS Paddle Control (HPD-200 & Export, experimental, sms_paddle.h)
  * - JPC mode: FM Towns, MSX, X68000, PC-88/98 (TL + TH buttons, TR as ground)
+ *   and the MSX / FM Towns mouse (msx_mouse_reader.h)
  */
 
 #include "../base/RZInputModule.h"
 #include "../shared/driving_paddle.h"
 #include "../shared/driving_motion.h"
+#include "msx_mouse_reader.h"
 #include "sms_paddle.h"
 #include "sms_sports_pad.h"
 
@@ -50,6 +52,7 @@ class RZInputSms : public RZInputModule {
     bool pendingWebhidRawDirty = false;
     SmsSportsPadPort sportsPad[input_ports];
     SmsPaddlePort smsPaddle[input_ports];
+    MsxMousePort msxMouse[input_ports];
     uint32_t lastThDriveUs[input_ports] = { 0, 0 };
 
     static const int8_t drivingQuadTable[16];
@@ -60,6 +63,8 @@ class RZInputSms : public RZInputModule {
     void queueDrivingMotion(outputMode_t output, uint8_t gain, bool reverse);
     void serviceSmsPaddle(uint8_t port, uint32_t nowUs);
     void serviceSportsPad(uint8_t port, uint32_t nowUs);
+    bool msxMouseHoldsPort(uint8_t port, uint8_t lines);
+    void serviceMsxMouse(uint8_t port, uint32_t nowUs);
 
   public:
     RZInputSms();

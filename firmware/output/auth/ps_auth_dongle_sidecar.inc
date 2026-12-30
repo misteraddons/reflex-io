@@ -10,6 +10,7 @@
 #include "../../platform/usb_host_bridge.h"
 #include "../out_report.h"
 #include "../output_capabilities.h"
+#include "auth_status.h"
 #include "mayflash_s5_protocol.h"
 #include "ps4_auth_crc.h"
 
@@ -577,6 +578,13 @@ bool authSidecarShouldClaimDevices() {
   }
 }
 
+// With a stored key, a controller that could sign is free to play. The
+// MagicBoots adapter has no controls, so it stays out of the player slots.
+bool ps4SignerIsFree(uint16_t vid, uint16_t pid) {
+  return canonicalizeOutputMode(outputMode) == OUTPUT_PS4 &&
+         authStoredPs4KeySigns() && !(vid == 0x0079 && pid == 0x1893);
+}
+
 bool protocolProvidesMode(uint8_t protocol, outputMode_t mode) {
   mode = canonicalizeOutputMode(mode);
   if (mode == OUTPUT_PS5) {
@@ -684,7 +692,8 @@ void ps_auth_dongle_device_connected(uint8_t dev_addr,
   // satisfy PS4 authentication. Reject incompatible candidates before
   // occupying the single sidecar slot so connection order cannot poison it.
   if (candidateProtocol == AUTH_PROTOCOL_NONE ||
-      !protocolProvidesMode(candidateProtocol, outputMode)) {
+      !protocolProvidesMode(candidateProtocol, outputMode) ||
+      ps4SignerIsFree(vid, pid)) {
     traceEvent(TRACE_DEV_IGNORE, dev_addr, instance, desc_len, lastReportCount);
     return;
   }
@@ -763,7 +772,8 @@ bool ps_auth_dongle_is_auth_device(uint16_t vid, uint16_t pid) {
            authVid == vid && authPid == pid;
   }
   if (vidPidLooksLikeAuthDevice(vid, pid)) {
-    return protocolProvidesMode(AUTH_PROTOCOL_PS4, outputMode);
+    return protocolProvidesMode(AUTH_PROTOCOL_PS4, outputMode) &&
+           !ps4SignerIsFree(vid, pid);
   }
   return false;
 }
@@ -1578,6 +1588,9 @@ bool ps_auth_dongle_s5_proxy_start(uint8_t report_id, uint16_t len) {
   lastHostGetLen = len;
   s5ProxyId = report_id;
   s5ProxyLen = (len < sizeof(s5ProxyBuffer)) ? len : sizeof(s5ProxyBuffer);
+  if (report_id == kS5FeatureFirmware) {
+    s5FirmwareReadLen = (uint8_t)s5ProxyLen;
+  }
   s5ProxyAbandoned = false;
   s5Proxy = S5_PROXY_REQUESTED;
   s5ProxyCount++;
@@ -1589,7 +1602,8 @@ uint8_t ps_auth_dongle_s5_proxy_poll(uint8_t* buffer, uint16_t* len) {
   switch (s5Proxy) {
     case S5_PROXY_DONE:
       memcpy(buffer, s5ProxyBuffer, s5ProxyReplyLen);
-      if (s5ProxyId == kS5FeatureFirmware && s5ProxyReplyLen >= 64) {
+      // 63: the shortest read GP2040-CE PR #1893 substitutes.
+      if (s5ProxyId == kS5FeatureFirmware && s5ProxyReplyLen >= 63) {
         memcpy(buffer + 1, kS5CurrentFirmware20, sizeof(kS5CurrentFirmware20));
       }
       *len = s5ProxyReplyLen;
@@ -1628,13 +1642,14 @@ size_t ps_auth_dongle_s5_format_status(char* buffer, size_t size) {
   int written = snprintf(
       buffer, size,
       "PSAUTH S5 PH=%u A=%u ID=%u UL=%lu RS=%lu F=%lu PX=%lu/%lu "
-      "FW=%lu K=%lu SG=%lu ST=%lu L=%lu LOG=",
+      "FW=%lu K=%lu SG=%lu ST=%lu L=%lu R20=%u BT=%u LOG=",
       s5Phase, s5SessionActive ? 1u : 0u, s5IdentityPresented ? 1u : 0u,
       (unsigned long)s5UnlockCount, (unsigned long)s5ResetCount,
       (unsigned long)s5FailCount, (unsigned long)s5ProxyCount,
       (unsigned long)s5ProxyStallCount, (unsigned long)s5ForwardCount,
       (unsigned long)s5KeyCount, (unsigned long)s5SignedCount,
-      (unsigned long)s5SubmitCount, (unsigned long)s5LostCount);
+      (unsigned long)s5SubmitCount, (unsigned long)s5LostCount,
+      s5FirmwareReadLen, s5BluetoothSet);
   for (uint8_t i = 0; i < s5ConsoleLogCount && written > 0 &&
                       (size_t)written < size; ++i) {
     written += snprintf(buffer + written, size - written, "%c%02X",

@@ -65,6 +65,41 @@ inline bool gunBodyContains(int x,int y) {
   return inside;
 }
 #endif
+#ifdef ENABLE_INPUT_NES
+// Konami Hyper Shot: Run and Jump.
+inline const PadButton hyperShot[] = {
+ {GPAD_A,1,12,PAD_FACE_ON,PAD_FACE_OFF}, {GPAD_B,1,36,PAD_FACE_ON,PAD_FACE_OFF},
+};
+#endif
+#ifdef ENABLE_INPUT_WII
+// Guitar Hero drums: two cymbals above three pads, the pedal between -/+.
+inline const PadButton wiiDrums[] = {
+ {GPAD_Y,0,9,PAD_FACE_ON,PAD_FACE_OFF}, {GPAD_R1,0,37,PAD_FACE_ON,PAD_FACE_OFF},
+ {GPAD_B,1,3,PAD_FACE_ON,PAD_FACE_OFF}, {GPAD_X,1,25,PAD_FACE_ON,PAD_FACE_OFF},
+ {GPAD_A,1,47,PAD_FACE_ON,PAD_FACE_OFF}, {GPAD_L1,3,21,PAD_FACE_ON,PAD_FACE_OFF},
+ {GPAD_SELECT,3,6,PAD_RECT_ON,PAD_RECT_OFF}, {GPAD_START,3,50,PAD_RECT_ON,PAD_RECT_OFF},
+};
+// DJ Hero turntable: the base's stick is the D-pad, then Euphoria and the
+// color buttons, which either table presses.
+inline const PadButton wiiTurntable[] = {
+ {GPAD_UP,1,6,PAD_UP_ON,PAD_UP_OFF}, {GPAD_DOWN,3,6,PAD_DOWN_ON,PAD_DOWN_OFF},
+ {GPAD_LEFT,2,0,PAD_LEFT_ON,PAD_LEFT_OFF}, {GPAD_RIGHT,2,12,PAD_RIGHT_ON,PAD_RIGHT_OFF},
+ {GPAD_SELECT,0,24,PAD_RECT_ON,PAD_RECT_OFF}, {GPAD_START,0,34,PAD_RECT_ON,PAD_RECT_OFF},
+ {GPAD_Y,2,27,PAD_FACE_ON,PAD_FACE_OFF},
+ {GPAD_A,1,49,PAD_FACE_ON,PAD_FACE_OFF}, {GPAD_B,2,49,PAD_FACE_ON,PAD_FACE_OFF},
+ {GPAD_X,3,49,PAD_FACE_ON,PAD_FACE_OFF},
+};
+#endif
+#ifdef ENABLE_INPUT_MEGADRIVE
+// XE-1AP seen from above: shoulders D and B lie behind C and A, then E1/E2 and B'/A'.
+inline const PadButton xe1ap[] = {
+ {GPAD_L2,0,2,PAD_RECT_ON,PAD_RECT_OFF}, {GPAD_R2,0,42,PAD_RECT_ON,PAD_RECT_OFF},
+ {GPAD_L1,1,2,PAD_RECT_ON,PAD_RECT_OFF}, {GPAD_R1,1,42,PAD_RECT_ON,PAD_RECT_OFF},
+ {GPAD_X,2,2,PAD_FACE_ON,PAD_FACE_OFF}, {GPAD_Y,2,13,PAD_FACE_ON,PAD_FACE_OFF},
+ {GPAD_B,2,43,PAD_FACE_ON,PAD_FACE_OFF}, {GPAD_A,2,54,PAD_FACE_ON,PAD_FACE_OFF},
+ {GPAD_SELECT,3,23,PAD_RECT_ON,PAD_RECT_OFF}, {GPAD_START,3,33,PAD_RECT_ON,PAD_RECT_OFF},
+};
+#endif
 #ifdef ENABLE_INPUT_SATURN
 inline const PadButton mission[] = {
  {GPAD_UP,1,6,PAD_UP_ON,PAD_UP_OFF}, {GPAD_DOWN,3,6,PAD_DOWN_ON,PAD_DOWN_OFF},
@@ -159,6 +194,32 @@ inline bool get(const PadButton* layout, const PadButton& key, Button& b,
       return true;
     }
   }
+#ifdef ENABLE_INPUT_NES
+  if (layout==hyperShot) {b={int8_t(m==GPAD_A?11:37),9,17,17,Shape::Round};return true;}
+#endif
+#ifdef ENABLE_INPUT_WII
+  if (layout==wiiDrums) {
+    if (m==GPAD_Y || m==GPAD_R1) {b={int8_t(m==GPAD_Y?9:37),0,17,7,Shape::Pill};return true;}
+    if (m==GPAD_L1) {b={21,29,21,7,Shape::RoundedRect};return true;}
+    if (m==GPAD_SELECT || m==GPAD_START) {b={int8_t(m==GPAD_SELECT?6:50),30,7,5,Shape::Pill};return true;}
+    b={int8_t(m==GPAD_B?3:m==GPAD_X?25:47),11,13,13,Shape::Round};return true;
+  }
+  if (layout==wiiTurntable) {
+    if (m==GPAD_SELECT || m==GPAD_START) {b={int8_t(m==GPAD_SELECT?25:35),0,7,5,Shape::Pill};return true;}
+    if (m==GPAD_Y) {b={27,13,13,13,Shape::Round};return true;}
+    if (m==GPAD_A || m==GPAD_B || m==GPAD_X) {
+      const int n=m==GPAD_A?0:m==GPAD_B?1:2;
+      b={int8_t(n==1?51:47),int8_t(6+10*n),9,9,Shape::Round};return true;
+    }
+  }
+#endif
+#ifdef ENABLE_INPUT_MEGADRIVE
+  if (layout==xe1ap) {
+    if (m==GPAD_SELECT || m==GPAD_START) {b={int8_t(m==GPAD_SELECT?23:33),26,7,5,Shape::Pill};return true;}
+    if (face) {b={int8_t(key.col),15,7,7,Shape::Round};return true;}
+    b={int8_t(key.col),int8_t(key.row*7),19,5,Shape::Pill};return true;
+  }
+#endif
 #ifdef ENABLE_INPUT_SATURN
   if (layout==mission) {
     if (m==GPAD_START) {b={39,0,7,5,Shape::Pill};return true;}

@@ -1,10 +1,19 @@
 #include "Input_Snes.h"
+#include "../../core/classic_mouse_motion.h"
+#include "../../core/controller_frame_state.h"
+#include "../../core/device_runtime_state.h"
+#include "../../menu/menu_ui_state.h"
+#include "../../output/output_runtime_state.h"
+#include "../../output/runtime/output_boot_runtime.h"
+#include "../autodetect/input_autodetect_runtime.h"
 #include "../runtime/input_frame_runtime.h"
 #include "../shared/input_button_bits.h"
 
 RZInputSnes::RZInputSnes() : RZInputModule() { }
 
 RZInputSnes::~RZInputSnes() {
+  releaseFamicomKeyboardPorts();
+  releaseHyperShotPorts();
   if (usesSinglePhysicalPort()) {
     for (uint8_t port = 0; port < input_ports; ++port) {
       if (!snes[port]) continue;
@@ -79,7 +88,8 @@ const char* RZInputSnes::physicalConnectionDisplayName() const {
   }
   switch (deviceMode) {
     #if defined(ENABLE_INPUT_NES)
-    case RZORD_NES: return "NES Pad";
+    case RZORD_NES:
+      return menu_powerpad_mode == NES_DEVICE_FAMICOM_KEYBOARD ? "FC Keyboard" : "NES Pad";
     #endif
     #if defined(ENABLE_INPUT_VBOY)
     case RZORD_VBOY: return "VB Pad";
@@ -111,6 +121,10 @@ void RZInputSnes::applySnesFrameIdentity(uint8_t port, uint8_t index, controller
   if (type == SNES_DEVICE_NTT && port < input_ports && fcnet_active[port]) {
     setInputFrameTypeName(frame, "FC Network");
     frame.HAS_BTN_HOME = 1;
+    return;
+  }
+  if (type == SNES_DEVICE_NES && port < input_ports && hori_active[port]) {
+    setInputFrameTypeName(frame, "Hori Track");
     return;
   }
   switch (getInternalMode()) {
@@ -544,6 +558,40 @@ void RZInputSnes::detectFourScoreDual() {
   // Four Score support disabled
 }
 
+// A Multitap was plugged in or pulled out while running.
+void RZInputSnes::multitapChanged(uint8_t port) {
+  const uint8_t tap = snes[port]->getMultitapPorts();
+  (port == 0 ? snes_debug_tap0 : snes_debug_tap1) = tap;
+  if (tap <= portSlotCapacity[port]) return;
+
+  portSlotCapacity[port] = tap;
+  setInputPortCount(min(uint8_t(portSlotCapacity[0] + portSlotCapacity[1]), uint8_t(MAX_USB_OUT)));
+  // The places behind this port's first now belong to someone else.
+  for (uint8_t slot = port == 0 ? 1 : portSlotCapacity[0] + 1; slot < MAX_USB_OUT; ++slot) {
+    if (dtype[slot] == SNES_DEVICE_NONE) continue;
+    resetClassicMouseMotion(slot);
+    setDisconnected(slot);
+  }
+  // One that start-up should have found must not cause a restart.
+  multitap_added = millis() - setup_done_ms >= MULTITAP_ADDED_AFTER_MS;
+}
+
+// USB offers the players there were at start-up. When a Multitap added later has
+// a pad beyond them, the adapter restarts to offer more, as Auto does for a third.
+void RZInputSnes::offerMultitapPlayers() {
+  const uint8_t ports = inputPortCount();
+  bool unheard = false;
+  for (uint8_t i = max_devices; i < ports; ++i) unheard |= inputFrameConst(i).connected;
+  if (!unheard || isMenuOpen || isQuickConfigOpen) return;
+
+  const uint8_t connected = connectedInputFrameCount(ports);
+  if (bootUsbSlotCountForModeAndInput(get_effective_output_mode(), deviceMode, ports, connected) <= max_devices) return;
+  if (!auto_detect_preserve_known_runtime_mode_for_input_reboot() && is_auto_output_mode_selected()) return;
+  multitap_added = false;
+  preserveInputModeForPlayerCountReboot(deviceMode, ports, connected);
+  reboot();
+}
+
 uint8_t RZInputSnes::getInternalMode() {
   switch (deviceMode) {
     #if defined(ENABLE_INPUT_NES)
@@ -658,6 +706,8 @@ void RZInputSnes::setup() {
   const uint8_t internalMode = getInternalMode();
   const bool singlePort = usesSinglePhysicalPort();
   releaseInputPortObjects(snes);
+  releaseFamicomKeyboardPorts();
+  releaseHyperShotPorts();
 
   // NES, SNES, and Virtual Boy are all shift-register inputs. Keep the normal
   // read cadence fast; SNES RumbleTech temporarily moves to the slower safe
@@ -667,6 +717,8 @@ void RZInputSnes::setup() {
   polling_empty_interval_ms = SNES_EMPTY_PORT_SCAN_INTERVAL_MS;
 
   setInputPortCount(input_ports);
+  for (uint8_t& places : portSlotCapacity) places = 1;
+  multitap_added = false;
 
   for (uint8_t i = 0; i < MAX_USB_OUT; ++i) {
     if (singlePort && (i >= input_ports || !physical_port_enabled(i))) continue;
@@ -701,6 +753,20 @@ void RZInputSnes::setup() {
     for (uint8_t port = 0; port < input_ports; ++port) {
       releaseVausExclusivePins(port);
     }
+  }
+
+  if (!singlePort && famicomKeyboardModeActive()) {
+    for (uint8_t port = 0; port < input_ports; ++port) {
+      setupFamicomKeyboardPort(port);
+    }
+    configured_nes_device_mode = NES_DEVICE_FAMICOM_KEYBOARD;
+    return;
+  }
+
+  if (!singlePort && hyperShotModeActive()) {
+    setupHyperShotPorts();
+    configured_nes_device_mode = NES_DEVICE_HYPER_SHOT;
+    return;
   }
 
   for (uint8_t i = 0; i < input_ports; ++i) {
@@ -794,13 +860,16 @@ void RZInputSnes::setup() {
     } else {
       uint8_t tap = snes[i]->getMultitapPorts();
       if (tap) {
+        portSlotCapacity[i] = tap;
         total_controller_ports += tap;
         found_mtap = true;
       } else {
         total_controller_ports += 1;
       }
     }
+    snes[i]->watchForMultitap(internalMode == 2);
   }
+  setup_done_ms = millis();
   setInputPortCount(min(total_controller_ports, MAX_USB_OUT));
   if (found_mtap || found_fourscore) {
     delay(50);

@@ -79,6 +79,16 @@
 #if defined(ADAPT_USB_HOST_NATIVE_RHPORT) && !defined(USE_TINYUSB_HOST)
   #error "Native RP2040 USB host requires the Arduino-Pico USE_TINYUSB_HOST stack"
 #endif
+#if defined(ADAPT_CAP_NATIVE_USB_OFF) && \
+    (defined(ADAPT_OUTPUT_USB_DEVICE) || defined(ADAPT_USB_HOST_NATIVE_RHPORT) || \
+     defined(USE_TINYUSB_HOST) || defined(ENABLE_RUNTIME_SERIAL_DEBUG_CDC))
+  #error "The native USB pair belongs to another processor: no device, native host or CDC"
+#endif
+#if defined(ADAPT_CAP_NATIVE_USB_OFF) && !defined(ADAPT_HAS_RESET_BUTTON)
+  // Without one, Reset/Left is the chip's own BOOTSEL line, which the other
+  // processor uses to load firmware.
+  #error "A shared native USB pair needs a Reset/Left button that is not BOOTSEL"
+#endif
 #if defined(ADAPT_HAS_USB_AUTH_SIDECAR) && \
     !defined(ADAPT_HAS_USB_HOST_STACK)
   #error "USB auth sidecar requires the USB host stack"
@@ -88,6 +98,12 @@
      !defined(ADAPT_USB_HOST_RIGHT_ROOT_PORT) || \
      !defined(ADAPT_USB_HOST_HAS_ONBOARD_HUB))
   #error "Onboard USB hub capability requires both root-port identities"
+#endif
+
+#if ADAPT_ARCADE_PLAYER_COUNT > 1 && \
+    (ADAPT_ARCADE_PLAYER_COUNT != 2 || MAX_USB_DEVICES != ADAPT_ARCADE_PLAYER_COUNT || \
+     !defined(ADAPT_HAS_ONBOARD_USB_HUB) || !defined(PIN_DB15_P2_UP))
+  #error "Two arcade players need a USB slot, a hub port and output pins each"
 #endif
 
 #if defined(ADAPT_HAS_LATENCY_HARNESS) && \

@@ -311,8 +311,7 @@ void __not_in_flash_func(updateHeldControllerHotkeysBeforeTransforms)() {
 #if defined(ADAPT_CAP_DIRECTIONAL_HOTKEYS)
   updateDirectionalHotkeys();
 #endif
-#if defined(ADAPT_PRIMARY_EGRESS_DB15) || defined(ADAPT_BRIDGE_USB_TO_JVS)
-  // Cabinet outputs have no Home or Capture input. Keep Start and its directions.
+#if defined(ADAPT_CAP_OUTPUT_WITHOUT_HOME)
   return;
 #endif
   static HeldVirtualHotkeyState homeHotkeyState[MAX_USB_OUT];
@@ -516,7 +515,7 @@ bool __not_in_flash_func(virtualControllerHotkeysRequireService)() {
 #if defined(ADAPT_CAP_DIRECTIONAL_HOTKEYS)
   return true; // Detect presses AND releases even with all legacy flags off.
 #endif
-#if defined(ADAPT_PRIMARY_EGRESS_DB15) || defined(ADAPT_BRIDGE_USB_TO_JVS)
+#if defined(ADAPT_CAP_OUTPUT_WITHOUT_HOME)
   return false;
 #endif
 #if ADAPT_POLICY_START_UP_COIN

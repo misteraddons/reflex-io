@@ -181,10 +181,12 @@ class RZInputGC64 : public RZInputModule {
 
     void stageWebhidRawData(uint8_t port, JoybusDeviceType_Enum type);
     void flushPendingWebhidRawData();
+    void publishKeyboard(uint8_t port, uint8_t slot, controller_state_t& frame);
+    void releaseKeyboard(uint8_t slot);
 
   public:
     RZInputGC64();
-    ~RZInputGC64() override { releaseInputPortObjects(joybus); }
+    ~RZInputGC64() override;
 
     uint8_t getInternalMode();
     const char* getUsbId() override;

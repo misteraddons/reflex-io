@@ -1153,7 +1153,11 @@ void usb_host_service_setup() {
   // PS auth-provider devices need 1 ms interrupt polling; PIO-USB exposes this donor
   // hook as a weak global, not a public setter.
   #if defined(PIO_USB_SUPPORTS_INTERVAL_OVERRIDE)
-    tusb_interval_override = 1;
+    #ifdef ENABLE_XUSB_RECEIVER_COMPARE
+      tusb_interval_override = xusb_compare::intervalMs();
+    #else
+      tusb_interval_override = 1;
+    #endif
   #endif
 
   usbHostSetupPhase = 3;
@@ -1184,6 +1188,9 @@ void usb_host_service_task() {
   if (!usbHostStarted) {
     return;
   }
+#if defined(ENABLE_XUSB_RECEIVER_COMPARE) && defined(PIO_USB_SUPPORTS_INTERVAL_OVERRIDE)
+  tusb_interval_override = xusb_compare::intervalMs();
+#endif
   // The Adafruit wrapper defaults to UINT32_MAX here. That is appropriate for
   // a dedicated RTOS task, but this loop also owns auth, recovery deadlines,
   // output reports, and flash-quiesce acknowledgement. Never let an empty
@@ -1254,6 +1261,18 @@ bool usb_host_service_hub_recovery_active() {
 #else
   return false;
 #endif
+}
+
+uint8_t usb_host_service_hub_recovery_port() {
+#if defined(ADAPT_HAS_ONBOARD_USB_HUB)
+  if (usbHostHubRecoveryPhase != USB_HOST_HUB_RECOVERY_IDLE) {
+    return usbHostHubRecoveryPort;
+  }
+  if (__atomic_load_n(&usbHostHubRecoveryRequested, __ATOMIC_ACQUIRE)) {
+    return __atomic_load_n(&usbHostHubRecoveryRequestedPort, __ATOMIC_ACQUIRE);
+  }
+#endif
+  return 0;
 }
 
 bool usb_host_service_start_requested() {
@@ -1331,6 +1350,10 @@ void __not_in_flash_func(usb_host_service_core1_task)() {
 
 bool usb_host_service_ready() {
   return usbHostStarted;
+}
+
+uint32_t usb_host_service_core1_loop_count() {
+  return usbHostCore1LoopCount;
 }
 
 // Holds nest: each successful call needs one release. A timeout drops only
@@ -1506,16 +1529,35 @@ UsbHostHubPortRecoveryStatus usb_host_hub_port_recovery_status() {
 void usb_host_service_x360_command(const char* argument, Print& out) {
   static const char* const names[] = {"POLL", "LINUX", "SHIELD"};
   if (*argument && !serialTextEqualsExact(argument, "STATUS")) {
-    uint8_t index = 0;
-    while (index <= xusb_compare::Shield && !serialTextEqualsExact(argument, names[index])) ++index;
-    if (index > xusb_compare::Shield) {
-      out.println(F("ERR:X360_MODE"));
-      return;
+    if (serialTextEqualsExact(argument, "PRESENT ON")) {
+      xusb_compare::setMountOnPresence(true);
+    } else if (serialTextEqualsExact(argument, "PRESENT OFF")) {
+      xusb_compare::setMountOnPresence(false);
+    } else if (serialTextEqualsExact(argument, "INTERVAL 1")) {
+      xusb_compare::setIntervalMs(1);
+    } else if (serialTextEqualsExact(argument, "INTERVAL 2")) {
+      xusb_compare::setIntervalMs(2);
+    } else if (serialTextEqualsExact(argument, "INTERVAL 4")) {
+      xusb_compare::setIntervalMs(4);
+    } else if (serialTextEqualsExact(argument, "INTERVAL 8")) {
+      xusb_compare::setIntervalMs(8);
+    } else {
+      uint8_t index = 0;
+      while (index <= xusb_compare::Shield && !serialTextEqualsExact(argument, names[index])) ++index;
+      if (index > xusb_compare::Shield) {
+        out.println(F("ERR:X360_MODE"));
+        return;
+      }
+      xusb_compare::select(static_cast<xusb_compare::Mode>(index));
     }
-    xusb_compare::select(static_cast<xusb_compare::Mode>(index));
   }
   out.print(F("X360MODE "));
   out.println(names[xusb_compare::mode()]);
+  char cfg[48];
+  snprintf(cfg, sizeof(cfg), "X360CFG PRESENT=%u INTERVAL=%u",
+      xusb_compare::mountOnPresence() ? 1u : 0u,
+      (unsigned)xusb_compare::intervalMs());
+  out.println(cfg);
   for (uint8_t addr = 1; addr <= CFG_TUH_DEVICE_MAX; ++addr) {
     for (uint8_t i = 0; i < CFG_TUH_REFLEX_XINPUT; ++i) {
       xusb_compare::Sample s;
@@ -2289,8 +2331,10 @@ void usb_host_service_task() {}
 void usb_host_service_request_start() {}
 bool usb_host_service_force_root_reset() { return false; }
 bool usb_host_service_hub_recovery_active() { return false; }
+uint8_t usb_host_service_hub_recovery_port() { return 0; }
 bool usb_host_service_start_requested() { return false; }
 void usb_host_service_core1_task() {}
+uint32_t usb_host_service_core1_loop_count() { return 0; }
 bool usb_host_service_ready() { return false; }
 bool usb_host_service_quiesce_for_flash(uint32_t) { return true; }
 void usb_host_service_release_flash_quiesce() {}

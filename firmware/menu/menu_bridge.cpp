@@ -110,6 +110,8 @@ void closeMenu() {
 }
 
 void discardAndCloseMenu() {
+  bool rebootRequired = false;
+  (void)finishProductMenuPageForHold(false, rebootRequired);
   menuResetAllItems();
   closeMenu();
 }
@@ -122,13 +124,15 @@ void saveAndCloseMenu() {
     (void)finishSetupWizard();
     return;
   }
-  if (!saveMenuModeListsPreferences()) {
+  bool rebootRequired = false;
+  if (!saveMenuModeListsPreferences() ||
+      !finishProductMenuPageForHold(true, rebootRequired)) {
     showMenuActionFeedback(MenuActionFeedback::SaveFailed);
     buzzer.playError();
     return;
   }
   menuSaveAllItems();
-  const bool rebootRequired = saveMenuModeSettings();
+  if (saveMenuModeSettings()) rebootRequired = true;
   buzzer.playSave();
 
   if (rebootRequired) {

@@ -12,7 +12,7 @@
  * Works with common snes pad, ntt pad and multitap.
  * Also works with common NES pad, VirtualBoy pad.
  * DO NOT connect lightguns and other unsuported controllers
- * Multitap is detected only when powering the arduino.
+ * Multitap is detected when powering the arduino, and later after watchForMultitap(true).
 */
 
 #ifndef SNESLIB_H_
@@ -277,9 +277,19 @@ class SnesPort {
 
     uint8_t joyCount = 0;
     uint8_t multitapPorts = 0;
+    // A Multitap that comes or goes while running. Its mark: the second data
+    // line is low while the latch is high, and not all low after it.
+    static constexpr uint8_t MULTITAP_FOUND_POLLS = 8;
+    static constexpr uint8_t MULTITAP_GONE_POLLS = 32;
+    bool multitapHotplug = false;
+    uint8_t multitapPolls = 0;  // consecutive marks without a tap, or misses with one
     bool fourScoreDetected = false;  // NES Four Score adapter detected
     bool powerPadMode = false;       // NES Power Pad mode (uses D3/D4 for 12 buttons)
     bool powerPadAutoDetected = false; // True if Power Pad was auto-detected (not manually set)
+    // The mat leaves D0 open, so a driven D0 is a pad plugged in after it. That
+    // many polls in a row end an auto-detected Power Pad; nothing else would.
+    static constexpr uint8_t PAD_RETURN_CONFIRM_POLLS = 3;
+    uint8_t padReturnPolls = 0;
     bool zapperMode = false;         // NES Zapper mode (trigger on D3, light sensor on D4)
     bool zapperAutoDetected = false; // True if Zapper was auto-detected
     uint8_t queuedRumbleData = 0;
@@ -364,6 +374,15 @@ class SnesPort {
       delayMicroseconds(6);
     }
 
+    // Whether a tap may be plugged in and out while running. For SNES ports: a
+    // Power Pad or Zapper uses the same line for its buttons.
+    void watchForMultitap(bool enabled) { multitapHotplug = enabled && enable_multitap; }
+
+    // A socket of a Multitap that holds no controller. Its place stays free.
+    bool isSocketEmpty(uint8_t socket) const {
+      return multitapPorts != 0 && socket < SNES_MAX_CTRL && !hadController[socket];
+    }
+
     // Detect NES Four Score adapter by reading 24 bits and checking signature
     // Four Score uses both data lines: dat0 for P1+P3, dat1 for P2+P4
     // Signature at bits 16-23: 0x10 on dat0, 0x20 on dat1
@@ -409,9 +428,13 @@ class SnesPort {
     void setPowerPadMode(bool enabled, bool manual = true) {
       powerPadMode = enabled;
       powerPadAutoDetected = enabled && !manual;
+      padReturnPolls = 0;
       if (enabled && PIN_SELECT != 255) {
         // Configure sel pin as input for Power Pad D4 data
         pinMode(PIN_SELECT, INPUT_PULLUP);
+      } else if (PIN_SELECT != 255) {
+        pinMode(PIN_SELECT, OUTPUT);
+        writePin(PIN_SELECT, HIGH);
       }
     }
 
@@ -528,9 +551,11 @@ class SnesPort {
     // D3 (dat1/PIN_DATA2): buttons 2, 1, 5, 9, 6, 10, 11, 7 (bits 0-7)
     // D4 (sel/PIN_SELECT): buttons 4, 3, 12, 8 (bits 0-3)
     // Returns 12-bit value with each bit = button number (bit 0 = button 1, etc.)
-    void readPowerPad() {
+    // Returns whether a pad drove D0, which it holds low after its last button.
+    bool readPowerPad() {
       uint8_t d3_raw = 0;
       uint8_t d4_raw = 0;
+      bool padOnD0 = false;
 
       // Strobe already done in update()
       // Clock 8 times to read D3 and D4
@@ -539,6 +564,12 @@ class SnesPort {
         if (i < 4) {
           d4_raw |= (readPin(PIN_SELECT) << i);
         }
+        padOnD0 |= !readPin(PIN_DATA1);
+        doClockCicle();
+      }
+      // NES pads end after 8 bits, SNES pads after 16.
+      for (uint8_t i = 8; powerPadAutoDetected && i <= 16; i++) {
+        padOnD0 |= !readPin(PIN_DATA1);
         doClockCicle();
       }
 
@@ -573,6 +604,7 @@ class SnesPort {
       sc.currentState.powerPadButtons = buttons;
       sc.currentState.digital = 0;
       sc.currentState.extended = 0xFFFF;
+      return padOnD0;
     }
 
     // Read NES Zapper - trigger on D3, light sensor on D4
@@ -606,6 +638,55 @@ class SnesPort {
     }
 
 
+    // The same strobe; also says whether the second data line was low in it.
+    inline bool __attribute__((always_inline))
+    doStrobeSeesMultitap() {
+      writePin(PIN_LATCH, HIGH);
+      delayMicroseconds(STROBE_HIGH_US);
+      const bool seen = !readPin(PIN_DATA2);
+      writePin(PIN_LATCH, LOW);
+      delayMicroseconds(STROBE_LOW_SETTLE_US);
+      return seen;
+    }
+
+    // Eight reads with the latch high, eight with it low, as games check for a tap.
+    bool __attribute__((noinline)) confirmMultitap() {
+      uint8_t latched = 0;
+      uint8_t released = 0;
+      writePin(PIN_LATCH, HIGH);
+      delayMicroseconds(STROBE_HIGH_US);
+      for (uint8_t i = 0; i < 8; i++) {
+        latched |= readPin(PIN_DATA2) << i;
+        doClockCicle();
+      }
+      writePin(PIN_LATCH, LOW);
+      delayMicroseconds(STROBE_LOW_SETTLE_US);
+      for (uint8_t i = 0; i < 8; i++) {
+        released |= readPin(PIN_DATA2) << i;
+        doClockCicle();
+      }
+      if (latched != 0 || released == 0) {
+        multitapPolls = 0;
+        return false;
+      }
+      if (++multitapPolls >= MULTITAP_FOUND_POLLS) {
+        multitapPolls = 0;
+        multitapPorts = 4;
+      }
+      return true;
+    }
+
+    // Each socket keeps its own place, so a gap between pads stays a gap.
+    void __attribute__((noinline)) setSocketValues(uint8_t socket, uint8_t id, uint16_t data, uint16_t extended) {
+      joyCount = socket;
+      setControllerValues(id, data, extended);
+      if (joyCount == socket && hadController[socket]) {  // pulled out
+        noControllerFrames[socket] = 0;
+        hadController[socket] = false;
+        getSnesController(socket).reset(true, false);
+      }
+    }
+
     inline void __attribute__((always_inline))
     doClockCicle() {
       writePin(PIN_CLOCK, LOW);//SNES_CLOCK.write(LOW);
@@ -631,7 +712,9 @@ class SnesPort {
       data = ~data;
       extended = ~extended;
       uint8_t slot = joyCount;
-      bool noControllerSignature = (id == 0x0 && extended == 0xFFFE && data == 0x0000);
+      // The 17th bit tells an unpressed pad from no pad. More bits were read when
+      // a keypad or mouse shares the pair of sockets.
+      bool noControllerSignature = (id == 0x0 && !(extended & 1) && data == 0x0000);
       if (noControllerSignature) {
         // Debounce disconnects: single noisy SNES frames can mimic the unplug signature.
         if (slot < SNES_MAX_CTRL && hadController[slot] && noControllerFrames[slot] < NO_CONTROLLER_CONFIRM_FRAMES) {
@@ -934,10 +1017,12 @@ class SnesPort {
     }
 
 //    #ifdef SNES_ENABLE_MULTITAP
-    void readMultitap() {
+    // noinline keeps it out of update(), which runs from RAM.
+    void __attribute__((noinline)) readMultitap() {
       if (!enable_multitap)
         return;
       uint8_t i;
+      bool markSeen = false;  // in the last strobe, with IOBit low as when it was found
 
       for (uint8_t multitappair = 0; multitappair < 2; multitappair++) {
         unsigned int fromController1 = 0x00;
@@ -953,7 +1038,10 @@ class SnesPort {
         delayMicroseconds(6);
 
         // Now do strobe for this pair
-        doStrobe();
+        markSeen = doStrobeSeesMultitap();
+        // A direct replacement answers on DATA1 for either SELECT level.
+        // Do not feed its buttons to socket 3 during the removal debounce.
+        if (multitapHotplug && multitappair == 1 && !markSeen) break;
 
         for (i = 0; i < 16; i++) {
           fromController1 |= readPin(PIN_DATA1) << i;
@@ -972,12 +1060,22 @@ class SnesPort {
           doClockCicle();
         }
 
-        setControllerValues(id1, fromController1, fromControllerExtended1);
-        setControllerValues(id2, fromController2, fromControllerExtended2);
+        setSocketValues(multitappair * 2, id1, fromController1, fromControllerExtended1);
+        setSocketValues(multitappair * 2 + 1, id2, fromController2, fromControllerExtended2);
       }
+      joyCount = multitapPorts;
 
       //leave it as default high
       writePin(PIN_SELECT, HIGH);
+
+      const bool gone = multitapHotplug && !markSeen;
+      multitapPolls = gone ? multitapPolls + 1 : 0;
+      if (multitapPolls >= MULTITAP_GONE_POLLS) {
+        multitapPolls = 0;
+        multitapPorts = 0;
+        joyCount = 0;
+        writePin(PIN_SELECT, LOW);
+      }
     }
 //    #endif
 
@@ -990,9 +1088,11 @@ class SnesPort {
 
     void begin() {
       multitapPorts = 0;
+      multitapPolls = 0;
       fourScoreDetected = false;
       powerPadMode = false;
       powerPadAutoDetected = false;
+      padReturnPolls = 0;
       zapperMode = false;
       zapperAutoDetected = false;
       queuedRumbleData = 0;
@@ -1053,10 +1153,16 @@ class SnesPort {
         readZapper();
       }
       // NES Power Pad takes priority when enabled (manual or auto-detected)
-      // Once detected, Power Pad mode is "sticky" until mode change or reset
+      // Once detected, Power Pad mode is "sticky" until a pad replaces the mat,
+      // a mode change or a reset
       else if (powerPadMode) {
         doStrobe();
-        readPowerPad();
+        const bool padOnD0 = readPowerPad();
+        padReturnPolls = powerPadAutoDetected && padOnD0 ? padReturnPolls + 1 : 0;
+        if (padReturnPolls >= PAD_RETURN_CONFIRM_POLLS) {
+          setPowerPadMode(false);  // the next poll reads the pad
+          joyCount = 0;
+        }
       }
       // NES Four Score takes priority when detected
       else if (fourScoreDetected) {
@@ -1064,15 +1170,21 @@ class SnesPort {
         readNESFourScore();
       } else if (enable_multitap) { //      #ifdef SNES_ENABLE_MULTITAP
         if (multitapPorts == 0) {
-          doStrobe();
-          readSingleController();
+          bool tap = false;
+          if (!doStrobeSeesMultitap() || !multitapHotplug) {
+            multitapPolls = 0;
+          } else {
+            tap = confirmMultitap();
+            if (!tap) doStrobe();  // something else on that line
+          }
+          if (!tap) readSingleController();
         } else {
           // readMultitap() does its own strobe per controller pair
           readMultitap();
         }
 
         // Auto-detect Power Pad if no controller found on D0 and D3/D4 has activity
-        if (joyCount == 0 && enable_multitap && PIN_DATA2 != 255) {
+        if (joyCount == 0 && multitapPorts == 0 && multitapPolls == 0 && PIN_DATA2 != 255) {
           uint8_t activity = probeD3D4Activity();
           if (activity == 1) {
             // Power Pad detected - auto-enable

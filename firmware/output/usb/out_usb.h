@@ -122,13 +122,6 @@ void rumble_callback(uint8_t index, uint8_t left_large, uint8_t right_small) {
 uint16_t webhid_get_report(uint8_t report_id, uint8_t* buffer, uint16_t reqlen);
 void webhid_set_report(uint8_t report_id, const uint8_t* buffer, uint16_t bufsize);
 
-// External declarations for WebHID access (defined in firmware.cpp)
-#ifdef ENABLE_INPUT_JAGUAR
-static inline bool jaguarRotaryActiveOnPort(uint8_t port) {
-  return port < MAX_USB_OUT && jaguarRotaryActivePorts[port];
-}
-#endif
-
 // Turbo and remap (defined in firmware.cpp / button_remap.h)
 // Forward declaration of turbo enums (must match turbo.h)
 #ifndef TURBO_ENUMS_DEFINED

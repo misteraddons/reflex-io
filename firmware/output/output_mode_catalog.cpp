@@ -94,7 +94,7 @@ uint8_t get_max_output_for_mode(outputMode_t mode) {
     case OUTPUT_CONSOLE_AUTO:     return 1;
 #endif
 #ifdef ENABLE_OUTPUT_DB15
-    case OUTPUT_DB15_SUPERGUN:    return 1;
+    case OUTPUT_DB15_SUPERGUN:    return ADAPT_ARCADE_PLAYER_COUNT;
 #endif
     case OUTPUT_KEYBOARD:         return 2;
     case OUTPUT_XBOXONE:          return 1;
@@ -112,7 +112,7 @@ const char* get_mode_name(outputMode_t mode) {
     case OUTPUT_MISTER_PADDLE:    return "MiSTer Paddle";
     case OUTPUT_MISTER_SPINNER:   return "MiSTer Spinner";
     case OUTPUT_ROTARY_MOUSE:     return "KB+Mouse";
-    case OUTPUT_REMOTE:           return "Remote (64 buttons)";
+    case OUTPUT_REMOTE:           return "Remote 64 Buttons";
     case OUTPUT_MISTER_GUNCON:    return "MiSTer GunCon";
     case OUTPUT_RESERVED_MOUSE:   return "DInput";
     case OUTPUT_XINPUT:           return "Xbox 360";

@@ -5,6 +5,7 @@
 // Adapted for Arduino/TinyUSB environment
 
 #include "MapleLib.h"
+#include "MaplePacketChecksum.h"
 #include "MapleMouseProtocol.h"
 #include "MapleKeyboardProtocol.h"
 #include "hardware/pio.h"
@@ -60,6 +61,7 @@ volatile uint16_t maple_write_fail = 0;
 volatile uint16_t maple_read_ok = 0;
 volatile uint16_t maple_read_timeout = 0;
 volatile uint16_t maple_bad_frame = 0;
+volatile uint16_t maple_checksum_fail = 0;
 volatile uint16_t maple_update_calls = 0;
 volatile uint16_t maple_bus_busy = 0;
 volatile uint16_t maple_dma_words = 0;  // Last DMA word count
@@ -659,9 +661,8 @@ bool MaplePort::writePacket(uint8_t cmd, uint8_t recipient, const uint32_t* data
     return true;
 }
 
-bool MaplePort::readPacket(uint32_t* data, uint8_t* len, uint32_t timeout_us) {
-    mouse_rx_checksum_valid = false;
-    keyboard_rx_checksum_valid = false;
+bool MaplePort::readPacket(uint32_t* data, uint32_t capacity, uint8_t* len, uint32_t timeout_us) {
+    rx_checksum_valid = false;
     // Input PIO is already running (started by writeAndRead).
     // Wait for first data up to timeout_us, then drain with inter-word timeout.
     uint32_t start_wait = micros();
@@ -756,7 +757,8 @@ bool MaplePort::readPacket(uint32_t* data, uint8_t* len, uint32_t timeout_us) {
     uint32_t words_received = MAPLE_MAX_PACKET_WORDS - remaining_before_abort;
     maple_dma_words = words_received;
 
-    if (words_received < 1) {
+    // Device probes and VMU metadata requests use smaller buffers than DMA.
+    if (words_received > capacity || words_received < 1) {
         maple_read_timeout++;
         *len = 0;
         return false;
@@ -776,15 +778,15 @@ bool MaplePort::readPacket(uint32_t* data, uint8_t* len, uint32_t timeout_us) {
     maple_last_rx_len = pkt_len;
 
     // Sanity checks: reject obviously invalid frame headers.
-    if (pkt_len > (MAPLE_MAX_PACKET_WORDS - 1) || words_received < (uint32_t)(pkt_len + 1)) {
+    if (pkt_len == 0xff || words_received < (uint32_t)(pkt_len + 1)) {
         maple_bad_frame++;
         maple_read_timeout++;
         *len = 0;
         return false;
     }
 
-    mouse_rx_checksum_valid = mapleMouseChecksumValid(data, words_received, irq_seen);
-    keyboard_rx_checksum_valid = mapleKeyboardChecksumValid(data, words_received, irq_seen);
+    rx_checksum_valid = maplePacketChecksumValid(data, words_received, irq_seen);
+    if (!rx_checksum_valid) maple_checksum_fail++;
     maple_read_ok++;
     *len = pkt_len + 1;  // +1 for frame word
 
@@ -793,7 +795,7 @@ bool MaplePort::readPacket(uint32_t* data, uint8_t* len, uint32_t timeout_us) {
 
 // Combined write and read - starts input PIO BEFORE transmitting to catch immediate response
 bool MaplePort::writeAndRead(uint8_t cmd, uint8_t recipient, const uint32_t* txData, uint8_t txLen,
-                              uint32_t* rxData, uint8_t* rxLen, uint32_t timeout_us) {
+                              uint32_t* rxData, uint32_t rxCapacity, uint8_t* rxLen, uint32_t timeout_us) {
 #if ADAPT_POLICY_MAPLE_COMPACT_TX
     if (txLen > MAPLE_MAX_PACKET_WORDS - 3) return false;
 #endif
@@ -1004,7 +1006,7 @@ bool MaplePort::writeAndRead(uint8_t cmd, uint8_t recipient, const uint32_t* txD
         bool read_ok = false;
         {
             LatencyPhaseTraceScope mapleReadTrace(LATENCY_TRACE_PHASE_MAPLE_READ);
-            read_ok = readPacket(rxData, rxLen, remaining_us);
+            read_ok = readPacket(rxData, rxCapacity, rxLen, remaining_us);
         }
         if (read_ok) {
             return true;
@@ -1076,9 +1078,13 @@ void MaplePort::update() {
         uint8_t len = 0;
         uint32_t func = MAPLE_FUNC_CONTROLLER;
         if (!writeAndRead(MAPLE_CMD_REQUEST_DEVICE_INFO, addr, &func, 1,
-                          response, &len, MAPLE_RESPONSE_TIMEOUT_US)) {
+                          response, sizeof(response) / sizeof(*response), &len, MAPLE_RESPONSE_TIMEOUT_US)) {
             last_response_cmd = MAPLE_CMD_NO_RESPONSE;
             status = MapleBusStatus::TIMEOUT;
+        } else if (!rx_checksum_valid) {
+            // Something answers here: ask this address again next time.
+            probe_addr_index = (probe_addr_index + probe_count - 1) % probe_count;
+            status = MapleBusStatus::ERROR;
         } else {
             uint8_t cmd = (response[0] >> 24) & 0xFF;
             last_response_cmd = cmd;
@@ -1162,14 +1168,18 @@ void MaplePort::update() {
 
         // Use combined write+read to avoid timing gap
         if (writeAndRead(MAPLE_CMD_GET_CONDITION, device_addr, &func, 1,
-                         response, &len, MAPLE_RESPONSE_TIMEOUT_US)) {
+                         response, sizeof(response) / sizeof(*response), &len, MAPLE_RESPONSE_TIMEOUT_US)) {
             // Data is in native format (byte-swapped by readPacket)
             uint8_t cmd = (response[0] >> 24) & 0xFF;
             last_response_cmd = cmd;
-            if (func == MAPLE_FUNC_MOUSE) {
+            if (!rx_checksum_valid) {
+                // Keep the last good state. A run of damaged replies ends the
+                // connection as a run of missing ones does.
+                status = MapleBusStatus::ERROR;
+                register_failure();
+            } else if (func == MAPLE_FUNC_MOUSE) {
                 DreamcastMouseCondition decoded;
-                if (mouse_rx_checksum_valid &&
-                    decodeMapleMouseCondition(response, len, device_addr, decoded)) {
+                if (decodeMapleMouseCondition(response, len, device_addr, decoded)) {
                     mouse = decoded;
                     mouse_fresh = true;
                     consecutive_fail_count = 0;
@@ -1180,8 +1190,7 @@ void MaplePort::update() {
                 }
             } else if (func == MAPLE_FUNC_KEYBOARD) {
                 DreamcastKeyboardCondition decoded = keyboard;
-                if (keyboard_rx_checksum_valid &&
-                    decodeMapleKeyboardCondition(response, len, device_addr, decoded)) {
+                if (decodeMapleKeyboardCondition(response, len, device_addr, decoded)) {
                     keyboard = decoded;
                     consecutive_fail_count = 0;
                     status = MapleBusStatus::READ_COMPLETE;
@@ -1405,7 +1414,7 @@ bool MaplePort::queryVMU(uint8_t slot) {
             const uint32_t* tx = (pass == 0) ? nullptr : &req_func;
             uint8_t tx_len = (pass == 0) ? 0 : 1;
             if (!writeAndRead(MAPLE_CMD_REQUEST_DEVICE_INFO, addrs[i], tx, tx_len,
-                              response, &len, MAPLE_RESPONSE_TIMEOUT_US)) {
+                              response, sizeof(response) / sizeof(*response), &len, MAPLE_RESPONSE_TIMEOUT_US)) {
                 continue;
             }
 
@@ -1443,7 +1452,7 @@ bool MaplePort::queryVMU(uint8_t slot) {
         uint32_t response[64];
         uint8_t len = 0;
         if (!writeAndRead(MAPLE_CMD_GET_MEMORY_INFO, addrs[i], req, 2,
-                          response, &len, MAPLE_RESPONSE_TIMEOUT_US)) {
+                          response, sizeof(response) / sizeof(*response), &len, MAPLE_RESPONSE_TIMEOUT_US)) {
             continue;
         }
 
@@ -1487,7 +1496,7 @@ bool MaplePort::getVMUMemoryInfo(uint8_t slot) {
         uint32_t response[64];
         uint8_t len = 0;
         if (!writeAndRead(MAPLE_CMD_GET_MEMORY_INFO, addrs[i], cmd_data, 2,
-                          response, &len, MAPLE_RESPONSE_TIMEOUT_US)) {
+                          response, sizeof(response) / sizeof(*response), &len, MAPLE_RESPONSE_TIMEOUT_US)) {
             continue;
         }
 
@@ -1555,7 +1564,7 @@ VMUBlockResult MaplePort::readVMUBlock(uint8_t slot, uint16_t block, uint8_t* bu
             uint32_t response[MAPLE_MAX_PACKET_WORDS];
             uint8_t len = 0;
             if (!writeAndRead(MAPLE_CMD_BLOCK_READ, addr, cmd_data, 2,
-                              response, &len, MAPLE_RESPONSE_TIMEOUT_US * 6)) {
+                              response, sizeof(response) / sizeof(*response), &len, MAPLE_RESPONSE_TIMEOUT_US * 6)) {
                 last_error = VMUBlockResult::TIMEOUT;
                 ok = false;
                 break;
@@ -1656,7 +1665,7 @@ VMUBlockResult MaplePort::writeVMUBlock(uint8_t slot, uint16_t block, const uint
             uint32_t response[MAPLE_MAX_PACKET_WORDS];
             uint8_t len = 0;
             if (!writeAndRead(MAPLE_CMD_BLOCK_WRITE, addr, cmd_data, phase_words + 2,
-                              response, &len, MAPLE_VMU_WRITE_RESPONSE_TIMEOUT_US)) {
+                              response, sizeof(response) / sizeof(*response), &len, MAPLE_VMU_WRITE_RESPONSE_TIMEOUT_US)) {
                 last_error = VMUBlockResult::TIMEOUT;
                 maple_last_vmu_stage = 4;
                 ok = false;
@@ -1699,7 +1708,7 @@ VMUBlockResult MaplePort::writeVMUBlock(uint8_t slot, uint16_t block, const uint
             uint32_t response[MAPLE_MAX_PACKET_WORDS];
             uint8_t len = 0;
             if (!writeAndRead(MAPLE_CMD_GET_LAST_ERROR, addr, commit_data, 2,
-                              response, &len, MAPLE_VMU_WRITE_RESPONSE_TIMEOUT_US)) {
+                              response, sizeof(response) / sizeof(*response), &len, MAPLE_VMU_WRITE_RESPONSE_TIMEOUT_US)) {
                 last_error = VMUBlockResult::TIMEOUT;
                 maple_last_vmu_stage = 4;
                 ok = false;
@@ -1818,7 +1827,7 @@ uint8_t MaplePort::debugProbe() {
     uint32_t response[64];
     uint8_t len = 0;
 
-    if (readPacket(response, &len, MAPLE_RESPONSE_TIMEOUT_US)) {
+    if (readPacket(response, sizeof(response) / sizeof(*response), &len, MAPLE_RESPONSE_TIMEOUT_US)) {
         return len;  // Return number of words received
     }
 
@@ -1833,7 +1842,7 @@ bool MaplePort::probeDeviceInfo(uint8_t recipient, uint32_t* funcNative, uint32_
     uint8_t len = 0;
     uint32_t func = MAPLE_FUNC_CONTROLLER;
     if (!writeAndRead(MAPLE_CMD_REQUEST_DEVICE_INFO, recipient, &func, 1,
-                      response, &len, MAPLE_RESPONSE_TIMEOUT_US)) {
+                      response, sizeof(response) / sizeof(*response), &len, MAPLE_RESPONSE_TIMEOUT_US)) {
         last_response_cmd = MAPLE_CMD_NO_RESPONSE;
         status = MapleBusStatus::TIMEOUT;
         return false;

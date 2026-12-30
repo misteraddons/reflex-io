@@ -408,11 +408,6 @@ void QuickConfigMenu::open() {
   for (uint8_t i = 0; i < TURBO_BTN_COUNT; i++) {
     temp_rates[i] = turbo.getButtonRate((TurboButton)i);
   }
-#if defined(ADAPT_CAP_JVS_INPUT_STATUS)
-  temp_jvs_menu_hold = menu_hotkey_hold_time;
-  temp_jvs_home_hotkey = menu_home_hotkey;
-  temp_jvs_hold_start = menu_hold_start_hotkey;
-#endif
   temp_input_mode = deviceMode;
 #if defined(ADAPT_CAP_JVS_DUAL_ROLE)
   temp_output_mode = jvsDualRoleIsSlave()
@@ -564,20 +559,6 @@ void QuickConfigMenu::applyAndClose() {
     action_error = true;
     needs_redraw = true;
     return;
-  }
-#endif
-#if defined(ADAPT_CAP_JVS_INPUT_STATUS)
-  if (temp_jvs_menu_hold != menu_hotkey_hold_time) {
-    menu_hotkey_hold_time = temp_jvs_menu_hold;
-    saveSystemSettingByte(SettingId::HotkeyHoldTime, menu_hotkey_hold_time);
-  }
-  if (temp_jvs_home_hotkey != menu_home_hotkey) {
-    menu_home_hotkey = temp_jvs_home_hotkey;
-    saveSystemSettingByte(SettingId::HomeHotkey, menu_home_hotkey);
-  }
-  if (temp_jvs_hold_start != menu_hold_start_hotkey) {
-    menu_hold_start_hotkey = temp_jvs_hold_start;
-    saveSystemSettingByte(SettingId::HoldStartHotkey, menu_hold_start_hotkey);
   }
 #endif
 #if defined(ADAPT_CAP_JVS_DUAL_ROLE)

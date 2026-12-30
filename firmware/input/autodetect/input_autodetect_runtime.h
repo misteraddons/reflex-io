@@ -78,6 +78,7 @@ constexpr uint32_t inputAutoDetectBootSettleMs() {
   return 60;
 }
 
+constexpr uint8_t kAutoInputResolveSourceAssistedHotSwap = 5;
 constexpr uint8_t kAutoInputResolveSourceAutoHomeReenum = 6;
 #if ADAPT_POLICY_MIXED_RETRO_INPUT
 constexpr uint8_t kAutoInputResolveSourceMixedBootContinuation = 8;
@@ -109,6 +110,10 @@ void preserveDetectedInputModeForReboot(DeviceEnum mode);
 void preserveInputModeForPlayerCountReboot(DeviceEnum mode, uint8_t port_count,
                                            uint8_t connected_count);
 void preserveAutoDetectHomeForReboot();
+// For a restart that changes only what the host sees. A controller found by a
+// held button would need it held again, so it stays selected. reboot() keeps
+// this note. watchdog_enable() overwrites it, so call this after it.
+void keepLatchedInputForReboot();
 uint32_t autoInputResolvedGraceMs(DeviceEnum mode);
 void prepareAutoDetectInputModeAtBoot();
 bool restoreAutoDetectModeForDisconnect();

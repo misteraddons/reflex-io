@@ -39,12 +39,29 @@ const uint8_t* portData(const uint8_t* report, uint8_t port) {
   return report + 1 + port * 9;
 }
 
-int32_t axisX(uint8_t raw) { return static_cast<int32_t>(raw) - 128; }
+// A pad's sticks move about 100 counts either way, and its triggers rest near
+// 0x20 and end about 160 counts higher. Classic2USB gives the same pads the
+// same range (Input_GC64.h).
+constexpr int32_t kStickTravel = 100;
+constexpr int32_t kTriggerRest = 0x20;
+constexpr int32_t kTriggerStart = 10;  // Travel that still reads as released.
+constexpr int32_t kTriggerTravel = 160;
+
+int32_t axis(int32_t value) {
+  value = value * 127 / kStickTravel;
+  return value > 127 ? 127 : value < -127 ? -127 : value;
+}
+
+int32_t axisX(uint8_t raw) { return axis(static_cast<int32_t>(raw) - 128); }
 
 // Up is 0xFF on the wire; the neutral report has Y positive down.
-int32_t axisY(uint8_t raw) {
-  const int32_t value = 128 - static_cast<int32_t>(raw);
-  return value > 127 ? 127 : value;
+int32_t axisY(uint8_t raw) { return axis(128 - static_cast<int32_t>(raw)); }
+
+int32_t trigger(uint8_t raw) {
+  const int32_t travel = static_cast<int32_t>(raw) - kTriggerRest;
+  if (travel <= kTriggerStart) return 0;
+  if (travel >= kTriggerTravel) return 255;
+  return (travel - kTriggerStart) * 255 / (kTriggerTravel - kTriggerStart);
 }
 
 }  // namespace
@@ -110,9 +127,9 @@ bool inputusb_decode_gc_adapter_port(const uint8_t* report, uint16_t len,
   decoded.RX.precision = 8;
   decoded.RY.value = axisY(data[kCStickY]);
   decoded.RY.precision = 8;
-  decoded.ANALOG_L2.value = data[kTriggerL];
+  decoded.ANALOG_L2.value = trigger(data[kTriggerL]);
   decoded.ANALOG_L2.precision = 8;
-  decoded.ANALOG_R2.value = data[kTriggerR];
+  decoded.ANALOG_R2.value = trigger(data[kTriggerR]);
   decoded.ANALOG_R2.precision = 8;
 
   decoded.CONFIG.DEVICE_TYPE = DEVICE_TYPE_DUALSTICK;

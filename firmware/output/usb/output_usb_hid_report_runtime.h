@@ -189,6 +189,10 @@ void hid_device_set_report_callback(uint8_t itf, uint8_t report_id, hid_report_t
       } else if (report_type == HID_REPORT_TYPE_OUTPUT && report_id == 0 &&
                  bufsize >= 6 && buffer[0] == 0x05) {
         rumble_callback(0, buffer[5], buffer[4]);
+      } else if (report_type == HID_REPORT_TYPE_OUTPUT && report_id == 0x05 &&
+                 bufsize >= 5) {
+        // The same report as a control request arrives without its ID byte.
+        rumble_callback(0, buffer[4], buffer[3]);
       }
       break;
 

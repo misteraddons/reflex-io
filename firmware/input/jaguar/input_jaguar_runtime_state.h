@@ -7,6 +7,9 @@
 
 extern bool jaguarRotaryActive;
 extern bool jaguarRotaryActivePorts[MAX_USB_OUT];
+inline bool jaguarRotaryActiveOnPort(uint8_t port) {
+  return port < MAX_USB_OUT && jaguarRotaryActivePorts[port];
+}
 // OLED-only wrapping phase. USB joystick position remains independently clamped.
 extern uint8_t jaguarRotaryDisplayPhase[MAX_USB_OUT];
 extern RotaryDivider jaguarRotaryDivider[MAX_USB_OUT];

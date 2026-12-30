@@ -48,7 +48,7 @@ void renderMixedPorts(uint8_t count) {
   display.setFont(System5x7);
   display.set1X();
   printCenteredMenuTitle(display, page == MixedPorts ? "Mixed Ports" :
-      mixedPort == 0 ? "Port 1 protocol" : "Port 2 protocol");
+      mixedPort == 0 ? "Port 1 Protocol" : "Port 2 Protocol");
   if (page == MixedPorts) {
     for (uint8_t port = 0; port < 2; ++port) {
       display.setCursor(0, port + 1);
@@ -147,9 +147,9 @@ void render() {
   display.clear();
   display.setFont(System5x7);
   display.set1X();
-  printCenteredMenuTitle(display, page == Root ? "Manual mode lists" :
-      page == Inputs ? "Show inputs" : page == Outputs ? "Show outputs" :
-      page == PickInput ? "Input mode" : "Output mode");
+  printCenteredMenuTitle(display, page == Root ? "Mode Lists" :
+      page == Inputs ? "Show Inputs" : page == Outputs ? "Show Outputs" :
+      page == PickInput ? "Input Mode" : "Output Mode");
   const uint8_t n = count();
   const uint8_t first = menu_list_navigation::firstVisible(cursor, n, 5);
   for (uint8_t row = 0; row < 5 && first + row < n; ++row) {
@@ -158,7 +158,7 @@ void render() {
     beginMenuCursorRow(display, cursor == i);
     const char* name;
     if (page == Root) {
-      name = i == 0 ? "Inputs >" : i == 1 ? "Outputs >" : "Show all";
+      name = i == 0 ? "Inputs >" : i == 1 ? "Outputs >" : "Show All";
     } else {
       const bool input = page == Inputs || page == PickInput;
       const uint8_t mode = input ? (uint8_t)menuInputChoiceAt(i, page == Inputs) :

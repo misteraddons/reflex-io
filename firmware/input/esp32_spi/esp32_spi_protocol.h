@@ -8,6 +8,9 @@
 // fixed little-endian packet.
 constexpr uint8_t ESP32_SPI_BRIDGE_MAX_PLAYERS = 4;
 constexpr uint8_t ESP32_SPI_BRIDGE_MAX_BONDS = 8;
+// The ESP32 stores 16 Classic and 16 LE pads. Only an RP2040 that sets
+// ESP32_SPI_HEARTBEAT_ALL_BONDS is told about more than the first eight.
+constexpr uint8_t ESP32_SPI_BRIDGE_ALL_BONDS = 32;
 // The optional BLE HID output overlay is capability-detected through its RBOS
 // magic and flag bits. Keep base version 4 so RP2040-only updates retain
 // Bluetooth input compatibility with the previous ESP32 image.
@@ -69,7 +72,7 @@ constexpr uint8_t ESP32_SPI_BRIDGE_FLAG_DS3_PAIRING_ARMED = 1u << 5;
 constexpr uint8_t ESP32_SPI_BRIDGE_FLAG_PORTAL_UPDATE_ACTIVE = 1u << 5;
 constexpr uint8_t ESP32_SPI_BRIDGE_FLAG_BT_OUTPUT_ACTIVE = 1u << 6;
 constexpr uint8_t ESP32_SPI_BRIDGE_FLAG_BT_OUTPUT_CONNECTED = 1u << 7;
-// selected_bond_index only needs three bits for the eight-entry UI. New
+// selected_bond_index has three bits for the first eight pads. New
 // RP2040/ESP32 pairs use the high bits for portal acknowledgement without
 // changing the v4 packet shape seen by earlier production firmware.
 constexpr uint8_t ESP32_SPI_SELECTED_BOND_INDEX_MASK = 0x07;
@@ -82,6 +85,34 @@ constexpr uint8_t ESP32_SPI_SELECTED_BOND_RP_UPDATE_SUPPORTED = 1u << 4;
 constexpr uint8_t ESP32_SPI_SELECTED_BOND_PORTAL_SUPPORTED = 1u << 5;
 constexpr uint8_t ESP32_SPI_SELECTED_BOND_PORTAL_BLOCKED = 1u << 6;
 constexpr uint8_t ESP32_SPI_SELECTED_BOND_PORTAL_ACTIVE = 1u << 7;
+// An open portal is never blocked. Together the two bits say that
+// selected_bond_addr holds the selected pad's address, which takes turns with
+// the portal's own bytes. Only for an RP2040 that sets the heartbeat flag.
+constexpr uint8_t ESP32_SPI_SELECTED_BOND_PORTAL_PAD_ADDRESS =
+    ESP32_SPI_SELECTED_BOND_PORTAL_ACTIVE |
+    ESP32_SPI_SELECTED_BOND_PORTAL_BLOCKED;
+
+// bond_count carries the number of stored pads in its low six bits. For such
+// an RP2040 the top two hold the selected index divided by eight. An older
+// ESP32 leaves them clear.
+constexpr uint8_t ESP32_SPI_BOND_COUNT_MASK = 0x3F;
+constexpr uint8_t ESP32_SPI_BOND_PAGE_SHIFT = 6;
+
+inline constexpr uint8_t esp32SpiBondCountField(uint8_t count, uint8_t index) {
+  return static_cast<uint8_t>((count & ESP32_SPI_BOND_COUNT_MASK) |
+                              ((index >> 3) << ESP32_SPI_BOND_PAGE_SHIFT));
+}
+
+inline constexpr uint8_t esp32SpiSelectedBond(uint8_t countField,
+                                              uint8_t indexField) {
+  return static_cast<uint8_t>(
+      ((countField >> ESP32_SPI_BOND_PAGE_SHIFT) << 3) |
+      (indexField & ESP32_SPI_SELECTED_BOND_INDEX_MASK));
+}
+static_assert(esp32SpiSelectedBond(esp32SpiBondCountField(32, 31), 31 & 7) == 31,
+              "The last stored pad must fit the bond fields");
+static_assert(esp32SpiBondCountField(8, 7) == 8,
+              "The first eight pads must look the same to an older RP2040");
 
 enum Esp32SpiControlCommand : uint8_t {
   ESP32_SPI_CONTROL_NONE = 0,
@@ -121,6 +152,8 @@ constexpr uint8_t ESP32_SPI_HEARTBEAT_RP2040_TRIAL = 1u << 2;
 // A PS4 signer session continues across this packet. Sent only to an ESP32
 // that advertised ESP32_SPI_PS4_SIGN_CAP_SESSION_HOLD.
 constexpr uint8_t ESP32_SPI_HEARTBEAT_SIGNER_HOLD = 1u << 3;
+// This RP2040 reads all stored pads (ESP32_SPI_BRIDGE_ALL_BONDS).
+constexpr uint8_t ESP32_SPI_HEARTBEAT_ALL_BONDS = 1u << 4;
 
 // Control-packet value scope for FORGET_BT_OUTPUT_BOND. The packet CRC covers
 // this bit, so Factory Reset's terminal acknowledgement proves the all-bonds
@@ -373,6 +406,15 @@ enum Esp32SpiControllerType : uint8_t {
   ESP32_SPI_CONTROLLER_SWITCH_SNES,
   ESP32_SPI_CONTROLLER_SWITCH_GENESIS,
 };
+
+// Esp32SpiBridgePadPacket::connected. Any nonzero value means connected, and
+// older images send 1. The side bits mark one half of a Joy-Con pair. A Switch 1
+// half (SWITCH_JOYCON) arrives turned sideways, a Switch 2 half upright.
+constexpr uint8_t ESP32_SPI_PAD_CONNECTED = 1u << 0;
+constexpr uint8_t ESP32_SPI_PAD_JOYCON_LEFT = 1u << 1;
+constexpr uint8_t ESP32_SPI_PAD_JOYCON_RIGHT = 1u << 2;
+constexpr uint8_t ESP32_SPI_PAD_JOYCON_SIDES =
+    ESP32_SPI_PAD_JOYCON_LEFT | ESP32_SPI_PAD_JOYCON_RIGHT;
 
 constexpr uint8_t ESP32_SPI_FEEDBACK_RUMBLE_VALID = 1u << 0;
 constexpr uint8_t ESP32_SPI_FEEDBACK_LED_VALID = 1u << 1;

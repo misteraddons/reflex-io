@@ -164,9 +164,10 @@ class Rp2040Product:
     releases only, so it can never redefine which board a product is.
     """
 
-    def __init__(self, product_id: str, name: str, hardware_target: str) -> None:
+    def __init__(self, product_id: str, name: str, label: str, hardware_target: str) -> None:
         self.id = product_id
-        self.name = name  # INFO PRODUCT= and the menus' short name
+        self.name = name  # INFO PRODUCT=, never shown
+        self.label = label  # the name people read
         self.hardware_target = hardware_target  # the image's TARGET= marker
 
 
@@ -175,8 +176,8 @@ class Rp2040Product:
 # hint: JVSIO2USB's 16D0:14F7 is also the Reflex Nova's, which must not be
 # probed or offered BOOTSEL recovery.
 RP2040_PRODUCTS: dict[str, Rp2040Product] = {
-    "classic2usb": Rp2040Product("classic2usb", "Classic2USB", "CLASSIC2USB_RP2040"),
-    "jvsio2usb": Rp2040Product("jvsio2usb", "JVSIO2USB", "JVSIO2USB_RP2040"),
+    "classic2usb": Rp2040Product("classic2usb", "Classic2USB", "Adapt Classic", "CLASSIC2USB_RP2040"),
+    "jvsio2usb": Rp2040Product("jvsio2usb", "JVSIO2USB", "Adapt JVS", "JVSIO2USB_RP2040"),
 }
 RP2040_PRODUCT_BY_INFO = {product.name: product for product in RP2040_PRODUCTS.values()}
 # Every image carries its management identity text,
@@ -263,7 +264,7 @@ SETTING_CHOICES: dict[int, tuple[tuple[int, str], ...]] = {
     31: tuple(enumerate(("Auto", "Buttons", "Stick"))),
     32: tuple(enumerate(STICK_RANGE_NAMES)),
     33: tuple(enumerate(STICK_RANGE_NAMES)),
-    35: tuple(enumerate(("Pad", "PowerPad", "Vaus NES", "Vaus FC"))),
+    35: tuple(enumerate(("Pad", "PowerPad", "Vaus NES", "Vaus FC", "Keyboard", "HyperShot"))),
     39: ((0, "ZL"), (1, "L")),
     42: tuple(enumerate(("Spinner", "Paddle", "Wheel", "Fake Spin"))),
     43: ((1, "Low"), (3, "Med-L"), (7, "Med-H"), (15, "High")),
@@ -382,38 +383,38 @@ def validate_modern_descriptor(value: Any, tag: str) -> dict[str, Any]:
     if (not isinstance(value, dict) or not isinstance(tag, str) or value.get("schema") != 1 or
             value.get("product") != "MODERN2USB" or value.get("tag") != tag or
             not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,100}", tag)):
-        raise ValueError("invalid Modern2USB release descriptor")
+        raise ValueError("invalid Adapt Modern release descriptor")
     version = value.get("version")
     if not isinstance(version, str) or not re.fullmatch(r"\d{1,3}\.\d{1,3}\.\d{1,3}", version):
-        raise ValueError("invalid Modern2USB descriptor version")
+        raise ValueError("invalid Adapt Modern descriptor version")
     assets = value.get("assets")
     if not isinstance(assets, dict):
-        raise ValueError("Modern2USB descriptor must name the complete pair")
+        raise ValueError("Adapt Modern descriptor must name the complete pair")
     asset_keys = set(assets)
     if asset_keys == {"bundle"}:
         specs: tuple[tuple[str, int], ...] = (("bundle", 8 * 1024 * 1024),)
     elif asset_keys == {"manifest", "esp32", "rp2040"}:
         specs = (("manifest", 16384), ("esp32", 0x180000), ("rp2040", 640 * 1024))
     else:
-        raise ValueError("Modern2USB descriptor must name the complete pair")
+        raise ValueError("Adapt Modern descriptor must name the complete pair")
     names: set[str] = set()
     for kind, limit in specs:
         item = assets[kind]
         if not isinstance(item, dict):
-            raise ValueError("invalid Modern2USB asset")
+            raise ValueError("invalid Adapt Modern asset")
         name = safe_artifact_filename(item.get("filename"))
         if (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", name) or
                 name.casefold() in names or
                 (kind == "manifest" and not MODERN_PAIR_MANIFEST_RE.fullmatch(name)) or
                 (kind == "bundle" and not name.lower().endswith(".zip"))):
-            raise ValueError("invalid Modern2USB asset filename")
+            raise ValueError("invalid Adapt Modern asset filename")
         names.add(name.casefold())
         if (not isinstance(item.get("bytes"), int) or not 0 < item["bytes"] <= limit or
                 not isinstance(item.get("sha256"), str) or not re.fullmatch(r"[0-9a-f]{64}", item["sha256"])):
-            raise ValueError("invalid Modern2USB asset size or digest")
+            raise ValueError("invalid Adapt Modern asset size or digest")
         expected = f"https://github.com/misteraddons/reflex-io/releases/download/{tag}/{name}"
         if item.get("url") != expected:
-            raise ValueError("Modern2USB asset URL does not match its release")
+            raise ValueError("Adapt Modern asset URL does not match its release")
     return value
 
 
@@ -489,22 +490,24 @@ def extract_modern_pair_zip(zip_bytes: bytes, directory: Path) -> None:
     with zipfile.ZipFile(io.BytesIO(zip_bytes), "r") as archive:
         infos = archive.infolist()
         if not infos or len(infos) > 24:
-            raise ValueError("Modern2USB bundle archive has unexpected entry count")
+            raise ValueError("Adapt Modern bundle archive has unexpected entry count")
         seen: set[str] = set()
         for info in infos:
             if info.is_dir():
                 continue
             raw_name = info.filename
             if ".." in raw_name or raw_name.startswith("/") or "\\" in raw_name:
-                raise ValueError("Modern2USB bundle contains an unsafe path")
+                raise ValueError("Adapt Modern bundle contains an unsafe path")
             base_name = safe_artifact_filename(Path(raw_name).name)
-            if base_name.lower().endswith((".pdf", ".uf2")):
+            lower_name = base_name.lower()
+            if (lower_name.endswith((".pdf", ".uf2")) or
+                    lower_name in ("esp32-bootloader.bin", "esp32-partitions.bin", "esp32-ota_data_initial.bin")):
                 continue
             if base_name.casefold() in seen:
-                raise ValueError("Modern2USB bundle contains duplicate files")
+                raise ValueError("Adapt Modern bundle contains duplicate files")
             seen.add(base_name.casefold())
             if info.file_size > 2 * 1024 * 1024:
-                raise ValueError("Modern2USB bundle entry exceeds maximum size")
+                raise ValueError("Adapt Modern bundle entry exceeds maximum size")
             (directory / base_name).write_bytes(archive.read(info))
 
 
@@ -590,7 +593,7 @@ def verify_modern_pair(directory: Path) -> dict[str, Any]:
         or manifest.get("update_signatures") != "off"
         or manifest.get("trust_key_sha256") is not None
     ):
-        raise ValueError("unsupported Modern2USB pair manifest or signature policy")
+        raise ValueError("unsupported Adapt Modern pair manifest or signature policy")
     version = manifest.get("pair_version")
     if not isinstance(version, str) or not re.fullmatch(r"\d{1,3}\.\d{1,3}\.\d{1,3}", version):
         raise ValueError("invalid pair version")
@@ -710,7 +713,7 @@ class ModernPortal:
         if (report[12:28].split(b"\0", 1)[0] != b"MODERN2USB" or
                 report[28:52].split(b"\0", 1)[0] != b"MODERN2USB_RP2040" or
                 report[52] != 1):
-            raise ValueError("portal is not connected to a Modern2USB")
+            raise ValueError("portal is not connected to an Adapt Modern")
         uid = report[4:12].hex().upper()
         if not valid_modern_uid(uid):
             raise ValueError("portal returned an invalid adapter UID")
@@ -732,6 +735,9 @@ def install_modern_pair(pair: dict[str, Any], uid: str, portal: Any,
 
     check_identity(portal)
     before = portal.json("/api/v1/esp32/update")
+    if before.get("state") in ("failed", "staged"):
+        # An attempt that failed or was never applied stays until it is cleared.
+        before = portal.json("/api/v1/esp32/update", "DELETE")
     if before.get("state") != "empty" or before.get("rollbackSupported") is not True:
         raise ValueError("ESP32 updater is not empty or rollback is unavailable")
     esp = pair["esp32_bytes"]
@@ -1198,7 +1204,8 @@ def read_classic_info(port: LinuxSerial) -> dict[str, str] | None:
 @contextlib.contextmanager
 def rp2040_serial(port_name: str, product_id: str, expected_topology: str = ""):
     """Keep product validation and the operation on the same open connection."""
-    name = RP2040_PRODUCTS[product_id].name
+    product = RP2040_PRODUCTS[product_id]
+    name = product.label
     with LinuxSerial(port_name, 115200) as port:
         if expected_topology and not any(
             item["port"] == port_name and item["topology"] == expected_topology
@@ -1206,7 +1213,7 @@ def rp2040_serial(port_name: str, product_id: str, expected_topology: str = ""):
         ):
             raise OSError(f"Selected {name} serial port moved to a different USB path. Rescan devices before continuing.")
         info = read_classic_info(port)
-        if not info or info.get("product") != name:
+        if not info or info.get("product") != product.name:
             raise OSError(f"Selected runtime is not confirmed as {name}. Use confirmed BOOTSEL recovery instead.")
         yield port, info
 
@@ -1265,10 +1272,10 @@ def discover_supported_devices(probe_serial: bool = True) -> list[dict[str, Any]
         known = RP2040_PRODUCT_BY_INFO.get(info.get("product", "")) if info else None
         if known:
             product_id = known.id
-            label = f"Reflex Adapt {known.name}"
+            label = f"Reflex {known.label}"
         elif info and info.get("product") == "MODERN2USB":
             product_id = "modern2usb"
-            label = "Reflex Adapt Modern2USB"
+            label = "Reflex Adapt Modern"
         elif info:
             product_id = "unsupported-adapt"
             label = f"Unsupported Adapt product ({info.get('product', 'unknown')})"
@@ -1661,7 +1668,7 @@ def validate_rp2040_uf2(data: bytes, product_id: str) -> tuple[int, int]:
     only proof it belongs to the product the user is installing.
     """
     product = RP2040_PRODUCTS[product_id]
-    name = product.name
+    name = product.label
     if not data or len(data) % 512:
         raise ValueError(f"{name} firmware is not a whole-block UF2 file")
     blocks: dict[int, tuple[int, int, bytes]] = {}
@@ -2013,7 +2020,7 @@ def remove_classic2usb_maps(root: Path = MISTER_ROOT) -> tuple[int, Path | None]
 
 def map_remove_flow(ui: BlueUi) -> None:
     if not ui.confirm(
-        "Remove all Classic2USB MiSTer maps?\n\n"
+        "Remove all Adapt Classic MiSTer maps?\n\n"
         "This includes maps you made with Define joystick buttons and the "
         "official ones. They move to config/inputs/classic2usb_removed_<date>, "
         "so MiSTer uses its default mapping. Maps for other controllers stay."
@@ -2022,17 +2029,17 @@ def map_remove_flow(ui: BlueUi) -> None:
     try:
         moved, destination = remove_classic2usb_maps()
         if moved:
-            ui.status(f"Moved {moved} Classic2USB map file(s) to {destination}. Reload the core.")
+            ui.status(f"Moved {moved} Adapt Classic map file(s) to {destination}. Reload the core.")
         else:
-            ui.status("No Classic2USB maps found.")
+            ui.status("No Adapt Classic maps found.")
     except OSError as exc:
-        log(f"Classic2USB map removal failed: {exc}")
+        log(f"Adapt Classic map removal failed: {exc}")
         ui.error(str(exc))
     ui.pause()
 
 
 def map_install_flow(ui: BlueUi, product_id: str, bundle_path: Path, overwrite: bool) -> None:
-    product_name = "Classic2USB" if product_id == "classic2usb" else "Adapt V1 / Legacy"
+    product_name = "Adapt Classic" if product_id == "classic2usb" else "Adapt V1 / Legacy"
     if overwrite and not ui.confirm(
         f"Restore all official {product_name} MiSTer maps?\n\n"
         "Changed official map filenames will be backed up before replacement."
@@ -2295,9 +2302,9 @@ def mister_support_flow(
     actions: list[tuple[str, str]] = []
     if "classic2usb" in product_ids:
         actions.extend((
-            ("Install missing Classic2USB mappings", "classic-install"),
-            ("Restore official Classic2USB mappings", "classic-restore"),
-            ("Remove all Classic2USB mappings", "classic-remove"),
+            ("Install missing Adapt Classic mappings", "classic-install"),
+            ("Restore official Adapt Classic mappings", "classic-restore"),
+            ("Remove all Adapt Classic mappings", "classic-remove"),
         ))
     if "adapt-v1-legacy" in product_ids:
         actions.extend((
@@ -2385,7 +2392,7 @@ def _choose_target(ui: BlueUi, title: str, items: list[dict[str, Any]], label: C
 
 
 def _confirm_unknown_uf2_target(ui: BlueUi, target: dict[str, Any], product_id: str = "classic2usb") -> None:
-    name = RP2040_PRODUCTS[product_id].name
+    name = RP2040_PRODUCTS[product_id].label
     detail = (
         f"Mount: {target['mount']}\n"
         f"USB path: {target.get('topology') or 'unavailable'}\n"
@@ -2402,7 +2409,7 @@ def _confirm_unknown_uf2_target(ui: BlueUi, target: dict[str, Any], product_id: 
                   receipt.get("status") == "verified" and
                   receipt.get("product") in RP2040_PRODUCTS), None)
     if prior and prior["product"] != product_id:
-        other = RP2040_PRODUCTS[prior["product"]].name
+        other = RP2040_PRODUCTS[prior["product"]].label
         if not ui.confirm(
             f"WARNING: the last verified install at USB path {topology} was {other} "
             f"v{prior.get('version', '?')}, not {name}.\n"
@@ -2435,7 +2442,7 @@ def flash_rp2040(
     recovery: bool = False,
     expected_version: str = "",
 ) -> dict[str, Any]:
-    name = RP2040_PRODUCTS[product_id].name
+    name = RP2040_PRODUCTS[product_id].label
     raw_data, _cache = download_artifact(artifact)
     uf2_filename, data = extract_uf2_from_artifact(artifact["filename"], raw_data)
     validate_rp2040_uf2(data, product_id)
@@ -2588,7 +2595,7 @@ def verify_rp2040_install(
     expected_tag: str = "",
     timeout: float = 15.0,
 ) -> tuple[str, str]:
-    name = RP2040_PRODUCTS[product_id].name
+    product = RP2040_PRODUCTS[product_id]
     if not topology:
         return "unverified", "USB topology was unavailable, so the rebooted adapter could not be correlated."
     deadline = time.monotonic() + timeout
@@ -2601,8 +2608,10 @@ def verify_rp2040_install(
             info = device.get("firmware")
             if not info:
                 continue
-            if info.get("product") != name:
-                return "failed", f"USB path returned product {info.get('product') or 'unknown'}; expected {name}."
+            if info.get("product") != product.name:
+                other = RP2040_PRODUCT_BY_INFO.get(info.get("product", ""))
+                returned = other.label if other else info.get("product") or "unknown"
+                return "failed", f"USB path returned product {returned}; expected {product.label}."
             if device.get("product_id") != product_id:
                 return "failed", "Rebooted runtime has a conflicting product identity."
             if str(info.get("version")) != str(expected_version):
@@ -2731,8 +2740,8 @@ def firmware_flow(
     elif recovery:
         confirmation.extend([
             "",
-            "BOOTSEL cannot identify the board. Install this only on a "
-            f"{RP2040_PRODUCTS[product_id].name}.",
+            "BOOTSEL cannot identify the board. Install this only on an "
+            f"{RP2040_PRODUCTS[product_id].label}.",
         ])
     confirmation.extend(["", "Install this firmware?"])
     if not ui.confirm("\n".join(confirmation)):
@@ -2817,7 +2826,7 @@ def read_classic_status(port_name: str) -> dict[str, int]:
                 "configured_output": int(match.group(3)),
                 "runtime_output": int(match.group(4)),
             }
-    raise ValueError("Classic2USB did not report its active mode")
+    raise ValueError("Adapt Classic did not report its active mode")
 
 
 def read_classic_settings(port_name: str, mode: int | None = None) -> list[dict[str, Any]]:
@@ -2896,7 +2905,7 @@ def read_psx_timing(port_name: str, mode: int = PLAYSTATION_INPUT_MODE) -> dict[
                 "gap": int(match.group(3)), "configured": int(match.group(4)),
                 "live": int(match.group(5)),
             }
-    raise ValueError("Classic2USB did not return PSX timing settings")
+    raise ValueError("Adapt Classic did not return PSX timing settings")
 
 
 def set_psx_timing(port_name: str, rate: int, gap: int, mode: int = PLAYSTATION_INPUT_MODE) -> None:
@@ -2930,7 +2939,7 @@ def read_rotary_profile(
                 "gain": int(match.group(3)), "reverse": int(match.group(4)),
                 "configured": int(match.group(5)), "live": int(match.group(6)),
             }
-    raise ValueError("Classic2USB did not return rotary profile settings")
+    raise ValueError("Adapt Classic did not return rotary profile settings")
 
 
 def set_rotary_profile(
@@ -2966,7 +2975,7 @@ def read_negcon_inputs(port_name: str, mode: int = PLAYSTATION_INPUT_MODE) -> di
                 "II": int(match.group(3)), "L": int(match.group(4)),
                 "live": int(match.group(5)),
             }
-    raise ValueError("Classic2USB did not return neGcon I/II/L settings")
+    raise ValueError("Adapt Classic did not return neGcon I/II/L settings")
 
 
 def set_negcon_inputs(
@@ -3534,7 +3543,7 @@ def system_setting_rows(current: dict[int, dict[str, Any]]) -> list[tuple[str, i
 def settings_flow(ui: BlueUi) -> None:
     ports = classic_runtime_ports()
     if len(ports) != 1:
-        ui.error(f"Expected one connected Classic2USB device; found {len(ports)}.")
+        ui.error(f"Expected one connected Adapt Classic device; found {len(ports)}.")
         ui.pause()
         return
     port_name = ports[0]["port"]
@@ -3547,7 +3556,7 @@ def settings_flow(ui: BlueUi) -> None:
             mode = status["input"]
             current = settings_by_id(read_classic_settings(port_name, mode))
             rows = system_setting_rows(current)
-            selected = ui.choose("Classic2USB Settings", [label for label, _action in rows])
+            selected = ui.choose("Adapt Classic Settings", [label for label, _action in rows])
             if selected is None:
                 return
             action = rows[selected][1]
@@ -3597,7 +3606,7 @@ def rp2040_update_status(catalog: dict[str, Any], devices: list[dict[str, Any]],
         error_suffix = " (online check failed; cached catalog)" if update.get("cached") else " (online check failed)"
     latest = latest_release(catalog, product_id)
     if latest is None:
-        return f"No cached {RP2040_PRODUCTS[product_id].name} release" + error_suffix
+        return f"No cached {RP2040_PRODUCTS[product_id].label} release" + error_suffix
     current_versions = [
         device["firmware"]["version"]
         for device in devices
@@ -3648,7 +3657,7 @@ def device_summary(
     for product in RP2040_PRODUCTS.values():
         if product.id != "classic2usb" and catalog is not None and \
                 any(device["product_id"] == product.id for device in detected):
-            lines.append(f"{product.name} update check: "
+            lines.append(f"{product.label} update check: "
                          f"{rp2040_update_status(catalog, detected, product.id)}")
     return lines or ["No supported Reflex Adapt devices found."]
 
@@ -3669,7 +3678,7 @@ def choose_recovery_product(ui: BlueUi) -> str | None:
     products = list(RP2040_PRODUCTS.values())
     selected = ui.choose(
         "Which product is the board in BOOTSEL? Its firmware only works on that product.",
-        [f"Reflex Adapt {product.name}" for product in products],
+        [f"Reflex {product.label}" for product in products],
     )
     return None if selected is None else products[selected].id
 
@@ -3679,7 +3688,7 @@ def modern_serial_state_open(port: LinuxSerial) -> tuple[str, int, int, int, str
     line = next((item for item in lines if item.startswith("IDENTITY SCHEMA=2 ")), "")
     match = re.search(r"\bPRODUCT=MODERN2USB TARGET=MODERN2USB_RP2040 MCU[=]RP2040 UID=([0-9A-F]{16})\b", line)
     if not match or not valid_modern_uid(match.group(1)):
-        raise ValueError("serial port did not identify as Modern2USB")
+        raise ValueError("serial port did not identify as Adapt Modern")
     diag = port.command_lines("FWUPDATE ROLLBACK DIAG", "FWUPDATE ROLLBACK=", timeout=4.0)
     text = next((item for item in diag if item.startswith("FWUPDATE ROLLBACK=")), "")
     result = re.search(r"\bROLLBACK=([A-Z_]+)\b.*\bACCEPT_GEN=(\d+)\b.*\bACCEPT_SIZE=(\d+)\b.*\bACCEPT_CRC=([0-9A-Fa-f]+)\b", text)
@@ -3721,6 +3730,27 @@ def parse_esp32_ota_status(line: str) -> dict[str, Any]:
     }
 
 
+def ready_esp32_ota_status(port: Any, settle: float = 2.0) -> dict[str, Any]:
+    """Read the ESP32 updater, clearing an attempt that failed or was never applied."""
+    def read() -> dict[str, Any]:
+        return parse_esp32_ota_status(
+            port.command_lines("ESP32 OTA STATUS", "OK:ESP32_OTA STATUS ", timeout=10.0)[-1])
+
+    status = read()
+    if status["rollback_pending"] or status["state"] in ("empty", "applying"):
+        return status
+    if status["state"] in ("receiving", "verifying"):
+        time.sleep(settle)
+        later = read()
+        # The adapter may drop the old attempt just now.
+        if (later["state"] != "failed" and
+                (later["state"], later["bytes_received"]) != (status["state"], status["bytes_received"])):
+            raise ValueError("another program is updating this Adapt Modern; try again when it is done")
+        port.command_lines("ESP32 OTA ABORT", "OK:ESP32_OTA ", timeout=4.0)
+    port.command_lines("ESP32 OTA CLEAR", "OK:ESP32_OTA CLEARED", timeout=4.0)
+    return read()
+
+
 def stream_modern_esp32_uart(
     port: Any,
     expected_uid: str,
@@ -3731,8 +3761,7 @@ def stream_modern_esp32_uart(
     uid, _, _, _, state = modern_serial_state_open(port)
     if uid != expected_uid or state != "IDLE":
         raise ValueError("RP2040 identity changed or rollback is not idle")
-    status_line = port.command_lines("ESP32 OTA STATUS", "OK:ESP32_OTA STATUS ", timeout=10.0)[-1]
-    before = parse_esp32_ota_status(status_line)
+    before = ready_esp32_ota_status(port)
     if (before["state"] != "empty" or not before["rollback_supported"] or
             before["rollback_pending"] or
             before["running_partition"] not in ("ota_0", "ota_1")):
@@ -3812,11 +3841,11 @@ def wait_modern_esp32_uart_health(
             with open_port() as port:
                 uid, _, _, _, _ = modern_serial_state_open(port)
                 if uid != expected_uid:
-                    raise ValueError("serial port belongs to a different Modern2USB")
+                    raise ValueError("serial port belongs to a different Adapt Modern")
                 line = port.command_lines("ESP32 OTA STATUS", "OK:ESP32_OTA STATUS ", timeout=5.0)[-1]
                 health = parse_esp32_ota_status(line)
         except ValueError as exc:
-            if "different Modern2USB" in str(exc):
+            if "different Adapt Modern" in str(exc):
                 raise
             time.sleep(poll_interval)
             continue
@@ -3940,7 +3969,7 @@ def modern_pair_flow(ui: BlueUi, devices: list[dict[str, Any]], offline: bool = 
         if state != "IDLE":
             raise ValueError("RP2040 rollback is not idle")
         transport = ui.choose(
-            "Modern2USB update route",
+            "Adapt Modern update route",
             ["USB cable (recommended, no Wi-Fi)", "Web Config (Wi-Fi portal)"],
         )
         if transport is None:
@@ -3955,7 +3984,7 @@ def modern_pair_flow(ui: BlueUi, devices: list[dict[str, Any]], offline: bool = 
                 except (OSError, ValueError, TimeoutError):
                     continue
             if len(candidates) != 1:
-                raise ValueError("the original Modern2USB CDC port is not uniquely present")
+                raise ValueError("the original Adapt Modern CDC port is not uniquely present")
             return LinuxSerial(candidates[0], 115200)
 
         def install_rp(expected_uid: str, image: bytes) -> None:
@@ -3979,13 +4008,13 @@ def modern_pair_flow(ui: BlueUi, devices: list[dict[str, Any]], offline: bool = 
             raise TimeoutError("RP2040 acceptance not confirmed; keep power connected")
 
         if transport == 0:
-            if not ui.confirm(f"Install verified pair {pair['version']} over USB on the connected Modern2USB? ESP32 installs to its inactive slot first (~3 min), then RP2040. Keep power connected."):
+            if not ui.confirm(f"Install verified pair {pair['version']} over USB on the connected Adapt Modern? ESP32 installs to its inactive slot first (~3 min), then RP2040. Keep power connected."):
                 return
             install_modern_pair_wired(pair, uid, open_verified_port, install_rp)
-            ui.message("Modern2USB", "Both images installed over USB and their health checks confirmed.")
+            ui.message("Adapt Modern", "Both images installed over USB and their health checks confirmed.")
             return
 
-        ui.message("Modern2USB Web Config", "Open Web Config on this adapter. Enter the displayed local address and code next. The ESP32 restarts first; reopen Web Config and enter its new code when prompted.")
+        ui.message("Adapt Modern Web Config", "Open Web Config on this adapter. Enter the displayed local address and code next. The ESP32 restarts first; reopen Web Config and enter its new code when prompted.")
         address = ui.input_value("Web Config", "Adapter IPv4 address:")
         code = ui.input_value("Web Config", "Four-character code shown on this adapter:")
         if not address or not code:
@@ -3993,7 +4022,7 @@ def modern_pair_flow(ui: BlueUi, devices: list[dict[str, Any]], offline: bool = 
         portal = ModernPortal(address, code)
         if portal.uid() != uid:
             raise ValueError("Web Config belongs to another adapter")
-        if not ui.confirm(f"Install verified local pair {pair['version']} on the connected Modern2USB? ESP32 installs first, then RP2040. Keep power connected."):
+        if not ui.confirm(f"Install verified local pair {pair['version']} on the connected Adapt Modern? ESP32 installs first, then RP2040. Keep power connected."):
             return
 
         def reconnect() -> ModernPortal:
@@ -4005,9 +4034,9 @@ def modern_pair_flow(ui: BlueUi, devices: list[dict[str, Any]], offline: bool = 
             return ModernPortal(new_address, new_code)
 
         install_modern_pair(pair, uid, portal, reconnect, install_rp)
-        ui.message("Modern2USB", "Both images installed and their health checks confirmed.")
+        ui.message("Adapt Modern", "Both images installed and their health checks confirmed.")
     except (OSError, ValueError, TimeoutError, urllib.error.URLError) as exc:
-        ui.message("Modern2USB update incomplete", f"{exc}\n\nKeep power connected. Check the adapter before retrying; the ESP32 may have updated even if the RP2040 did not.")
+        ui.message("Adapt Modern update incomplete", f"{exc}\n\nKeep power connected. Check the adapter before retrying; the ESP32 may have updated even if the RP2040 did not.")
     finally:
         if temporary is not None:
             temporary.cleanup()
@@ -4026,13 +4055,13 @@ def main_actions(catalog: dict[str, Any], devices: list[dict[str, Any]]) -> list
         actions.append(("Adapt Modern firmware update", "modern-pair"))
     if classic_present and classic_cdc:
         actions.append((
-            f"Classic2USB firmware / rollback  [{classic_update_status(catalog, devices)}]",
+            f"Adapt Classic firmware / rollback  [{classic_update_status(catalog, devices)}]",
             "classic-firmware",
         ))
     for product in RP2040_PRODUCTS.values():
         if product.id != "classic2usb" and rp2040_runtime_ports(product.id, devices):
             actions.append((
-                f"{product.name} firmware / rollback  "
+                f"{product.label} firmware / rollback  "
                 f"[{rp2040_update_status(catalog, devices, product.id)}]",
                 f"rp2040-firmware:{product.id}",
             ))
@@ -4042,7 +4071,7 @@ def main_actions(catalog: dict[str, Any], devices: list[dict[str, Any]]) -> list
             "rp2040-recovery",
         ))
     if classic_cdc:
-        actions.append(("Classic2USB settings", "classic-settings"))
+        actions.append(("Adapt Classic settings", "classic-settings"))
     if legacy_present:
         actions.append(("Adapt V1 / Legacy firmware / rollback", "legacy-firmware"))
     if classic_present or legacy_present:
@@ -4081,7 +4110,7 @@ def run_interactive(catalog: dict[str, Any], catalog_path: Path, map_bundle_path
                 if classic_runtime_ports(devices):
                     device_text += f"  |  {classic_update_status(catalog, devices)}"
                 else:
-                    device_text += "  |  Classic2USB: DInput required"
+                    device_text += "  |  Adapt Classic: DInput required"
             elif unknown_uf2_present:
                 device_text += "  |  Unidentified RP2040 BOOTSEL"
             selected = ui.choose(
@@ -4186,7 +4215,7 @@ __REFLEX_MANAGER_CATALOG__
   "products": [
     {
       "id": "classic2usb",
-      "display_name": "Reflex Adapt Classic2USB",
+      "display_name": "Reflex Adapt Classic",
       "backend": "rp2040-uf2",
       "runtime_vid_pid": [
         "16d0:1460"
@@ -4197,7 +4226,7 @@ __REFLEX_MANAGER_CATALOG__
     },
     {
       "id": "jvsio2usb",
-      "display_name": "Reflex Adapt JVSIO2USB",
+      "display_name": "Reflex Adapt JVS",
       "backend": "rp2040-uf2",
       "runtime_vid_pid": [
         "16d0:1460"

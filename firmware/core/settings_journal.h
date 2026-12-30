@@ -7,9 +7,10 @@
 #include "../product_config.h"
 #endif
 
-// Host builds define ARDUINO_ARCH_RP2040 too, with a fake EEPROM and no flash.
+// Host builds define ARDUINO_ARCH_RP2040 too, with a fake EEPROM and no flash,
+// except a harness that maps the whole flash.
 #if defined(ADAPT_CAP_SETTINGS_JOURNAL) && defined(ARDUINO_ARCH_RP2040) && \
-    defined(__arm__)
+    (defined(__arm__) || defined(REFLEX_HOST_TEST_FLASH_WINDOW))
 #define ADAPT_SETTINGS_JOURNAL_ACTIVE 1
 #endif
 

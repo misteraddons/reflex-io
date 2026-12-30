@@ -41,6 +41,11 @@ const donor_jvs_host_state_t* donor_jvs_host_get_state(void);
 const donor_jvs_board_info_t* donor_jvs_host_get_board_info(void);
 const donor_jvs_board_info_t* donor_jvs_host_get_board_info_for_player(uint8_t player);
 uint8_t donor_jvs_host_get_jvsio_state(void);
+uint8_t donor_jvs_host_get_fault_step(void);
+// Startup last failed at the address, the first thing a board is asked.
+bool donor_jvs_host_no_answer(void);
+// A board answers with D+ and D- swapped.
+bool donor_jvs_host_wires_swapped(void);
 
 uint32_t donor_jvs_host_get_set_input_count(void);
 uint32_t donor_jvs_host_get_set_output_count(void);

@@ -5,6 +5,7 @@
 
 #include <cstring>
 
+#include "../core/classic_keyboard_state.h"
 #include "../core/controller_frame_state.h"
 #include "../core/device_runtime_state.h"
 #ifdef ENABLE_INPUT_DREAMCAST
@@ -27,6 +28,7 @@ bool mouseLayoutForType(const char* typeName, const PadButton** layout, uint8_t*
         std::strcmp(typeName,"Sega Mouse")==0 ||
         std::strcmp(typeName,"PSX Mouse")==0 || std::strcmp(typeName,"N64 Mouse")==0 ||
         std::strcmp(typeName,"DC Mouse")==0 || std::strcmp(typeName,"CD-i Mouse")==0 ||
+        std::strcmp(typeName,"MSX Mouse")==0 ||
         std::strcmp(typeName,"PCE Mouse")==0 || std::strcmp(typeName,"3DO Mouse")==0)) {
     return false;
   }
@@ -58,11 +60,13 @@ void getLayoutForPlayer(uint8_t player, const PadButton** layout, uint8_t* layou
     *layoutCount = sizeof(fishing_pad_art::dreamcast) / sizeof(PadButton);
     return;
   }
+#endif
+#if defined(ENABLE_INPUT_DREAMCAST) || defined(ENABLE_INPUT_SNES)
   // A keyboard has no pad picture: Home draws its keys or typed text instead
   // (menu_keyboard_home.h). An empty layout, not none, so the half stays part
   // of the two-pad Home.
   if (player < MAX_USB_OUT &&
-      std::strcmp(controllerFrameConst(player).controller_type_name, "DC Keyboard") == 0) {
+      isClassicKeyboardTypeName(controllerFrameConst(player).controller_type_name)) {
     static const PadButton kNoButtons[1] = {};
     *layout = kNoButtons;
     *layoutCount = 0;
@@ -113,11 +117,19 @@ void getLayoutForPlayer(uint8_t player, const PadButton** layout, uint8_t* layou
   #ifdef ENABLE_INPUT_NES
   if (std::strcmp(typeName, "NES Pad") == 0 ||
       std::strcmp(typeName, "Four Score") == 0 ||
-      std::strcmp(typeName, "FC Network") == 0) {
+      std::strcmp(typeName, "FC Network") == 0 ||
+      std::strcmp(typeName, "Hori Track") == 0) {
     *layout = padLayoutNES;
     *layoutCount = PAD_LAYOUT_NES_COUNT;
     return;
   }
+#if !defined(ARDUINO) || defined(PRODUCT_CLASSIC2USB)
+  if (std::strcmp(typeName, "Hyper Shot") == 0) {
+    *layout = classic_pad_art::hyperShot;
+    *layoutCount = sizeof(classic_pad_art::hyperShot) / sizeof(PadButton);
+    return;
+  }
+#endif
   #endif
   #ifdef ENABLE_INPUT_SNES
   if (std::strcmp(typeName, "SNES Pad") == 0 ||
@@ -155,6 +167,18 @@ void getLayoutForPlayer(uint8_t player, const PadButton** layout, uint8_t* layou
     *layoutCount = PAD_LAYOUT_WII_NUNCHUK_COUNT;
     return;
   }
+#if !defined(ARDUINO) || defined(PRODUCT_CLASSIC2USB)
+  if (deviceMode == RZORD_WII && std::strcmp(typeName, "Drums") == 0) {
+    *layout = classic_pad_art::wiiDrums;
+    *layoutCount = sizeof(classic_pad_art::wiiDrums) / sizeof(PadButton);
+    return;
+  }
+  if (deviceMode == RZORD_WII && std::strcmp(typeName, "Turntable") == 0) {
+    *layout = classic_pad_art::wiiTurntable;
+    *layoutCount = sizeof(classic_pad_art::wiiTurntable) / sizeof(PadButton);
+    return;
+  }
+#endif
   #endif
   #ifdef ENABLE_INPUT_DRIVING
   if (std::strcmp(typeName, "Driving") == 0) {
@@ -196,6 +220,13 @@ void getLayoutForPlayer(uint8_t player, const PadButton** layout, uint8_t* layou
     *layoutCount = PAD_LAYOUT_GENESIS6_COUNT;
     return;
   }
+#if !defined(ARDUINO) || defined(PRODUCT_CLASSIC2USB)
+  if (std::strcmp(typeName, "XE-1AP") == 0) {
+    *layout = classic_pad_art::xe1ap;
+    *layoutCount = sizeof(classic_pad_art::xe1ap) / sizeof(PadButton);
+    return;
+  }
+#endif
   #endif
   #ifdef ENABLE_INPUT_SATURN
 #if !defined(ARDUINO) || defined(PRODUCT_CLASSIC2USB)

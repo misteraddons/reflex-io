@@ -113,8 +113,16 @@ class RotatingUpdateSignatureVerifier : public UpdaterVerifyClass {
   BearSSL::SigningVerifier nextVerifier_;
 };
 
-BearSSL::HashSHA256 updateSignatureHash;
-RotatingUpdateSignatureVerifier updateSignatureVerifier;
+// Built on first use, so an image with signatures off (kRequireSignature) does
+// not link BearSSL's key parser, RSA verifier and elliptic curves (27 KB).
+BearSSL::HashSHA256& updateSignatureHash() {
+  static BearSSL::HashSHA256 hash;
+  return hash;
+}
+RotatingUpdateSignatureVerifier& updateSignatureVerifier() {
+  static RotatingUpdateSignatureVerifier verifier;
+  return verifier;
+}
 
 uint16_t crc16CcittFalse(const uint8_t* data, size_t length) {
   uint16_t crc = 0xFFFFu;
@@ -317,7 +325,7 @@ bool beginUpdate(const Esp32SpiRpUpdateResponse& response, bool direct) {
       (kRequireSignature ? ESP32_SPI_RP_UPDATE_FLAG_SIGNATURE_PRESENT : 0);
   const bool signatureFormatMatches =
       kRequireSignature
-          ? updateSignatureVerifier.length() ==
+          ? updateSignatureVerifier().length() ==
                 REFLEX_RP2040_UPDATE_SIGNATURE_SIZE
           : (response.flags & ESP32_SPI_RP_UPDATE_FLAG_SIGNATURE_PRESENT) == 0;
   if ((response.flags & requiredFlags) != requiredFlags ||
@@ -392,7 +400,7 @@ bool beginUpdate(const Esp32SpiRpUpdateResponse& response, bool direct) {
   // flush while core1 is deliberately parked for flash safety.
   Update.runAsync(true);
   if (kRequireSignature) {
-    Update.installSignature(&updateSignatureHash, &updateSignatureVerifier);
+    Update.installSignature(&updateSignatureHash(), &updateSignatureVerifier());
   }
   if (!Update.begin(response.total_size, U_FLASH)) {
     activeSession = response.session_id;

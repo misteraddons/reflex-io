@@ -1,4 +1,6 @@
 #pragma once
+
+#include "../../core/controller_axis_roles.h"
 #if defined(ADAPT_CAP_DIRECTIONAL_HOTKEYS)
 #include "../output_directional_hotkeys.h"
 #endif
@@ -99,11 +101,15 @@ inline void map_switchpro_report(SwitchReport& _switchReport, uint8_t port, uint
     genesis_nso_on_switch;
 
   uint8_t effective_dpad_mode = effective_dpad_mode_for_sticks(
-    std::strcmp(frame.controller_type_name, "Fishing") == 0 ? uint8_t(0) : dpad_mode,
+    controllerDpadMode(frame, dpad_mode),
     frame.HAS_ANALOG_STICK_MAIN,
     frame.HAS_ANALOG_STICK_AUX);
+#if defined(ADAPT_CAP_OPPOSED_DPAD_INPUT)
+  const bool dancePadDetected = false;
+#else
   bool isPopnOrGuitarFreaks = frame.PAD_L && frame.PAD_R;
   bool dancePadDetected = frame.PAD_U && frame.PAD_D && !isPopnOrGuitarFreaks;
+#endif
   if (dancePadDetected) {
     effective_dpad_mode = DPAD_MODE_BUTTONS;
   }
@@ -286,12 +292,9 @@ inline void map_switchpro_report(SwitchReport& _switchReport, uint8_t port, uint
     ry = 0;
   }
   if (effective_dpad_mode == DPAD_MODE_LEFT_STICK || effective_dpad_mode == DPAD_MODE_RIGHT_STICK) {
-    int16_t dpad_x = 0;
-    int16_t dpad_y = 0;
-    if (frame.PAD_L) dpad_x = -2047;
-    if (frame.PAD_R) dpad_x = 2047;
-    if (frame.PAD_U) dpad_y = -2047;
-    if (frame.PAD_D) dpad_y = 2047;
+    // Opposed directions cancel, as they do on the hat.
+    const int16_t dpad_x = 2047 * (frame.PAD_R - frame.PAD_L);
+    const int16_t dpad_y = 2047 * (frame.PAD_D - frame.PAD_U);
 
     if (effective_dpad_mode == DPAD_MODE_LEFT_STICK) {
       lx = dpad_x;
@@ -324,8 +327,10 @@ inline void map_switchpro_report(SwitchReport& _switchReport, uint8_t port, uint
   // RX/RY centered, Stick supplies the axes above. Physical A/B are separate
   // controls, not right/down directions; never reconstruct axes from them.
 
-  if (stick_invert & 0x01) ly = -ly;
-  if (stick_invert & 0x02) ry = -ry;
+  // The negative side is one step longer, so a plain minus would leave a full
+  // push where it was.
+  if (stick_invert & 0x01) ly = ly < -2047 ? 2047 : -ly;
+  if (stick_invert & 0x02) ry = ry < -2047 ? 2047 : -ry;
 
   _switchReport.lx = lx + analog_mid;
   _switchReport.ly = ~ly + analog_mid;

@@ -2,16 +2,13 @@
 #if defined(ADAPT_CAP_DIRECTIONAL_HOTKEYS)
 #include "../output_directional_hotkeys.h"
 #endif
+#include "../xinput/xinput_dpad_and_stick_modes.h"
 
 inline void map_xid_output(uint8_t port) {
   const controller_state_t& frame = controllerFrameConst(port);
   analog_stick_precision input_precision = frame.sticks_precision_bits;
   analog_stick_precision output_precision = ANALOG_STICK_PRECISION_16;
   xpad_data.dButtons = 0;
-  if (frame.PAD_U) xpad_data.dButtons |= XID_DUP;
-  if (frame.PAD_D) xpad_data.dButtons |= XID_DDOWN;
-  if (frame.PAD_L) xpad_data.dButtons |= XID_DLEFT;
-  if (frame.PAD_R) xpad_data.dButtons |= XID_DRIGHT;
   if (frame.START) xpad_data.dButtons |= XID_START;
   if (output_n64_c_backing_select(frame)) xpad_data.dButtons |= XID_BACK;
   if (frame.L3) xpad_data.dButtons |= XID_LS;
@@ -63,8 +60,12 @@ inline void map_xid_output(uint8_t port) {
   int16_t rx = convertAnalogPrecision(frame.RX, input_precision, output_precision);
   int16_t ry = convertAnalogPrecision(frame.RY, input_precision, output_precision);
 
-  if (stick_invert & 0x01) ly = -ly;
-  if (stick_invert & 0x02) ry = -ry;
+  struct { uint8_t dpad_up, dpad_down, dpad_left, dpad_right; } dpad{};
+  apply_xinput_dpad_and_stick_modes(port, frame, dpad, lx, ly, rx, ry);
+  if (dpad.dpad_up) xpad_data.dButtons |= XID_DUP;
+  if (dpad.dpad_down) xpad_data.dButtons |= XID_DDOWN;
+  if (dpad.dpad_left) xpad_data.dButtons |= XID_DLEFT;
+  if (dpad.dpad_right) xpad_data.dButtons |= XID_DRIGHT;
 
   xpad_data.leftStickX = lx;
   xpad_data.leftStickY = ~ly;

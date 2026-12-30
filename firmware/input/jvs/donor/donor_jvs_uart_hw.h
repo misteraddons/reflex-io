@@ -10,6 +10,9 @@ extern "C" {
 void donor_jvs_uart_init(void);
 // Select the polarity applied by the next UART initialization.
 void donor_jvs_uart_set_startup_polarity(bool inverted);
+// Swap the roles of D+ and D- at once. Call it while the bus is idle.
+void donor_jvs_uart_set_polarity(bool inverted);
+bool donor_jvs_uart_is_inverted(void);
 void donor_jvs_uart_set_tx_mode(void);
 bool donor_jvs_uart_set_rx_mode(void);
 bool donor_jvs_uart_write(uint8_t data);
@@ -22,8 +25,8 @@ void donor_jvs_uart_drain_rx(void);
 bool donor_jvs_uart_tx_empty(void);
 
 uint32_t donor_jvs_uart_get_tx_count(void);
-uint32_t donor_jvs_uart_get_rx_count(void);
-uint32_t donor_jvs_uart_get_drain_count(void);
+uint32_t donor_jvs_uart_get_rx_count(void);     // Intact bytes, drained ones too.
+uint32_t donor_jvs_uart_get_drain_count(void);  // Entries dropped unread.
 void donor_jvs_uart_get_rx_debug(uint8_t* buf);
 void donor_jvs_uart_get_tx_debug(uint8_t* buf);
 

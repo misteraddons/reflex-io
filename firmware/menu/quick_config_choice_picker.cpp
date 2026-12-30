@@ -48,7 +48,7 @@ constexpr uint8_t kMouseWheelChoices[] = {
   ROTARY_MOUSE_WHEEL_RIGHT_STICK, ROTARY_MOUSE_WHEEL_LEFT_STICK,
   ROTARY_MOUSE_WHEEL_DPAD, ROTARY_MOUSE_WHEEL_OFF,
 };
-constexpr const char* kMouseWheelLabels[] = {"Right Joy", "Left Joy", "D-pad", "Off"};
+constexpr const char* kMouseWheelLabels[] = {"Right Joy", "Left Joy", "DPad", "Off"};
 constexpr uint8_t kMouseWheelChoiceCount = sizeof(kMouseWheelChoices);
 
 uint8_t mouseWheelChoiceIndex(uint8_t wheel) {
@@ -249,7 +249,7 @@ uint8_t QuickConfigMenu::fillChoiceValues(QuickConfigItem item, uint8_t* values)
     case QCI_SPINNER_SPEED: addRange(0, 5); break;
     case QCI_STICK_INVERT: addRange(0, getStickInvertMax(temp_input_mode) + 1); break;
     case QCI_N64_RANGE: addRange(0, CLASSIC_ANALOG_RANGE_COUNT); break;
-    case QCI_POWERPAD: addRange(0, NES_DEVICE_VAUS_FAMICOM + 1); break;
+    case QCI_POWERPAD: addRange(0, NES_DEVICE_MODE_COUNT); break;
     case QCI_JOGCON_MODE:
     case QCI_JOGCON_DIGITAL: addRange(0, 4); break;
     case QCI_JOGCON_FORCE:
@@ -279,9 +279,6 @@ uint8_t QuickConfigMenu::fillChoiceValues(QuickConfigItem item, uint8_t* values)
 #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
     case QCI_USB2DB15_ACTIVATION: addRange(0, 6); break;
     case QCI_USB2DB15_AUTO_SHOOT: addRange(0, 7); break;
-#endif
-#if defined(ADAPT_CAP_JVS_INPUT_STATUS)
-    case QCI_JVS_MENU_HOLD: addRange(2, 5); break;
 #endif
     case QCI_TURBO:
       for (uint8_t i = 0; i < TURBO_RATE_MENU_COUNT; ++i) add(getTurboRateForMenuIndex(i));
@@ -326,9 +323,6 @@ uint8_t QuickConfigMenu::swapChoiceValue(uint8_t value) {
 #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
     case QCI_USB2DB15_ACTIVATION: return swapStaged(temp_usb2db15_activation, value);
     case QCI_USB2DB15_AUTO_SHOOT: return swapStaged(temp_usb2db15_auto_shoot, value);
-#endif
-#if defined(ADAPT_CAP_JVS_INPUT_STATUS)
-    case QCI_JVS_MENU_HOLD: return swapStaged(temp_jvs_menu_hold, value);
 #endif
     case QCI_TURBO: {
       const uint8_t button = getTurboButtonIndexForVisibleIndex(turbo_index);

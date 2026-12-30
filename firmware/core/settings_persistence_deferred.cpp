@@ -13,6 +13,9 @@
 
 #include "settings_layout.h"
 #include "../output/output_runtime_state.h"
+#if ADAPT_ARCADE_PLAYER_COUNT > 1
+#include "../features/usb2db15/usb2db15_players.h"
+#endif
 #if !defined(REFLEX_HOST_TEST_DEFERRED_SETTINGS) && defined(ADAPT_OUTPUT_USB_DEVICE)
 #include "../output/auth/ps_auth_dongle_runtime.h"
 #include "../output/auth/webhid_auth_runtime.h"
@@ -51,6 +54,8 @@ bool rawProtectedConsoleSessionActive() {
 #elif defined(ADAPT_OUTPUT_USB_DEVICE)
   return consoleSessionActive(
       canonicalizeOutputMode(get_effective_output_mode()));
+#elif ADAPT_ARCADE_PLAYER_COUNT > 1
+  return usb2db15AnyonePlaying();
 #else
   return false;
 #endif
@@ -68,6 +73,8 @@ bool protectedConsoleSessionHoldsSaves() {
       session && mode == OUTPUT_PS5 && ps_auth_dongle_ps5_signer_connected(),
       ps4Auth.consoleRequestCount() + ps_auth_dongle_console_request_count(),
       millis());
+#elif ADAPT_ARCADE_PLAYER_COUNT > 1
+  return !usb2db15FlashWindowOpen();
 #else
   return false;
 #endif

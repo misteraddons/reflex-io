@@ -14,6 +14,7 @@
 
 #define DONOR_JVS_RX_RING_SIZE 512u  // A power of two, several packets long.
 #define DONOR_JVS_RX_ERROR_MASK 0x0Fu
+#define DONOR_JVS_RX_BREAK 0x04u
 #define DONOR_JVS_RX_OVERRUN 0x08u
 
 #ifdef __cplusplus

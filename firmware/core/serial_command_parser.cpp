@@ -1,5 +1,6 @@
 #include "serial_command_parser.h"
 
+#include <errno.h>
 #include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
@@ -8,6 +9,17 @@ namespace {
 
 char toUpperAscii(char value) {
   return (value >= 'a' && value <= 'z') ? (char)(value - ('a' - 'A')) : value;
+}
+
+// 0x starts a hexadecimal number. Anything else is decimal, so 08 is 8.
+int numberBase(const char* text) {
+  if (*text == '-' || *text == '+') ++text;
+  return text[0] == '0' && toUpperAscii(text[1]) == 'X' ? 16 : 10;
+}
+
+// A number ends at a blank or the end of the line, so 12abc is not 12.
+bool numberEnds(const char* text, const char* end) {
+  return end != text && (*end == '\0' || *end == ' ' || *end == '\t');
 }
 
 }  // namespace
@@ -143,8 +155,9 @@ bool serialParseLongToken(char*& text, long* value) {
   }
 
   char* end = nullptr;
-  const long parsed = strtol(text, &end, 0);
-  if (end == text) {
+  errno = 0;
+  const long parsed = strtol(text, &end, numberBase(text));
+  if (errno == ERANGE || parsed < INT32_MIN || parsed > INT32_MAX || !numberEnds(text, end)) {
     return false;
   }
   *value = parsed;
@@ -159,8 +172,10 @@ bool serialParseUint32Token(char*& text, uint32_t* value) {
   }
 
   char* end = nullptr;
-  const unsigned long parsed = strtoul(text, &end, 0);
-  if (end == text) {
+  // strtoul() takes -1 for the largest number.
+  errno = 0;
+  const unsigned long parsed = strtoul(text, &end, numberBase(text));
+  if (errno == ERANGE || parsed > UINT32_MAX || *text == '-' || !numberEnds(text, end)) {
     return false;
   }
   *value = (uint32_t)parsed;

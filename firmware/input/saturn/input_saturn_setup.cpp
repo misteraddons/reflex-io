@@ -9,6 +9,7 @@ constexpr uint32_t kAutoDetectSaturnTapCarryMs = 4000;
 RZInputSaturn::RZInputSaturn() : RZInputModule() {}
 
 RZInputSaturn::~RZInputSaturn() {
+  releaseXe1ap();
   if (usesSinglePhysicalPort()) {
     for (uint8_t port = 0; port < input_ports; ++port) {
       if (!saturn[port]) continue;
@@ -151,6 +152,7 @@ const char* RZInputSaturn::physicalConnectionDisplayName() const {
 
 void RZInputSaturn::setup() {
   setInputPortCount(input_ports);
+  releaseXe1ap();
   lastMegadriveTransactionFinishedUs = 0;
   const bool singlePort = usesSinglePhysicalPort();
 

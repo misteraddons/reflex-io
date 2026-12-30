@@ -26,7 +26,7 @@ const char* const mister_display_names[] = { "Artwork", "Inputs" };
 const char* const psx_periph_names[] = { "MiSTer" };
 const char* const n64_cstick_mode_names[] = { "Auto", "Buttons", "Stick" };
 const char* const classic_analog_range_names[] = { "Raw", "Norm", "Cal", "Learn" };
-const char* const nes_device_names[] = { "Pad", "Power Pad", "Vaus NES", "Vaus FC" };
+const char* const nes_device_names[] = { "Pad", "Power Pad", "Vaus NES", "Vaus FC", "Keyboard", "Hyper Shot" };
 const char* const hotkey_hold_time_names[] = { "Press", "0.5s", "1.0s", "1.5s", "2.0s", "2.5s", "3.0s" };
 #if ADAPT_POLICY_FIXED_HOTKEY_ASSIGNMENTS
 const char* const start_hold_time_names[] = { "Off", "0.5s", "1.0s", "1.5s", "2.0s", "2.5s", "3.0s" };
@@ -149,7 +149,7 @@ const MenuItemDescriptor menu_descriptors[] = {
     .menu_var = &menu_powerpad_mode,
     .runtime_var = nullptr,
     .setting_id = SettingId::PowerpadMode,
-    .enum_cfg = { nes_device_names, 4, nullptr },
+    .enum_cfg = { nes_device_names, 6, nullptr },
     .on_change = nullptr,
     .on_apply = nullptr
   },

@@ -3,6 +3,9 @@
 #include "controller_frame_state.h"
 #include "../input/runtime/input_frame_runtime.h"
 #include "../product_config.h"
+#if ADAPT_ARCADE_PLAYER_COUNT > 1
+#include "../features/usb2db15/usb2db15_players.h"
+#endif
 
 namespace {
 uint8_t selectedPlayer = 0;
@@ -17,6 +20,9 @@ uint8_t selectablePlayerCount() {
 }  // namespace
 
 uint8_t selectedControllerPlayer() {
+#if ADAPT_ARCADE_PLAYER_COUNT > 1
+  return usb2db15MenuPlayer();
+#endif
   const uint8_t count = selectablePlayerCount();
   if (selectedPlayer >= count) {
     selectedPlayer = 0;

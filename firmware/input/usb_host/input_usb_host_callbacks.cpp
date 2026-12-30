@@ -10,6 +10,8 @@
 namespace {
 
 UsbHostCallbackStatus callbackStatus = {};
+// bMaxPower of each address, in the descriptor's 2 mA units.
+volatile uint8_t declaredMaxPower[CFG_TUH_DEVICE_MAX + CFG_TUH_HUB + 1] = {};
 
 void captureCallbackDevice(uint8_t dev_addr, uint8_t instance = 0) {
   callbackStatus.last_dev_addr = dev_addr;
@@ -76,11 +78,19 @@ uint32_t usb_host_callback_mount_count() {
   return callbackStatus.device_mount_count;
 }
 
+uint16_t usb_host_callback_max_power_ma(uint8_t daddr) {
+  return daddr < TU_ARRAY_SIZE(declaredMaxPower)
+      ? static_cast<uint16_t>(declaredMaxPower[daddr]) * 2u : 0u;
+}
+
 bool tuh_enum_descriptor_configuration_cb(uint8_t daddr, uint8_t cfg_index, const tusb_desc_configuration_t* desc_config) {
   callbackStatus.config_desc_count++;
   callbackStatus.last_config_index = cfg_index;
   callbackStatus.interface_snapshot_count = 0;
   captureCallbackDevice(daddr);
+  if (daddr < TU_ARRAY_SIZE(declaredMaxPower)) {
+    declaredMaxPower[daddr] = desc_config ? desc_config->bMaxPower : 0;
+  }
 
   if (!desc_config) {
     return true;

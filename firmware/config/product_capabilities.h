@@ -50,6 +50,12 @@
 #if defined(ADAPT_PRIMARY_INGRESS_USB_DEVICE) && defined(ADAPT_PRIMARY_EGRESS_MAPLE)
   #define ADAPT_BRIDGE_USB_TO_MAPLE 1
 #endif
+// Cabinet outputs have no Home or Capture input, so Start and its directions
+// are never held back for one.
+#if defined(ADAPT_PRIMARY_EGRESS_DB15) || defined(ADAPT_BRIDGE_USB_TO_JVS) || \
+    defined(ADAPT_BRIDGE_USB_TO_MAPLE)
+  #define ADAPT_CAP_OUTPUT_WITHOUT_HOME 1
+#endif
 
 #if defined(ADAPT_BRIDGE_CLASSIC_TO_USB) || defined(ADAPT_BRIDGE_USB_TO_USB) || \
     defined(ADAPT_BRIDGE_ESP32_TO_USB)
@@ -62,6 +68,12 @@
 // Classic controllers remap their D-pad directions too (core/remap_table.h).
 #if defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
   #define ADAPT_CAP_DPAD_REMAP 1
+#endif
+// USB and Bluetooth pads with a button for each direction (Joy-Cons, leverless)
+// and arcade panels can hold opposed ones. It does not mean a dance pad, as it
+// does on a classic controller bus.
+#if defined(ADAPT_BRIDGE_USB_TO_USB) || defined(ADAPT_BRIDGE_JVS_TO_USB)
+  #define ADAPT_CAP_OPPOSED_DPAD_INPUT 1
 #endif
 #if defined(ADAPT_BRIDGE_USB_TO_USB)
   #define ADAPT_CAP_CONTROLLER_HOTKEY_PROFILES 1
@@ -101,6 +113,17 @@
   // retail product.
   #define ADAPT_CAP_ARCADE_MAPPING_SESSION 1
   #define ADAPT_CAP_TWO_COLUMN_REMAP_OVERLAY 1
+  // Players the board wires. Each has a session, live settings, stored records
+  // and output lines of their own (features/usb2db15/usb2db15_players.h).
+  #ifndef ADAPT_ARCADE_PLAYER_COUNT
+    #define ADAPT_ARCADE_PLAYER_COUNT 1
+  #endif
+  #if ADAPT_ARCADE_PLAYER_COUNT > 1
+    // The receptacle decides who a pad belongs to, not the order of plugging in.
+    #define ADAPT_CAP_CONTROLLER_SLOT_PER_PORT 1
+    // A settings save stalls both cores, so it waits while someone is playing.
+    #define ADAPT_CAP_DEFERRED_SETTINGS_PERSISTENCE 1
+  #endif
 #endif
 #if defined(ADAPT_BRIDGE_ESP32_TO_USB)
   #define ADAPT_CAP_MULTI_SOURCE_CONTROLLER_INPUT 1
@@ -127,6 +150,13 @@
 // compatibility and sanitize persisted/raw PS5 selections back to PS4.
 #if defined(ADAPT_PRIMARY_EGRESS_USB_HOST) && defined(ADAPT_HAS_USB_AUTH_SIDECAR)
   #define ADAPT_CAP_NATIVE_PS5_OUTPUT 1
+#endif
+// The RP2040's own USB pair can belong to another processor on the board. Such
+// a product never starts the native controller, as a host or as a device, and
+// never enters the ROM's USB bootloader by itself: the other processor decides
+// who is on the pair.
+#if defined(ADAPT_HAS_SHARED_NATIVE_USB)
+  #define ADAPT_CAP_NATIVE_USB_OFF 1
 #endif
 #if defined(ADAPT_PRIMARY_INGRESS_RETRO)
   #define ADAPT_CAP_RETRO_MODE_SETTINGS 1

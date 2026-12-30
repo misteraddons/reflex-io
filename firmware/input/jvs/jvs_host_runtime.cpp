@@ -108,6 +108,7 @@ void refreshRuntimeCaches() {
   g_debug.last_service_at_us = g_last_service_at_us;
   g_debug.sense_mv = donor_jvs_host_get_sense_mv();
   g_debug.machine_state = donor_jvs_host_get_jvsio_state();
+  g_debug.fault_step = donor_jvs_host_get_fault_step();
   g_debug.last_uart_rx_error_flags = donor_jvs_host_get_last_uart_rx_error_flags();
   g_debug.last_rx_byte = donor_jvs_host_get_last_rx_byte();
   g_debug.last_tx_size = donor_jvs_host_get_last_tx_size();
@@ -115,6 +116,8 @@ void refreshRuntimeCaches() {
   donor_jvs_uart_get_tx_debug(g_debug.last_tx_debug);
   g_debug.tx_active = donor_jvs_host_is_tx_active();
   g_debug.rx_available = donor_jvs_host_has_rx_available();
+  g_debug.wires_swapped = donor_jvs_host_wires_swapped();
+  g_debug.no_answer = donor_jvs_host_no_answer();
 }
 
 void resetRuntimeDebugCounters() {

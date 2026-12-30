@@ -30,11 +30,29 @@ void printStatusRow(uint8_t row, const char* text) {
     statusRows[row][i] = visible[i];
   }
   if (!changed) return;
+  if (row == 0) {
+    printCenteredMenuTitle(display, visible);
+    return;
+  }
   display.setRow(row);
   display.setCol(0);
   clearRow(row);
   display.print(visible);
 }
+
+// A count in at most three characters, so three of them fit on a row: 999,
+// then 1k to 99k, where it stays.
+struct ShortCount {
+  char text[6];
+  explicit ShortCount(uint32_t count) {
+    if (count < 1000u) {
+      snprintf(text, sizeof(text), "%u", static_cast<unsigned>(count));
+    } else {
+      const uint32_t thousands = count / 1000u;
+      snprintf(text, sizeof(text), "%uk", static_cast<unsigned>(thousands > 99u ? 99u : thousands));
+    }
+  }
+};
 
 }  // namespace
 
@@ -72,8 +90,9 @@ void renderJvsStatus(bool selectJustPressed, bool navigateJustPressed,
 
   display.setFont(System5x7);
   display.set1X();
-  printStatusRow(0, "-- JVS Status --");
+  printStatusRow(0, debug.wires_swapped ? "D+/D- Swapped" : "JVS Status");
 
+  const bool noAnswer = !board.id_received && debug.no_answer;
   if (board.id_received && board.io_id[0] != '\0') {
     // Match printOledMarqueeText's 250 ms phase and end holds, caching only
     // the visible window so an unchanged hold does not write to the OLED.
@@ -86,44 +105,54 @@ void renderJvsStatus(bool selectJustPressed, bool navigateJustPressed,
       offset = phase < 6 ? 0 : phase < 6 + overflow ? phase - 6 : overflow;
     }
     printStatusRow(1, board.io_id + offset);
+  } else if (noAnswer) {
+    printStatusRow(1, "No answer from board");
+  } else if (!board.id_received && debug.fault_step != 0) {
+    snprintf(line, sizeof(line), "No ID, stopped at %u", debug.fault_step);
+    printStatusRow(1, line);
   } else {
-    printStatusRow(1, "Board ID pending");
+    printStatusRow(1, board.id_received ? "Board has no name" : "Looking for a board");
   }
 
-  snprintf(line, sizeof(line), "Conn%u Ready%u State%u",
+  snprintf(line, sizeof(line), "Conn%u Rdy%u S%u %umV",
            state.connected ? 1u : 0u,
            state.ready ? 1u : 0u,
-           debug.machine_state);
+           debug.machine_state,
+           debug.sense_mv);
   printStatusRow(2, line);
 
-  snprintf(line, sizeof(line), "P%u B%u C%u A%ux%u",
-           board.players, getJvsPhysicalButtonsPerPlayer(board),
-           board.coins, board.analog_channels, board.analog_bits);
-  printStatusRow(3, line);
-
-  if (syncAge == 0xffffffffu) {
-    snprintf(line, sizeof(line), "Sync %lu age ---",
-             static_cast<unsigned long>(debug.synced_count));
+  if (noAnswer || (!board.id_received && !state.connected)) {
+    printStatusRow(3, "Check cable and power");
   } else {
-    snprintf(line, sizeof(line), "Sync %lu age %lums",
-             static_cast<unsigned long>(debug.synced_count),
-             static_cast<unsigned long>(syncAge));
+    snprintf(line, sizeof(line), "P%u B%u C%u A%ux%u",
+             board.players, getJvsPhysicalButtonsPerPlayer(board),
+             board.coins, board.analog_channels, board.analog_bits);
+    printStatusRow(3, line);
+  }
+
+  const ShortCount syncs(debug.synced_count);
+  if (syncAge == 0xffffffffu) {
+    snprintf(line, sizeof(line), "Sync %s age ---", syncs.text);
+  } else {
+    const bool seconds = syncAge >= 10000u;
+    snprintf(line, sizeof(line), "Sync %s age %lu%s", syncs.text,
+             static_cast<unsigned long>(seconds ? syncAge / 1000u : syncAge),
+             seconds ? "s" : "ms");
   }
   printStatusRow(4, line);
 
-  snprintf(line, sizeof(line), "Reset%lu TO%lu Bad%lu RX%lu",
-           static_cast<unsigned long>(debug.bus_reset_count),
-           static_cast<unsigned long>(debug.reply_timeout_count),
-           static_cast<unsigned long>(debug.bad_reply_count),
-           static_cast<unsigned long>(debug.uart_rx_error_count));
+  snprintf(line, sizeof(line), "Reset%s TO%s Bad%s",
+           ShortCount(debug.bus_reset_count).text,
+           ShortCount(debug.reply_timeout_count).text,
+           ShortCount(debug.bad_reply_count).text);
   printStatusRow(5, line);
 
-  snprintf(line, sizeof(line), "Sense %umV RX%lu TX%lu",
-           debug.sense_mv,
-           static_cast<unsigned long>(debug.uart_rx_byte_count),
-           static_cast<unsigned long>(debug.uart_tx_byte_count));
+  snprintf(line, sizeof(line), "RX%s TX%s Err%s",
+           ShortCount(debug.uart_rx_byte_count).text,
+           ShortCount(debug.uart_tx_byte_count).text,
+           ShortCount(debug.uart_rx_error_count).text);
   printStatusRow(6, line);
-  printStatusRow(7, "Select=Axes Nav=Back");
+  printStatusRow(7, "Left=Back  Right=Axes");
   statusRowsValid = true;
 }
 

@@ -81,6 +81,8 @@ bool xbone_auth_passthrough_submit_rumble(const uint8_t* report, uint16_t len);
 bool xbone_auth_passthrough_ready();
 bool xbone_auth_passthrough_authenticated();
 void xbone_auth_passthrough_mark_authenticated();
+// The console signs in again. Does nothing while no sign-in is complete.
+void xbone_auth_passthrough_restart_session();
 bool xbone_auth_passthrough_submit_console_packet(uint8_t command, uint8_t sequence, const uint8_t* data, uint16_t len);
 bool xbone_auth_passthrough_take_dongle_packet(XboxOneAuthPacket* packet);
 XboxOneAuthSidecarStatus xbone_auth_passthrough_status();

@@ -2,12 +2,18 @@
 
 #include <Arduino.h>
 
+#include "axis_rest.h"
+
 namespace {
 
 constexpr uint8_t kClassicAnalogLearnPorts = 4;
 constexpr uint8_t kClassicAnalogLearnInitialPercent = 90;
 constexpr int8_t kClassicAnalogAutoCenterMaxOffset = 10;
 constexpr int8_t kClassicAnalogAutoCenterSnapThreshold = 2;
+// A stick standing still flips between two codes at most; six-bit ones are 4 apart.
+constexpr int8_t kClassicAnalogStillJitter = 4;
+// Shorter than StickCenter's, which sees the axis after this step.
+constexpr uint16_t kClassicAnalogStillMs = 250;
 constexpr uint8_t kN64AnalogLearnInitialMax = 80;
 // Measured GameCube cardinals run from 88 (an OEM C-stick) to 119. Start
 // below the weakest so every direction reaches full, then learn outward.
@@ -44,9 +50,9 @@ struct ClassicAnalogLearnAxisState {
   int8_t max_value;
   int8_t raw;
   int8_t calibrated;
-  int8_t center_value;
+  int8_t input;  // latest reading, before centering
   bool valid;
-  bool center_valid;
+  AxisRest rest;
 };
 
 struct ClassicAnalogLearnTriggerState {
@@ -129,9 +135,9 @@ void initializeAxis(DeviceEnum mode, uint8_t port, ClassicAnalogAxis axis) {
   axisState.max_value = magnitude;
   axisState.raw = 0;
   axisState.calibrated = 0;
-  axisState.center_value = 0;
+  axisState.input = 0;
   axisState.valid = false;
-  axisState.center_valid = false;
+  axisState.rest = AxisRest();
 }
 
 void ensureAxis(DeviceEnum mode, uint8_t port, ClassicAnalogAxis axis) {
@@ -205,20 +211,27 @@ int16_t absInt16(int16_t value) {
   return value < 0 ? -value : value;
 }
 
-int8_t centerClassicAnalogLearnAxisRaw(ClassicAnalogLearnAxisState& axisState,
-                                       int16_t raw) {
+int8_t centerClassicAnalogLearnAxisRaw(uint8_t port, uint8_t axis, int16_t raw) {
+  ClassicAnalogLearnAxisState& axisState = learnState[port][axis];
   const int8_t raw8 = clampInt8(raw);
-  if (!axisState.center_valid &&
-      absInt16(raw8) <= kClassicAnalogAutoCenterMaxOffset) {
-    axisState.center_value = raw8;
-    axisState.center_valid = true;
+  axisState.input = raw8;
+  if (!axisState.rest.learned()) {
+    const int16_t center = axisState.rest.center();
+    axisState.rest.watch(raw8, learnState[port][axis ^ 1].input,
+                         kClassicAnalogAutoCenterMaxOffset,
+                         kClassicAnalogStillJitter, kClassicAnalogStillMs);
+    if (axisState.rest.center() != center) {
+      // What was swept so far was measured from another center.
+      axisState.max_value = initialLearnMagnitude(learnMode[port], (ClassicAnalogAxis)axis);
+      axisState.min_value = -axisState.max_value;
+    }
   }
 
-  if (!axisState.center_valid) {
+  if (!axisState.rest.known()) {
     return raw8;
   }
 
-  int16_t centered = (int16_t)raw8 - (int16_t)axisState.center_value;
+  int16_t centered = (int16_t)raw8 - axisState.rest.center();
   if (absInt16(centered) <= kClassicAnalogAutoCenterSnapThreshold) {
     centered = 0;
   }
@@ -239,6 +252,19 @@ uint8_t scaleUnsignedTrigger(uint8_t raw, uint8_t rawMin, uint8_t rawMax) {
 }
 
 }  // namespace
+
+bool classicAnalogRestChanged(uint8_t port) {
+  if (port >= kClassicAnalogLearnPorts) return false;
+  bool changed = false;
+  for (uint8_t axis = 0; axis < CLASSIC_ANALOG_AXIS_COUNT; ++axis) {
+    const auto& state = learnState[port][axis];
+    if (!state.valid || state.rest.learned()) continue;
+    const int16_t before = state.rest.center();
+    centerClassicAnalogLearnAxisRaw(port, axis, state.input);
+    changed |= state.rest.center() != before;
+  }
+  return changed;
+}
 
 void resetClassicAnalogLearnState(DeviceEnum mode, uint8_t port) {
   if (port >= kClassicAnalogLearnPorts) {
@@ -281,7 +307,7 @@ int8_t applyClassicAnalogLearnAxis(DeviceEnum mode, uint8_t port, ClassicAnalogA
   ensureAxis(mode, port, axis);
 
   ClassicAnalogLearnAxisState& axisState = learnState[port][axis];
-  const int8_t raw8 = centerClassicAnalogLearnAxisRaw(axisState, raw);
+  const int8_t raw8 = centerClassicAnalogLearnAxisRaw(port, axis, raw);
   growLearnedRange(axisState, raw8);
 
   // A controller with an octagonal gate can deliberately reach full output
@@ -335,8 +361,9 @@ void applyClassicAnalogLearnStick(DeviceEnum mode, uint8_t port, ClassicAnalogAx
   const StickCornerLearn& learn = cornerLearnForMode(mode);
   ClassicAnalogLearnAxisState& xState = learnState[port][xAxis];
   ClassicAnalogLearnAxisState& yState = learnState[port][xAxis + 1];
-  const int8_t x = centerClassicAnalogLearnAxisRaw(xState, rawX);
-  const int8_t y = centerClassicAnalogLearnAxisRaw(yState, rawY);
+  yState.input = clampInt8(rawY);
+  const int8_t x = centerClassicAnalogLearnAxisRaw(port, xAxis, rawX);
+  const int8_t y = centerClassicAnalogLearnAxisRaw(port, xAxis + 1, rawY);
   growLearnedRange(xState, x);
   growLearnedRange(yState, y);
 

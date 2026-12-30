@@ -29,7 +29,8 @@ inline direction_hotkey::Kind directionalHotkeyKind(DeviceEnum mode, const char*
       directionalTypeNamed(type,"Sega Mouse") || directionalTypeNamed(type,"SNES Mouse") ||
       directionalTypeNamed(type,"PSX Mouse") || directionalTypeNamed(type,"N64 Mouse") ||
       directionalTypeNamed(type,"3DO Mouse") || directionalTypeNamed(type,"PCE Mouse") ||
-      directionalTypeNamed(type,"DC Mouse") || directionalTypeNamed(type,"CD-i Mouse")) return None;
+      directionalTypeNamed(type,"DC Mouse") || directionalTypeNamed(type,"CD-i Mouse") ||
+      directionalTypeNamed(type,"MSX Mouse")) return None;
   if (mode == RZORD_NES || mode == RZORD_PCE || mode == RZORD_JPC) return Nes;
   if (mode == RZORD_SNES) return Snes;
   if (mode == RZORD_N64) return N64;

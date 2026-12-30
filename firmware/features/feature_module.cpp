@@ -38,6 +38,7 @@
 #endif
 #ifdef ADAPT_CAP_ARCADE_MAPPING_SESSION
 #include "usb2db15/usb2db15_arcade_mapping.h"
+#include "usb2db15/usb2db15_players.h"
 #endif
 #if defined(ADAPT_FEATURE_OUTPUT_TRIAL)
 #include "output_trial/output_trial.h"
@@ -151,7 +152,9 @@ bool featureModulesOwnControllerInput() {
     return true;
   }
 #endif
-#if ADAPT_FEATURE_DINPUT_MAPPING_WIZARD
+#if ADAPT_ARCADE_PLAYER_COUNT > 1
+  return hidMappingWizardActive && hidMappingWizardPlayer() == usb2db15Player();
+#elif ADAPT_FEATURE_DINPUT_MAPPING_WIZARD
   return hidMappingWizardActive;
 #else
   return false;

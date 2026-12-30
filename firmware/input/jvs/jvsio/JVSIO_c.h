@@ -180,6 +180,14 @@ void JVSIO_close(struct JVSIO_Lib* lib);
 #if !defined(__NO_JVS_HOST__)
 // Get host state for debugging (returns enum State value)
 uint8_t JVSIO_getHostState(struct JVSIO_Lib* lib);
+// The state in which startup last failed, or 0 if it has not. Lost polls that
+// recover do not change it.
+uint8_t JVSIO_getHostFaultStep(struct JVSIO_Lib* lib);
+// Whether any board has sent a valid reply since the last bus reset. The
+// kJvsioFaultBusReset callback still sees the start that is ending.
+bool JVSIO_wasHostAnswered(struct JVSIO_Lib* lib);
+// Startup last failed at the address, the first thing a board is asked.
+bool JVSIO_isHostUnanswered(struct JVSIO_Lib* lib);
 // True only while the host is disconnected or waiting out a reset interval,
 // when no board response can be pending and non-JVS work cannot steal RX time.
 bool JVSIO_isHostDisplaySafe(struct JVSIO_Lib* lib);

@@ -20,7 +20,10 @@ constexpr uint8_t kCollectionApplication = 0x01;
 struct ParserGlobals {
   uint16_t usage_page;
   int32_t logical_min;
-  int32_t logical_max;
+  // Both readings of the maximum: only the minimum tells which one is meant,
+  // and a descriptor may give it later.
+  int32_t logical_max_signed;
+  int32_t logical_max_unsigned;
   uint16_t report_size;
   uint16_t report_count;
   uint8_t report_id;
@@ -273,7 +276,7 @@ bool hidParseReportDescriptor(const uint8_t* descriptor, uint16_t length,
   ParserCollections collectionStack[8] = {};
   uint8_t collectionDepth = 0;
 
-  for (uint16_t offset = 0; offset < length;) {
+  for (uint32_t offset = 0; offset < length;) {
     const uint8_t prefix = descriptor[offset++];
     if (prefix == 0xFE) {
       if (offset + 2 > length) return false;
@@ -292,12 +295,13 @@ bool hidParseReportDescriptor(const uint8_t* descriptor, uint16_t length,
     offset += size;
 
     if (type == 1) {
+      if ((tag == 7 || tag == 9) && uvalue > UINT16_MAX) return false;
       switch (tag) {
         case 0: globals.usage_page = static_cast<uint16_t>(uvalue); break;
         case 1: globals.logical_min = signedItemValue(item, size); break;
         case 2:
-          globals.logical_max = globals.logical_min < 0
-              ? signedItemValue(item, size) : static_cast<int32_t>(uvalue);
+          globals.logical_max_signed = signedItemValue(item, size);
+          globals.logical_max_unsigned = static_cast<int32_t>(uvalue);
           break;
         case 7: globals.report_size = static_cast<uint16_t>(uvalue); break;
         case 8:
@@ -354,7 +358,11 @@ bool hidParseReportDescriptor(const uint8_t* descriptor, uint16_t length,
         const bool constant = (uvalue & 0x01u) != 0;
         const bool variable = (uvalue & 0x02u) != 0;
         const uint16_t count = globals.report_count;
-        for (uint16_t fieldIndex = 0; fieldIndex < count; ++fieldIndex) {
+        // Keep the compact per-report offsets, but never let a field alias
+        // earlier data by truncating the size or wrapping the accumulated bits.
+        const uint32_t bits = static_cast<uint32_t>(count) * globals.report_size;
+        if (bits > UINT16_MAX - static_cast<uint32_t>(bitOffsets[globals.report_id])) return false;
+        for (uint16_t fieldIndex = 0; !constant && variable && fieldIndex < count; ++fieldIndex) {
           uint32_t usage = 0;
           if (fieldIndex < usageCount) {
             usage = usages[fieldIndex];
@@ -367,7 +375,7 @@ bool hidParseReportDescriptor(const uint8_t* descriptor, uint16_t length,
           if (usage == 0) {
             usage = static_cast<uint32_t>(globals.usage_page) << 16;
           }
-          if (!constant && variable && globals.report_size <= 32) {
+          if (globals.report_size <= 32) {
             HidDecodedField field{};
             field.bit_offset = bitOffsets[globals.report_id] +
                                fieldIndex * globals.report_size;
@@ -378,11 +386,12 @@ bool hidParseReportDescriptor(const uint8_t* descriptor, uint16_t length,
             field.application = collections.application;
             field.physical = collections.physical;
             field.logical_min = globals.logical_min;
-            field.logical_max = globals.logical_max;
+            field.logical_max = globals.logical_min < 0
+                ? globals.logical_max_signed : globals.logical_max_unsigned;
             addField(layout, field);
           }
         }
-        bitOffsets[globals.report_id] += count * globals.report_size;
+        bitOffsets[globals.report_id] += bits;
       }
       usageCount = 0;
       usageMin = usageMax = 0;
@@ -877,7 +886,7 @@ bool scanSignatureItems(const uint8_t* descriptor, uint16_t length,
   uint32_t usageMin = 0;
   bool hasUsageRange = false;
 
-  for (uint16_t offset = 0; offset < length;) {
+  for (uint32_t offset = 0; offset < length;) {
     const uint8_t prefix = descriptor[offset++];
     if (prefix == 0xFE) {
       if (offset + 2 > length) return false;
@@ -894,6 +903,7 @@ bool scanSignatureItems(const uint8_t* descriptor, uint16_t length,
     offset += size;
 
     if (type == 1) {
+      if ((tag == 7 || tag == 9) && uvalue > UINT16_MAX) return false;
       switch (tag) {
         case 0: globals.usage_page = static_cast<uint16_t>(uvalue); break;
         case 7: globals.report_size = static_cast<uint16_t>(uvalue); break;
@@ -919,7 +929,9 @@ bool scanSignatureItems(const uint8_t* descriptor, uint16_t length,
 
     const uint16_t count = globals.report_count;
     if (tag == 8 && globals.report_id == reportId) {  // Input
-      scan.input_bits += static_cast<uint32_t>(count) * globals.report_size;
+      const uint32_t bits = static_cast<uint32_t>(count) * globals.report_size;
+      if (bits > UINT16_MAX - scan.input_bits) return false;
+      scan.input_bits += bits;
       const bool data = (uvalue & 0x03u) == 0x02u;  // Data, Variable
       for (uint16_t field = 0; data && globals.report_size == 8 &&
                                field < count; ++field) {

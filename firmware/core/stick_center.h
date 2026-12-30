@@ -6,6 +6,8 @@
 
 #include <Arduino.h>
 
+#include "axis_rest.h"
+
 #define MAX_CONTROLLERS 4
 
 struct StickOffsets {
@@ -13,12 +15,12 @@ struct StickOffsets {
   int16_t ly;
   int16_t rx;
   int16_t ry;
-  bool calibrated;
+  bool calibrated;  // all four are known
 };
 
 class StickCenter {
 private:
-  StickOffsets offsets[MAX_CONTROLLERS];
+  AxisRest axes[MAX_CONTROLLERS][4];  // LX, LY, RX, RY
   bool was_connected[MAX_CONTROLLERS];
 
   // Default thresholds are in 8-bit stick units. Callers with wider precision
@@ -26,6 +28,9 @@ private:
   static constexpr int16_t DEFAULT_MAX_CALIBRATION_OFFSET = 10;
   static constexpr int16_t DEFAULT_REST_SNAP_THRESHOLD = 2;
   static constexpr int16_t DEFAULT_DRIFT_WARNING_THRESHOLD = 12;
+  // Longer than a reader that finds the rest itself (classic_analog_range.cpp),
+  // so that its center always comes first.
+  static constexpr uint16_t STILL_MS = 500;
 
 public:
   StickCenter();
@@ -54,9 +59,12 @@ public:
   bool isCalibrated(uint8_t index) const;
 
   // Get raw offsets for debugging/display
-  const StickOffsets& getOffsets(uint8_t index) const;
+  StickOffsets getOffsets(uint8_t index) const;
 
 private:
+  // Out of update(), which runs from RAM: only until every axis is known for good.
+  bool __attribute__((noinline)) watch(uint8_t index, const int16_t (&values)[4],
+                                       int16_t maxCalibrationOffset);
   static int16_t clampInt16(int32_t value);
   static int32_t absInt16(int16_t value);
   static bool axisWithin(int16_t value, int16_t threshold);

@@ -123,6 +123,14 @@ uint8_t const desc_hidgeneric_clean_report[] =
     HID_REPORT_COUNT   ( 32                                     ),
     HID_REPORT_SIZE    ( 1                                      ),
     HID_INPUT          ( HID_DATA | HID_VARIABLE | HID_ABSOLUTE ),
+    /* MiSTer's Stadia driver requires report 5 even without an OUT endpoint. */
+    HID_USAGE_PAGE_N   ( HID_USAGE_PAGE_PID, 2                  ),
+    HID_REPORT_ID      ( 5                                      )
+    HID_USAGE          ( HID_USAGE_PID_DC_ENABLE_ACTUATORS      ),
+    HID_LOGICAL_MAX_N  ( 65534, 2                               ),
+    HID_REPORT_COUNT   ( 2                                      ),
+    HID_REPORT_SIZE    ( 16                                     ),
+    HID_OUTPUT         ( HID_DATA | HID_VARIABLE | HID_ABSOLUTE ),
   HID_COLLECTION_END
 };
 

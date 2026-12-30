@@ -14,6 +14,9 @@
 #include "../output/db15/out_db15.h"
 #include "menu_usb2db15_arcade.h"
 #include "menu_usb2db15_home.h"
+#if ADAPT_ARCADE_PLAYER_COUNT > 1
+#include "../features/usb2db15/two_player/usb2db15_players_home.h"
+#endif
 #endif
 #ifdef ENABLE_INPUT_SNES
 #include "menu_ntt_data_home.h"
@@ -181,9 +184,9 @@ bool renderFamicomNetworkHome(bool forceRedraw, bool* exited) {
 }
 #endif
 
-#ifdef ENABLE_INPUT_DREAMCAST
+#if defined(ENABLE_INPUT_DREAMCAST) || defined(ENABLE_INPUT_SNES)
 bool isClassicKeyboardFrame(const controller_state_t& frame) {
-  return frame.connected && std::strcmp(frame.controller_type_name, "DC Keyboard") == 0;
+  return frame.connected && isClassicKeyboardTypeName(frame.controller_type_name);
 }
 
 // A console mouse, by its driver's mask or its name (the Home art goes by
@@ -253,7 +256,7 @@ void renderClassicKeyboardTextHalves(bool force, uint8_t primaryPlayer, uint8_t 
 }
 #endif
 
-#if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
+#if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION) && ADAPT_ARCADE_PLAYER_COUNT == 1
 bool renderUsb2db15ArcadeHome(bool forceRedraw) {
   static bool active = false;
   static uint32_t previousState = 0;
@@ -2369,33 +2372,33 @@ void drawFishingIndicators(const controller_state_t& frame, const PadButton* lay
 #endif
 
 #if defined(ENABLE_INPUT_DREAMCAST) && defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
-void drawDreamcastFishingIndicators(const controller_state_t& frame, const PadButton* layout,
-                                    uint8_t count, uint8_t colOffset) {
+void drawDreamcastFishingIndicators(const controller_state_t& frame,
+                                    const fishing_pad_art::RodMotion& motion,
+                                    const PadButton* layout, uint8_t count, uint8_t colOffset) {
   home_pad_geometry::Origin origin(layout, count, ReflexPad5x7);
-  const int z = 1 + (int(frame.motion_z) + 128) * 20 / 255;
   const int fill = (int(frame.reel_speed) * 21 + 254) / 255;
-  const int stickX = int(frame.LX) * 3 / 127, stickY = int(frame.LY) * 3 / 127;
-  const int rodX = int(frame.RX) * 3 / 127, rodY = int(frame.RY) * 3 / 127;
-  for (int bar = 0; bar < 2; ++bar) {
-    display.setCursor(colOffset + bar * 37, kHomePadRowOffset);
-    for (int x = 0; x < 23; ++x) {
-      const bool ink = x == 0 || x == 22 || (bar == 0 ? x == z : x <= fill);
-      display.ssd1306WriteRamBuf(ink ? 0x3E : 0x22);
-    }
+  display.setCursor(colOffset + 37, kHomePadRowOffset);
+  for (int x = 0; x < 23; ++x) {
+    display.ssd1306WriteRamBuf(x == 0 || x == 22 || x <= fill ? 0x3E : 0x22);
   }
+  // The joystick's circle, then the motion sensor: a box for X/Y and a slot for Z.
+  const int dotX[] = {9 + int(frame.LX) * 5 / 127, 26 + motion.x, 36};
+  const int dotY[] = {20 + int(frame.LY) * 5 / 127, 20 + motion.y, 20 - motion.z};
   for (int page = 1; page < 4; ++page) {
-    display.setCursor(colOffset + 24, kHomePadRowOffset + page);
-    for (int x = -5; x <= 5; ++x) {
+    display.setCursor(colOffset, kHomePadRowOffset + page);
+    for (int x = 0; x < 39; ++x) {
+      const int part = x < 19 ? 0 : x < 33 ? 1 : 2;
+      const int dx = x - (part == 0 ? 9 : part == 1 ? 26 : 36);
+      const int halfWidth = part == 1 ? 6 : 2;
       uint8_t bits = 0;
       for (int bit = 0; bit < 8; ++bit) {
-        const int row = page * 8 + bit;
-        const bool stick = row < 20;
-        const int y = row - (stick ? 13 : 25);
-        const int radius2 = x*x + y*y;
-        const int dotX = stick ? stickX : rodX;
-        const int dotY = stick ? stickY : rodY;
-        if ((radius2 >= 20 && radius2 <= 29) ||
-            (x >= dotX-1 && x <= dotX+1 && y >= dotY-1 && y <= dotY+1)) {
+        const int y = page * 8 + bit;
+        const int dy = y - 20, radius2 = dx*dx + dy*dy;
+        const bool edge = part == 0 ? radius2 >= 57 && radius2 <= 72
+                                    : (dx >= -halfWidth && dx <= halfWidth && dy >= -6 && dy <= 6 &&
+                                       (dx == -halfWidth || dx == halfWidth || dy == -6 || dy == 6));
+        if (edge || (x >= dotX[part]-1 && x <= dotX[part]+1 &&
+                     y >= dotY[part]-1 && y <= dotY[part]+1)) {
           bits |= uint8_t(1u << bit);
         }
       }
@@ -2492,7 +2495,7 @@ void updateRealtimeButtons() {
   centerOutputVirtualPad =
       modern2usbPrimaryConnected && !showPhysicalSecondPad;
 #endif
-  const bool showHomeAnalogGauge = !mixedHome && !centerPort2 && homeAnalogGaugeShouldShow(
+  const bool showHomeAnalogGauge = !mixedHome && homeAnalogGaugeShouldShow(
     deviceMode, primaryPhysicalPlayer, centerOutputVirtualPad)
 #ifdef ENABLE_INPUT_PSX
     && std::strcmp(controllerFrameConst(primaryPhysicalPlayer).controller_type_name, "Fishing") != 0
@@ -2585,7 +2588,11 @@ void updateRealtimeButtons() {
   }
 
 #if defined(ADAPT_CAP_ARCADE_MAPPING_SESSION)
+#if ADAPT_ARCADE_PLAYER_COUNT > 1
+  renderUsb2db15PlayersHome(forceRedraw);
+#else
   renderUsb2db15ArcadeHome(forceRedraw);
+#endif
   lastDeviceMode = deviceMode;
   return;
 #endif
@@ -2609,7 +2616,7 @@ void updateRealtimeButtons() {
   }
 #endif
 
-#ifdef ENABLE_INPUT_DREAMCAST
+#if defined(ENABLE_INPUT_DREAMCAST) || defined(ENABLE_INPUT_SNES)
   bool keyboardPanelExited = false;
   if (renderClassicKeyboardHome(forceRedraw, &keyboardPanelExited)) {
     lastDeviceMode = deviceMode;
@@ -2987,7 +2994,7 @@ void updateRealtimeButtons() {
   }
   #endif
 
-#ifdef ENABLE_INPUT_DREAMCAST
+#if defined(ENABLE_INPUT_DREAMCAST) || defined(ENABLE_INPUT_SNES)
   // Before the unchanged-buttons early return below: typing changes no button.
   renderClassicKeyboardTextHalves(homeLayoutNeedsRedraw, primaryPhysicalPlayer, primaryPadColOffset,
                                   showPhysicalSecondPad, secondaryPhysicalPlayer);
@@ -3111,7 +3118,13 @@ void updateRealtimeButtons() {
     homeAnalogGaugeReset();
   }
 #if defined(ENABLE_INPUT_DREAMCAST) && defined(ADAPT_BRIDGE_CLASSIC_TO_USB)
-  struct RodState { int16_t lx, ly, rx, ry; int8_t z; uint8_t reel; bool valid; };
+  struct RodState {
+    int16_t lx, ly;
+    fishing_pad_art::RodMotion motion;
+    uint8_t reel;
+    bool valid;
+    fishing_pad_art::RodMotionHold hold[3];
+  };
   static RodState rods[2] = {};
   for (uint8_t slot = 0; slot < 2; ++slot) {
     const auto* frame = slot == 0 ? primaryAnalogFrame : secondaryAnalogFrame;
@@ -3121,12 +3134,20 @@ void updateRealtimeButtons() {
       last.valid = false;
       continue;
     }
+    const uint32_t now = millis();
+    const fishing_pad_art::RodMotion motion = {last.hold[0].update(frame->RX, now),
+                                               last.hold[1].update(frame->RY, now),
+                                               last.hold[2].update(frame->motion_z, now)};
     if (homeLayoutNeedsRedraw || !last.valid || last.lx != frame->LX || last.ly != frame->LY ||
-        last.rx != frame->RX || last.ry != frame->RY || last.z != frame->motion_z ||
+        last.motion.x != motion.x || last.motion.y != motion.y || last.motion.z != motion.z ||
         last.reel != frame->reel_speed) {
-      drawDreamcastFishingIndicators(*frame, currentLayout[slot], currentLayoutCount[slot],
+      drawDreamcastFishingIndicators(*frame, motion, currentLayout[slot], currentLayoutCount[slot],
                                     slot == 0 ? primaryPadColOffset : kSecondPadColOffset);
-      last = {frame->LX, frame->LY, frame->RX, frame->RY, frame->motion_z, frame->reel_speed, true};
+      last.lx = frame->LX;
+      last.ly = frame->LY;
+      last.motion = motion;
+      last.reel = frame->reel_speed;
+      last.valid = true;
     }
   }
 #endif

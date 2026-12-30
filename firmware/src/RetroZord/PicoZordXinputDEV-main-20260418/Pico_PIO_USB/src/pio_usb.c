@@ -91,7 +91,21 @@ void __not_in_flash_func(pio_usb_bus_usb_transfer)(const pio_port_t *pp,
 void __no_inline_not_in_flash_func(pio_usb_bus_send_handshake)(
     const pio_port_t *pp, uint8_t pid) {
   uint8_t data[] = {USB_SYNC, pid};
+  if (pp->need_pre) {
+    // The receiver flags the end of a Low-Speed packet while the device is
+    // still sending it. At 240 MHz the PRE would start before the hub lets go
+    // of the bus, so the hub misses it and the device never gets this
+    // handshake. Wait 1.5 Low-Speed bit times, as upstream does since 0.7.2.
+    busy_wait_at_least_cycles(6u * pp->clk_div_ls_tx.div_int);
+  }
   pio_usb_bus_usb_transfer(pp, data, sizeof(data));
+  if (pp->need_pre) {
+    // restore_fs_bus() stops the transmitter right after this. Stopping it
+    // inside the end of packet garbles the next packet, so let it finish.
+    while ((pp->pio_usb_tx->irq & IRQ_TX_COMP_MASK) == 0) {
+      continue;
+    }
+  }
 }
 
 void __no_inline_not_in_flash_func(pio_usb_bus_send_token)(const pio_port_t *pp,
@@ -122,7 +136,9 @@ void __no_inline_not_in_flash_func(pio_usb_bus_start_receive)(const pio_port_t *
 }
 
 uint8_t __no_inline_not_in_flash_func(pio_usb_bus_wait_handshake)(pio_port_t* pp) {
-  int16_t t = 240;
+  // At 240 MHz, Low-Speed packets behind a hub (need_pre) need ~11 us for
+  // SYNC+PID plus hub/device turnaround; scale the poll loop accordingly.
+  int16_t t = pp->need_pre ? 1200 : 480;
   int16_t idx = 0;
 
   while (t--) {
@@ -159,7 +175,7 @@ int __no_inline_not_in_flash_func(pio_usb_bus_receive_packet_and_handshake)(
   uint16_t crc_receive = 0xffff;
   uint16_t crc_receive_inverse;
   bool crc_match = false;
-  int16_t t = 240;
+  int16_t t = pp->need_pre ? 1200 : 480;
   uint16_t idx = 0;
 
   while (t--) {

@@ -8,7 +8,7 @@ extern bool snes_debug_mtap_enabled0;
 extern bool snes_debug_mtap_enabled1;
 extern bool snes_debug_fourscore0;
 extern bool snes_debug_fourscore1;
-extern uint8_t snes_port0_controller_count;
+extern uint8_t snes_port1_first_slot;
 extern uint8_t snes_port1_controller_count;
 extern uint8_t snes_debug_dtype0;
 extern uint8_t snes_debug_dtype1;

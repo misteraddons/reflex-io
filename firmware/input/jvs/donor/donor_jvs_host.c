@@ -27,6 +27,7 @@ enum {
   kBusQuietUs = 200,  // Two characters at 115200.
   kBusQuietTimeoutUs = 5000,
   kBusQuietPollUs = 20,
+  kSwappedStartEvery = 4,
 };
 
 static uint8_t g_tx_buffer[256];
@@ -36,6 +37,8 @@ static uint8_t g_rx_byte = 0;
 static bool g_rx_available = false;
 static uint8_t g_last_rx_byte = 0;
 static uint8_t g_last_tx_size = 0;
+static uint8_t g_silent_starts = 0;  // Starts in a row that nothing answered.
+static bool g_wiring_inverted = false;  // Where a board last answered.
 
 static volatile uint32_t g_set_input_count = 0;
 static volatile uint32_t g_set_output_count = 0;
@@ -351,13 +354,29 @@ static void donor_host_reset_metadata(struct JVSIO_HostClient* client) {
   donor_clear_board_metadata();
 }
 
+// Some looms have D+ and D- crossed, and such a board hears nothing it can
+// read. While no board answers, every fourth start tries the two swapped. An
+// answer keeps the wiring it came on, so a lost board is found at once.
+static void donor_choose_wiring(void) {
+  if (JVSIO_wasHostAnswered(g_jvsio)) {
+    g_wiring_inverted = donor_jvs_uart_is_inverted();
+    g_silent_starts = 0;
+  }
+  const bool swap = ++g_silent_starts == kSwappedStartEvery;
+  if (swap) g_silent_starts = 0;
+  donor_jvs_uart_set_polarity(g_wiring_inverted != swap);
+}
+
 static void donor_host_fault(struct JVSIO_HostClient* client,
                              enum JVSIO_HostFault fault) {
   (void)client;
   switch (fault) {
     case kJvsioFaultTimeout: ++g_reply_timeout_count; break;
     case kJvsioFaultBadReply: ++g_bad_reply_count; break;
-    case kJvsioFaultBusReset: ++g_bus_reset_count; break;
+    case kJvsioFaultBusReset:
+      ++g_bus_reset_count;
+      donor_choose_wiring();
+      break;
   }
 }
 
@@ -425,6 +444,8 @@ void donor_jvs_host_init(void) {
   g_rx_available = false;
   g_last_rx_byte = 0;
   g_last_tx_size = 0;
+  g_silent_starts = 0;
+  g_wiring_inverted = donor_jvs_uart_is_inverted();
   donor_jvs_host_clear_debug_counters();
 
   donor_jvs_uart_init();
@@ -494,8 +515,12 @@ const donor_jvs_host_state_t* donor_jvs_host_get_state(void) {
   return &g_state;
 }
 
+// The main board is the one player 1 plays on, and address 1 until the first
+// poll. A board at address 1 with analog channels stays the main board: its
+// channels come first on the bus, and saved analog setups name it.
 const donor_jvs_board_info_t* donor_jvs_host_get_board_info(void) {
-  return &g_board_info;
+  return g_board_info.analog_ch > 0 ? &g_board_info
+                                    : donor_jvs_host_get_board_info_for_player(0);
 }
 
 const donor_jvs_board_info_t* donor_jvs_host_get_board_info_for_player(uint8_t player) {
@@ -512,6 +537,18 @@ uint8_t donor_jvs_host_get_jvsio_state(void) {
     return 0;
   }
   return JVSIO_getHostState(g_jvsio);
+}
+
+uint8_t donor_jvs_host_get_fault_step(void) {
+  return g_jvsio ? JVSIO_getHostFaultStep(g_jvsio) : 0;
+}
+
+bool donor_jvs_host_no_answer(void) {
+  return g_jvsio && JVSIO_isHostUnanswered(g_jvsio);
+}
+
+bool donor_jvs_host_wires_swapped(void) {
+  return donor_jvs_uart_is_inverted() && g_jvsio && JVSIO_wasHostAnswered(g_jvsio);
 }
 
 uint32_t donor_jvs_host_get_set_input_count(void) { return g_set_input_count; }
