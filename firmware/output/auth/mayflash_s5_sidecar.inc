@@ -90,6 +90,60 @@ struct S5PendingSet {
   uint8_t data[64];
 };
 
+struct S5PersistedPairing {
+  uint32_t magic;
+  uint8_t hostMac[6];
+  uint16_t reserved;
+  uint32_t checksum;
+};
+
+constexpr uint32_t kS5PairingCacheMagic = 0x53355052u;
+#if defined(ARDUINO_ARCH_RP2040) && !defined(UNIT_TEST)
+__attribute__((section(".uninitialized_data"))) S5PersistedPairing s5PairingCache;
+#else
+S5PersistedPairing s5PairingCache = {};
+#endif
+
+bool s5UsableHostMac(const uint8_t mac[6]) {
+  uint8_t anyNonZero = 0;
+  uint8_t anyNotFf = 0;
+  for (uint8_t i = 0; i < 6; ++i) {
+    anyNonZero |= mac[i];
+    anyNotFf |= static_cast<uint8_t>(mac[i] != 0xFFu);
+  }
+  return anyNonZero != 0 && anyNotFf != 0;
+}
+
+uint32_t s5PairingChecksum(const uint8_t mac[6]) {
+  const uint32_t low = static_cast<uint32_t>(mac[0]) |
+                       (static_cast<uint32_t>(mac[1]) << 8) |
+                       (static_cast<uint32_t>(mac[2]) << 16) |
+                       (static_cast<uint32_t>(mac[3]) << 24);
+  const uint32_t high = static_cast<uint32_t>(mac[4]) |
+                        (static_cast<uint32_t>(mac[5]) << 8);
+  return kS5PairingCacheMagic ^ low ^ (high * 0x9E3779B1u);
+}
+
+bool s5LoadPairedHostMac(uint8_t out[6]) {
+  if (s5PairingCache.magic != kS5PairingCacheMagic ||
+      !s5UsableHostMac(s5PairingCache.hostMac) ||
+      s5PairingCache.checksum != s5PairingChecksum(s5PairingCache.hostMac)) {
+    return false;
+  }
+  memcpy(out, s5PairingCache.hostMac, 6);
+  return true;
+}
+
+void s5SavePairedHostMac(const uint8_t mac[6]) {
+  if (!s5UsableHostMac(mac)) {
+    return;
+  }
+  s5PairingCache.magic = kS5PairingCacheMagic;
+  memcpy(s5PairingCache.hostMac, mac, 6);
+  s5PairingCache.reserved = 0;
+  s5PairingCache.checksum = s5PairingChecksum(mac);
+}
+
 uint8_t s5Phase = S5_IDLE;
 uint8_t s5Awaiting = S5_XFER_NONE;
 uint8_t s5AwaitingId = 0;
@@ -102,7 +156,21 @@ uint8_t s5RemountPort = 0;
 // S5's own reset, cleared when the S5 really leaves or fails.
 bool s5SessionActive = false;
 bool s5IdentityPresented = false;
+bool s5BenchProbeActive = false;
+uint8_t s5ObservedDev = 0;
+uint8_t s5ObservedInstance = 0;
 uint8_t s5SetupBuffer[64] = {};
+#if defined(ENABLE_S5_BENCH_DIAGNOSTICS)
+uint8_t s5DeviceFw20[64] = {};
+uint8_t s5DeviceFw20Len = 0;
+uint8_t s5DevicePairing09[20] = {};
+uint8_t s5DevicePairing09Len = 0;
+#endif
+uint8_t s5LastReportedHostMac[6] = {};
+bool s5PairingReconnectArmed = false;
+uint32_t s5PairingReconnectDueUs = 0;
+bool s5PairingUsbReconnectPending = false;
+uint32_t s5PairingReconnectCount = 0;
 
 uint8_t s5Proxy = S5_PROXY_IDLE;
 bool s5ProxyAbandoned = false;
@@ -178,6 +246,8 @@ void s5ClearSession() {
   s5ReportPending = false;
   s5ReportSeen = false;
   s5SignedReady = false;
+  s5PairingReconnectArmed = false;
+  s5PairingUsbReconnectPending = false;
 }
 
 void s5Start() {
@@ -288,7 +358,7 @@ void s5Task() {
 
   if (s5Phase == S5_RESET_WAIT) {
     if (s5Due() &&
-        usb_host_service_force_hub_port_reset(authRootPort)) {
+        usb_host_service_force_hub_port_bus_reset(authRootPort)) {
       s5ResetCount++;
       s5RemountPort = authRootPort;
       s5Phase = S5_REMOUNT;
@@ -382,6 +452,11 @@ void s5Task() {
         s5ReportPending = false;
         s5KeyCount++;
         s5Await(S5_XFER_KEY, 0);
+      } else if (s5PairingReconnectArmed && s5Proxy == S5_PROXY_IDLE &&
+                 (int32_t)(nowUs - s5PairingReconnectDueUs) >= 0) {
+        s5PairingReconnectArmed = false;
+        s5PairingUsbReconnectPending = true;
+        s5PairingReconnectCount++;
       }
       break;
     default:
@@ -439,9 +514,22 @@ bool s5HandleGetReportResponse(uint8_t reportId, const uint8_t* report,
       s5Phase = S5_GET_FIRMWARE;
       break;
     case S5_GET_FIRMWARE:
+#if defined(ENABLE_S5_BENCH_DIAGNOSTICS)
+      s5DeviceFw20Len =
+          (uint8_t)((len < sizeof(s5DeviceFw20)) ? len : sizeof(s5DeviceFw20));
+      memcpy(s5DeviceFw20, report, s5DeviceFw20Len);
+#endif
       s5Phase = S5_GET_PAIRING;
       break;
     case S5_GET_PAIRING:
+#if defined(ENABLE_S5_BENCH_DIAGNOSTICS)
+      s5DevicePairing09Len =
+          (uint8_t)((len < sizeof(s5DevicePairing09)) ? len : sizeof(s5DevicePairing09));
+      memcpy(s5DevicePairing09, report, s5DevicePairing09Len);
+#endif
+      if (len >= 16 && s5UsableHostMac(report + 10)) {
+        s5SavePairedHostMac(report + 10);
+      }
       s5Phase = S5_READY;
       break;
     default:
@@ -449,6 +537,16 @@ bool s5HandleGetReportResponse(uint8_t reportId, const uint8_t* report,
   }
   if (s5Phase == S5_READY) {
     s5SessionActive = true;
+    if (s5BenchProbeActive && !usePs5Identity) {
+      memset(s5PendingReport, 0, sizeof(s5PendingReport));
+      s5PendingReport[0] = 0x01;
+      s5PendingReport[1] = 0x80;
+      s5PendingReport[2] = 0x80;
+      s5PendingReport[3] = 0x80;
+      s5PendingReport[4] = 0x80;
+      s5PendingReport[8] = 0x08;
+      s5ReportPending = true;
+    }
     tuh_hid_receive_report(authDev, authInstance);
   }
   return true;
@@ -525,6 +623,19 @@ bool s5QueueConsoleSet(uint8_t reportId, const uint8_t* buffer,
   if (reportId == 0x08 && len > 0) {
     s5BluetoothSet = buffer[0];
   }
+  // DualSense 0x0A carries the PS5's 6-byte Bluetooth MAC + 16-byte link key
+  // (+ optional 4-byte CRC). Re-unlocking a warm-powered S5 wipes its in-RAM
+  // 0x09 host MAC to 00:00:00:00:00:00, which makes the PS5 send 0x0A + 0x08
+  // and wait instead of issuing 0xF0. Cache the console's MAC and schedule one
+  // USB re-enumeration whenever 0x0A assigns a host MAC we did not report in 0x09.
+  if (reportId == 0x0A && (len == 22 || len == 26) && s5UsableHostMac(buffer)) {
+    s5SavePairedHostMac(buffer);
+    if (memcmp(s5LastReportedHostMac, buffer, 6) != 0) {
+      memcpy(s5LastReportedHostMac, buffer, 6);
+      s5PairingReconnectArmed = true;
+      s5PairingReconnectDueUs = micros() + 500000u;
+    }
+  }
   S5PendingSet& set =
       s5SetQueue[(uint8_t)((s5SetHead + s5SetCount) % kS5SetQueueLen)];
   set.id = reportId;
@@ -587,12 +698,23 @@ bool s5CompleteOutputReport() {
   return true;
 }
 
+bool s5TakePairingUsbReconnect() {
+  if (!s5Protocol() || !s5PairingUsbReconnectPending) {
+    return false;
+  }
+  s5PairingUsbReconnectPending = false;
+  return true;
+}
+
 #else  // PS_AUTH_S5_PS5_PROVIDER
 
 uint8_t s5Phase = S5_IDLE;
 bool s5DueSet = false;
 uint8_t s5RemountPort = 0;
 bool s5SessionActive = false;
+bool s5BenchProbeActive = false;
+uint8_t s5ObservedDev = 0;
+uint8_t s5ObservedInstance = 0;
 void s5ClearSession() {}
 void s5Start() {}
 void s5Task() {}
@@ -606,5 +728,6 @@ bool s5PrepareOutputReport(const uint8_t*, uint16_t, uint8_t*, uint16_t*,
   return false;
 }
 bool s5CompleteOutputReport() { return false; }
+bool s5TakePairingUsbReconnect() { return false; }
 
 #endif  // PS_AUTH_S5_PS5_PROVIDER

@@ -42,6 +42,7 @@ bool usbDeviceMappingIdentityForPlayer(uint8_t logical_player, uint16_t& vid,
                                        uint16_t& pid, uint32_t& fingerprint,
                                        uint32_t* connection_token = nullptr);
 bool usbDeviceMappingHasIdentityForPlayer(uint8_t logical_player);
+bool usbDeviceMappingHasPostFlushGraceForPlayer(uint8_t logical_player);
 bool usbDeviceMappingKeyForPlayer(uint8_t logical_player,
                                   outputMode_t selected_output,
                                   UsbDeviceMappingKey& key,

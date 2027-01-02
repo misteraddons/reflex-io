@@ -16,6 +16,11 @@ bool displayRuntimeAvailable();
   #include <U8g2lib.h>
 
   #define I2C_ADDRESS 0x3C
+  #if ADAPT_OLED_I2C1
+  #define ADAPT_DISPLAY_WIRE Wire1
+  #else
+  #define ADAPT_DISPLAY_WIRE Wire
+  #endif
 
   #if ADAPT_POLICY_COOPERATIVE_OLED
   extern CooperativeOledAscii display;
@@ -27,21 +32,27 @@ bool displayRuntimeAvailable();
 
   static inline void beginDisplayWire() {
     if (cooperativeOledActive()) return;
-    Wire.setSDA(OLED_I2C_SDA);
-    Wire.setSCL(OLED_I2C_SCL);
-    Wire.setClock(400000L);
-    Wire.setTimeout(2, false);
-    Wire.begin();
+    ADAPT_DISPLAY_WIRE.setSDA(OLED_I2C_SDA);
+    ADAPT_DISPLAY_WIRE.setSCL(OLED_I2C_SCL);
+    ADAPT_DISPLAY_WIRE.setClock(400000L);
+    ADAPT_DISPLAY_WIRE.setTimeout(2, false);
+    ADAPT_DISPLAY_WIRE.begin();
   }
 
   static inline void endDisplayWire() {
-    if (!cooperativeOledActive()) Wire.end();
+    if (!cooperativeOledActive()) ADAPT_DISPLAY_WIRE.end();
   }
 
   static inline void restoreOledPanelOrientation() {
     u8g2.setDisplayRotation(U8G2_R0);
+    #if ADAPT_OLED_FLIPPED
+    // Physical 180 degree mount. Both libraries use the same SEG/COM order.
+    u8g2.setFlipMode(1);
+    display.displayRemap(true);
+    #else
     u8g2.setFlipMode(0);
     display.displayRemap(false);
+    #endif
     #if INCLUDE_SCROLLING
     display.setStartLine(0);
     #endif

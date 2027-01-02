@@ -2061,6 +2061,9 @@ void printAuthSidecarSerialStatus(Print& out) {
            "CAND=%u PROTO=%u ERR=%u ST=%u NP=%u SP=%u GET=%lu SET=%lu "
            "SENT=%lu IN=%lu P5RB=%X/%X/%X P5SB=%X/%X/%X P5Q=0x%X P5M=%lu "
            "P5PREP=%lu P5HOST=%lu P5BUSY=%lu P5TO=%lu P5HDT=%lu P5DDT=%lu "
+#if defined(ADAPT_FEATURE_PS4_ARCADE_SIDECAR)
+           "P4ARCADE=%u "
+#endif
            "P5HAGE=%lu P5DAGE=%lu P5IAGE=%lu P5ILEN=%u",
            auth.supported ? 1u : 0u, auth.connected ? 1u : 0u,
            auth.signature_ready ? 1u : 0u, auth.busy ? 1u : 0u,
@@ -2087,12 +2090,22 @@ void printAuthSidecarSerialStatus(Print& out) {
            (unsigned long)auth.ps5_hash_timeout_count,
            (unsigned long)auth.ps5_last_host_delta_us,
            (unsigned long)auth.ps5_last_dongle_delta_us,
+#if defined(ADAPT_FEATURE_PS4_ARCADE_SIDECAR)
+           auth.ps4_arcade_reported ? 1u : 0u,
+#endif
            (unsigned long)auth.ps5_host_age_us,
            (unsigned long)auth.ps5_dongle_age_us,
            (unsigned long)auth.ps5_inflight_age_us,
            (unsigned)auth.last_dongle_input_len);
   out.println(line);
 
+#ifdef ENABLE_PS4_DONOR_ONLY_BENCH
+  const auto& frame = auth.rejected;
+  snprintf(line, sizeof(line), "PS4USB REJECTS=%lu ID=%02X LEN=%u REASON=%s",
+           (unsigned long)frame.count, (unsigned)frame.report_id,
+           (unsigned)frame.length, frame.reason ? frame.reason : "NONE");
+  out.println(line);
+#endif
   ps_auth_dongle_s5_format_status(line, sizeof(line));
   out.println(line);
 

@@ -206,14 +206,18 @@ void showMenuActionFeedback(MenuActionFeedback feedback) {
   padDisplayNeedsRedraw = true;
 }
 
+void dismissMenuActionFeedback() {
+  menuActionFeedback = MenuActionFeedback::None;
+  mainDisplayInitialized = false;
+  padDisplayNeedsRedraw = true;
+}
+
 bool renderMenuActionFeedback() {
   if (menuActionFeedback == MenuActionFeedback::None) {
     return false;
   }
   if ((int32_t)(millis() - menuActionFeedbackUntil) >= 0) {
-    menuActionFeedback = MenuActionFeedback::None;
-    mainDisplayInitialized = false;
-    padDisplayNeedsRedraw = true;
+    dismissMenuActionFeedback();
     return false;
   }
 #ifdef USE_I2C_DISPLAY

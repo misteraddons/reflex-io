@@ -74,6 +74,10 @@ bool output_supports_dpad_buttons(outputMode_t mode);
 // as close to the donor path as possible.
 bool is_ps5_timing_quiet_mode_active();
 
+// Clear hardware OUTPUT_AUTO and input-hint scratch registers while preserving
+// the transition reason and probe counters already restored into RAM.
+void auto_detect_clear_scratch_registers();
+
 // Clear all OUTPUT_AUTO scratch state so manual output modes cannot be
 // overridden by stale auto-detect state.
 void auto_detect_clear_scratch_state();
@@ -131,6 +135,10 @@ enum AutoDetectTransitionReason : uint8_t {
   // No host connected and a PS5 signing dongle is fitted: a PS5 in rest
   // powers its ports without enumerating, so wait for it as PS5.
   AUTO_TRANSITION_NO_CONNECT_PS5_PROVIDER_TO_PS5 = 15,
+  // One boot of the PS4 transport for a PS5 selection with an arcade accessory.
+  AUTO_TRANSITION_PS5_ARCADE_ACCESSORY = 16,
+  AUTO_TRANSITION_PS5_NATIVE_ACCESSORY = 17,
+  AUTO_TRANSITION_PS5_ARCADE_RECOVERY = 18,
 };
 
 void auto_detect_persist_probe_stage(AutoDetectProbeStage stage);

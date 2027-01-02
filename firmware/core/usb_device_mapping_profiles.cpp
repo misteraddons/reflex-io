@@ -33,7 +33,48 @@ UsbDeviceMappingProfileList g_list{};
 bool g_loaded = false;
 bool g_dirty = false;
 uint32_t g_revision = 1;
+uint32_t g_lastEditMs = 0;
 SettingsPersistenceSafeWindow g_persistenceWindow{};
+
+// Batch back-to-back remap edits (serial sequences or Adapt.html clicks) into a
+// single journaled flash write instead of stalling Core 1 PIO-USB mid-swap.
+constexpr uint32_t kEditQuietMs = 600;
+
+// A journaled flash write pauses Core 1 PIO-USB long enough for high-rate USB
+// pads (e.g. Switch 2 Pro) to briefly detach and re-enumerate (~1 s). Keep each
+// player's pre-flush identity across that window so follow-up edits still land
+// on the controller's own map instead of silently falling through to Global.
+constexpr uint32_t kPostFlushIdentityGraceMs = 2500;
+
+struct PostFlushPlayerIdentity {
+  bool valid = false;
+  uint16_t vid = 0;
+  uint16_t pid = 0;
+  uint32_t fingerprint = 0;
+  uint32_t token = 0;
+};
+
+PostFlushPlayerIdentity g_postFlushIdentity[MAX_USB_OUT]{};
+bool g_postFlushGraceActive = false;
+uint32_t g_postFlushAtMs = 0;
+
+void clearPostFlushGrace() {
+  g_postFlushGraceActive = false;
+  g_postFlushAtMs = 0;
+  for (auto& slot : g_postFlushIdentity) {
+    slot = {};
+  }
+}
+
+bool postFlushGraceValid(uint8_t logicalPlayer) {
+  if (!g_postFlushGraceActive || logicalPlayer >= MAX_USB_OUT) return false;
+  if (static_cast<uint32_t>(millis() - g_postFlushAtMs) >=
+      kPostFlushIdentityGraceMs) {
+    clearPostFlushGrace();
+    return false;
+  }
+  return g_postFlushIdentity[logicalPlayer].valid;
+}
 
 // An identity lookup copies controller descriptors and hashes them, and a saved
 // map is needed several times per frame. Between lookups, trust the answer while
@@ -210,13 +251,8 @@ uint8_t allocateSlot() {
 void markModified() {
   g_dirty = true;
   if (++g_revision == 0) g_revision = 1;
+  g_lastEditMs = millis();
   g_persistenceWindow.reset();
-  if (!settingsPersistenceProtectedSessionActive()) {
-    // When immediate persistence is active (e.g. factory reset or boot), flush now.
-    if (g_persistenceWindow.shouldFlush(true, false, millis())) {
-      (void)usbDeviceMappingPersistenceFlushNow();
-    }
-  }
 }
 
 // Which physical controller feeds a player. It changes at once when another
@@ -298,11 +334,9 @@ RuntimePortCache* refreshPortCache(uint8_t port) {
   return &cache;
 }
 
-}  // namespace
-
-bool usbDeviceMappingIdentityForPlayer(uint8_t logicalPlayer, uint16_t& vid,
-                                       uint16_t& pid, uint32_t& fingerprint,
-                                       uint32_t* connectionToken) {
+bool liveIdentityForPlayer(uint8_t logicalPlayer, uint16_t& vid, uint16_t& pid,
+                           uint32_t& fingerprint,
+                           uint32_t* connectionToken = nullptr) {
   vid = 0;
   pid = 0;
   fingerprint = 0;
@@ -342,6 +376,49 @@ bool usbDeviceMappingIdentityForPlayer(uint8_t logicalPlayer, uint16_t& vid,
   if (connectionToken) *connectionToken = token;
   return true;
 #endif
+}
+
+}  // namespace
+
+bool usbDeviceMappingIdentityForPlayer(uint8_t logicalPlayer, uint16_t& vid,
+                                       uint16_t& pid, uint32_t& fingerprint,
+                                       uint32_t* connectionToken) {
+  uint32_t liveToken = 0;
+  if (liveIdentityForPlayer(logicalPlayer, vid, pid, fingerprint, &liveToken)) {
+    if (connectionToken) *connectionToken = liveToken;
+    // Keep the post-flush snapshot armed while the pre-flush token is still
+    // lingering before Core 1 PIO-USB reports the detach; clear it once the
+    // controller re-enumerates (new token) or another controller takes the slot.
+    if (logicalPlayer < MAX_USB_OUT &&
+        g_postFlushIdentity[logicalPlayer].valid &&
+        liveToken != g_postFlushIdentity[logicalPlayer].token) {
+      g_postFlushIdentity[logicalPlayer].valid = false;
+    }
+    return true;
+  }
+  if (postFlushGraceValid(logicalPlayer)) {
+    const PostFlushPlayerIdentity& saved = g_postFlushIdentity[logicalPlayer];
+    vid = saved.vid;
+    pid = saved.pid;
+    fingerprint = saved.fingerprint;
+    if (connectionToken) *connectionToken = saved.token;
+    return true;
+  }
+  return false;
+}
+
+bool usbDeviceMappingHasPostFlushGraceForPlayer(uint8_t logicalPlayer) {
+  if (logicalPlayer >= MAX_USB_OUT) return false;
+  uint16_t vid = 0, pid = 0;
+  uint32_t fp = 0, liveToken = 0;
+  if (liveIdentityForPlayer(logicalPlayer, vid, pid, fp, &liveToken)) {
+    if (g_postFlushIdentity[logicalPlayer].valid &&
+        liveToken != g_postFlushIdentity[logicalPlayer].token) {
+      g_postFlushIdentity[logicalPlayer].valid = false;
+    }
+    return false;
+  }
+  return postFlushGraceValid(logicalPlayer);
 }
 
 bool usbDeviceMappingHasIdentityForPlayer(uint8_t logicalPlayer) {
@@ -548,8 +625,13 @@ uint32_t usbDeviceMappingRevision() {
 }
 
 void usbDeviceMappingPersistenceService() {
+  const uint32_t now = millis();
+  if (!g_dirty || static_cast<uint32_t>(now - g_lastEditMs) < kEditQuietMs) {
+    g_persistenceWindow.reset();
+    return;
+  }
   if (g_persistenceWindow.shouldFlush(
-          g_dirty, settingsPersistenceProtectedSessionActive(), millis())) {
+          g_dirty, settingsPersistenceProtectedSessionActive(), now)) {
     (void)usbDeviceMappingPersistenceFlushNow();
   }
 }
@@ -560,10 +642,30 @@ bool usbDeviceMappingPersistenceFlushNow() {
     return true;
   }
   ensureLoaded();
+  PostFlushPlayerIdentity snapshot[MAX_USB_OUT]{};
+  bool anySnapshot = false;
+  for (uint8_t player = 0; player < MAX_USB_OUT; ++player) {
+    uint16_t vid = 0, pid = 0;
+    uint32_t fp = 0, token = 0;
+    if (liveIdentityForPlayer(player, vid, pid, fp, &token)) {
+      snapshot[player] = {true, vid, pid, fp, token};
+      anySnapshot = true;
+    } else if (postFlushGraceValid(player)) {
+      snapshot[player] = g_postFlushIdentity[player];
+      anySnapshot = true;
+    }
+  }
   if (!modern2usbAuxRecordWrite(MODERN2USB_AUX_DEVICE_REMAP_BASE,
                                 kDeviceMappingMagic, &g_list, sizeof(g_list))) {
     g_persistenceWindow.reset();
     return false;
+  }
+  if (anySnapshot) {
+    for (uint8_t player = 0; player < MAX_USB_OUT; ++player) {
+      g_postFlushIdentity[player] = snapshot[player];
+    }
+    g_postFlushAtMs = millis();
+    g_postFlushGraceActive = true;
   }
   g_dirty = false;
   g_persistenceWindow.reset();
@@ -587,8 +689,10 @@ bool usbDeviceMappingPersistenceHasPending() {
 void usbDeviceMappingHostReset() {
   g_loaded = false;
   g_dirty = false;
+  g_lastEditMs = 0;
   ++g_revision;
   g_persistenceWindow.reset();
+  clearPostFlushGrace();
   for (auto& entry : g_portCache) {
     entry = {};
   }
@@ -619,6 +723,7 @@ bool usbDeviceMappingIdentityForPlayer(uint8_t, uint16_t& vid, uint16_t& pid,
   return false;
 }
 bool usbDeviceMappingHasIdentityForPlayer(uint8_t) { return false; }
+bool usbDeviceMappingHasPostFlushGraceForPlayer(uint8_t) { return false; }
 bool usbDeviceMappingKeyForPlayer(uint8_t, outputMode_t,
                                   UsbDeviceMappingKey& key,
                                   uint32_t* connectionToken) {

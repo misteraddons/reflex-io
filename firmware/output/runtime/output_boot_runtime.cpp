@@ -19,6 +19,7 @@
 #include "input_usb_identity_runtime.h"
 #include "output_boot_bridge.h"
 #include "output_product_services.h"
+#include "../auth/ps_auth_dongle_runtime.h"
 #include "../output_capabilities.h"
 #include "../output_runtime_state.h"
 #include "../remote/output_remote_runtime.h"
@@ -178,6 +179,21 @@ auto_output_boot_state_t restoreAutoOutputBootState() {
   } else {
     autoDetectProbeStage = AUTO_PROBE_GENERIC;
     autoDetectState = AUTO_STATE_IDLE;
+#if defined(ADAPT_FEATURE_PS4_ARCADE_SIDECAR)
+    // Only this exact hand-off can override a manual PS5 selection. Keep
+    // configuredOutputMode intact and consume the marker with Auto's scratch.
+    if (configuredOutputMode == OUTPUT_PS5) {
+      const outputMode_t nextMode = auto_detect_load_persisted_runtime_mode();
+      const uint8_t reason = auto_detect_load_transition_reason();
+      if (nextMode == OUTPUT_PS4 && (reason == AUTO_TRANSITION_PS5_ARCADE_ACCESSORY ||
+                                   reason == AUTO_TRANSITION_PS5_ARCADE_RECOVERY)) {
+        outputMode = OUTPUT_PS4;
+        output_autodetect_transition_reason = reason;
+      } else if (nextMode == OUTPUT_PS5 && reason == AUTO_TRANSITION_PS5_NATIVE_ACCESSORY) {
+        output_autodetect_transition_reason = reason;
+      }
+    }
+#endif
   }
 
   clearAutoOutputScratchRegisters();
@@ -284,6 +300,15 @@ outputMode_t finalizeBootOutputMode() {
 void connectConfiguredOutputUsb() {
   #ifdef ADAPT_OUTPUT_USB_DEVICE
   if (!productOutputTransportAllowsUsbConnect()) return;
+  #if defined(ENABLE_OUTPUT_PS5) && PS_AUTH_S5_PS5_PROVIDER
+  // Hold D+ disconnected in PS5 output until the USB host identifies whether an
+  // S5 (DualSense identity) or P5General is fitted, matching GP2040-CE's
+  // PS5ModeDriver::Deciding window.
+  if (get_effective_output_mode() == OUTPUT_PS5) {
+    tud_disconnect();
+    return;
+  }
+  #endif
   #if defined(ENABLE_OUTPUT_JVS) && !defined(ADAPT_CAP_JVS_DUAL_ROLE)
   if (outputMode != OUTPUT_JVS)
   #endif

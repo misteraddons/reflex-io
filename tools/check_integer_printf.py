@@ -42,7 +42,36 @@ class ElfError(RuntimeError):
     """Raised for an ELF this checker cannot read."""
 
 
-def read_sections(image: bytes) -> dict[str, bytes]:
+def menu_pointer_offsets(sections: dict[str, bytes], indices: dict[str, int],
+                         headers: list[tuple[int, ...]]) -> set[int]:
+    # A menu descriptor contains pointers, not inline text. On JVS the
+    # address of menu_rumble_level (0x20006525) looked like "%e\0".
+    # Require both the table and a matching .data object in the linked ELF.
+    if not {".rodata", ".data", ".symtab", ".strtab"} <= sections.keys():
+        return set()
+    symtab = headers[indices[".symtab"]]
+    symbol = struct.Struct("<IIIBBH")  # Elf32_Sym
+    if symtab[1] != 2 or symtab[6] != indices[".strtab"] or symtab[9] != symbol.size:
+        return set()
+    rodata = sections[".rodata"]
+    ro_base = headers[indices[".rodata"]][3]
+    data_base = headers[indices[".data"]][3]
+    targets = set()
+    words = range(0)
+    for name, value, size, info, _, index in symbol.iter_unpack(sections[".symtab"]):
+        if info & 0xf != 1 or not size or not name:  # STT_OBJECT
+            continue
+        if index == indices[".rodata"] and sections[".strtab"].startswith(b"menu_descriptors\0", name):
+            start = value - ro_base
+            if value % 4 == 0 and start >= 0 and start + size <= len(rodata):
+                words = range(start, start + size - 3, 4)
+        elif index == indices[".data"] and data_base <= value and \
+                value + size <= data_base + len(sections[".data"]):
+            targets.add(value)
+    return {offset for offset in words if struct.unpack_from("<I", rodata, offset)[0] in targets}
+
+
+def read_sections(image: bytes) -> tuple[dict[str, bytes], set[int]]:
     if image[:4] != b"\x7fELF" or image[4] != 1 or image[5] != 1:
         raise ElfError("not a 32-bit little-endian ELF")
     shoff = struct.unpack_from("<I", image, 0x20)[0]
@@ -54,13 +83,15 @@ def read_sections(image: bytes) -> dict[str, bytes]:
     names_header = headers[shstrndx]
     names = image[names_header[4]:names_header[4] + names_header[5]]
     sections: dict[str, bytes] = {}
-    for header in headers:
+    indices = {}
+    for index, header in enumerate(headers):
         name_end = names.index(b"\x00", header[0])
         name = names[header[0]:name_end].decode("ascii", "replace")
         if header[1] == 8:  # SHT_NOBITS has no file contents.
             continue
         sections[name] = image[header[4]:header[4] + header[5]]
-    return sections
+        indices[name] = index
+    return sections, menu_pointer_offsets(sections, indices, headers)
 
 
 def has_float_conversion(text: bytes) -> bool:
@@ -76,20 +107,23 @@ def has_float_conversion(text: bytes) -> bool:
     return False
 
 
-def float_format_strings(data: bytes) -> list[bytes]:
+def float_format_strings(data: bytes, pointer_offsets: set[int] | None = None) -> list[bytes]:
     padded = b"\x00" + data + b"\x00"
     return [
         match.group()
         for match in C_STRING.finditer(padded)
         if is_text(match.group()) and has_float_conversion(match.group())
+        # The entire candidate and terminator must fit in the pointer word.
+        and not (pointer_offsets and match.start() - 1 in pointer_offsets and len(match[0]) < 4)
     ]
 
 
 def check(image: bytes) -> list[str]:
-    sections = read_sections(image)
+    sections, pointer_offsets = read_sections(image)
     problems: list[str] = []
     for name in SCANNED_SECTIONS:
-        for text in float_format_strings(sections.get(name, b"")):
+        pointers = pointer_offsets if name == ".rodata" else None
+        for text in float_format_strings(sections.get(name, b""), pointers):
             problems.append(
                 f"{name} holds a float conversion the integer-only printf "
                 f"cannot print: {text[:80]!r}"

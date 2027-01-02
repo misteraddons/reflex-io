@@ -260,25 +260,61 @@ inline void ps5ApplyUsbIdentity(bool dualsense) {
 }
 
 // Main loop: present the DualSense while an S5 signs, P5General otherwise.
-// The switch detaches for 250 ms, so the console enumerates afresh.
+// Matches GP2040-CE PS5ModeDriver: hold initial console attach for up to 2.5 s
+// (extended to 5.5 s while an S5 unlocks and remounts) so the console never
+// enumerates P5General first, and hold 500 ms on any later hot-swap.
 inline void ps5ServiceUsbIdentity() {
+  constexpr uint32_t kPs5BootDecideMs = 2500;
+  constexpr uint32_t kPs5BootDecideMaxMs = 5500;
+  constexpr uint32_t kPs5IdentitySwitchDisconnectMs = 500;
+  static bool initialConnectDone = false;
+  static bool bootSawS5Init = false;
+  static uint32_t bootDecideStartedMs = 0;
   static bool detached = false;
   static uint32_t detachedAtMs = 0;
-  if (get_effective_output_mode() != OUTPUT_PS5 || !usb_device_hid[0]) return;
+  if (get_effective_output_mode() != OUTPUT_PS5 || !usb_device_hid[0]) {
+    return;
+  }
+  const uint32_t nowMs = millis();
+  const bool wanted = ps_auth_dongle_ps5_dualsense_identity();
+  if (!initialConnectDone) {
+    if (bootDecideStartedMs == 0) {
+      bootDecideStartedMs = nowMs ? nowMs : 1u;
+    }
+    const uint8_t s5Phase = ps_auth_dongle_s5_phase();
+    if (s5Phase >= 1 && s5Phase < 8) {
+      bootSawS5Init = true;
+    }
+    const bool p5GeneralReady =
+        !wanted && s5Phase == 0 &&
+        ps_auth_dongle_has_provider_for_mode(OUTPUT_PS5);
+    const uint32_t decideLimitMs =
+        (bootSawS5Init && s5Phase != 9) ? kPs5BootDecideMaxMs : kPs5BootDecideMs;
+    if (!wanted && !p5GeneralReady &&
+        (uint32_t)(nowMs - bootDecideStartedMs) < decideLimitMs) {
+      return;
+    }
+    UsbDeviceLock lock;
+    if (wanted != ps5_dualsense_identity_active) {
+      ps5ApplyUsbIdentity(wanted);
+    }
+    tud_connect();
+    initialConnectDone = true;
+    return;
+  }
   if (detached) {
-    if (millis() - detachedAtMs < 250) return;
+    if ((uint32_t)(nowMs - detachedAtMs) < kPs5IdentitySwitchDisconnectMs) return;
     UsbDeviceLock lock;
     tud_connect();
     detached = false;
     return;
   }
-  const bool wanted = ps_auth_dongle_ps5_dualsense_identity();
   if (wanted == ps5_dualsense_identity_active) return;
   UsbDeviceLock lock;
   tud_disconnect();
   ps5ApplyUsbIdentity(wanted);
   detached = true;
-  detachedAtMs = millis();
+  detachedAtMs = nowMs;
 }
 #endif  // ADAPT_OUTPUT_USB_DEVICE
 

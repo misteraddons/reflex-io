@@ -5,12 +5,30 @@
 
 // Input-facing accessors for the shared controller-frame pipeline. Inputs own
 // frame mutation, while delivery bookkeeping stays hidden behind this boundary.
+// Composite inputs redirect child drivers into private source buffers so
+// asynchronous USBCTRL_IRQ WebHID reads always see published logical frames.
+inline controller_state_t* active_input_frames = controller_frames;
+
+class ScopedInputFrameBuffer {
+ public:
+  explicit ScopedInputFrameBuffer(controller_state_t (&frames)[MAX_USB_OUT])
+      : previous_(active_input_frames) {
+    active_input_frames = frames;
+  }
+  ~ScopedInputFrameBuffer() { active_input_frames = previous_; }
+  ScopedInputFrameBuffer(const ScopedInputFrameBuffer&) = delete;
+  ScopedInputFrameBuffer& operator=(const ScopedInputFrameBuffer&) = delete;
+
+ private:
+  controller_state_t* previous_;
+};
+
 inline controller_state_t& inputFrame(uint8_t index) {
-  return controllerFrame(index);
+  return active_input_frames[index];
 }
 
 inline const controller_state_t& inputFrameConst(uint8_t index) {
-  return controllerFrameConst(index);
+  return active_input_frames[index];
 }
 
 inline uint8_t inputPortCount() {

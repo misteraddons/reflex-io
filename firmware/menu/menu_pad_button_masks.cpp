@@ -87,7 +87,8 @@ uint32_t buildButtonMaskFromDigitalButtons(uint32_t buttons) {
 
 uint32_t buildButtonMaskFromReport(uint8_t index) {
   if (index >= MAX_USB_OUT) return 0;
-  const controller_state_t& r = controllerFrameConst(index);
+  controller_state_t r = controllerFrameConst(index);
+  r.digital_buttons = controllerProcessedDigitalButtons(index);
   uint32_t buttons = r.digital_buttons;
 #ifdef ENABLE_INPUT_DREAMCAST
   if (deviceMode == RZORD_DREAMCAST && controllerFrameIsDreamcastTwinStick(r)) {

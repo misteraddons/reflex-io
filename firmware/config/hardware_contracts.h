@@ -99,6 +99,23 @@
      !defined(ADAPT_USB_HOST_HAS_ONBOARD_HUB))
   #error "Onboard USB hub capability requires both root-port identities"
 #endif
+#if defined(ADAPT_HAS_ONBOARD_USB_HUB_RESET) && \
+    (!defined(ADAPT_HAS_ONBOARD_USB_HUB) || !defined(PIN_USB_HUB_RESET))
+  #error "Onboard USB hub reset capability requires an onboard hub and PIN_USB_HUB_RESET"
+#endif
+#if defined(ADAPT_HAS_USB_HOST_PORT_POWER_SWITCHES) && \
+    (!defined(ADAPT_HAS_ONBOARD_USB_HUB) || \
+     !defined(PIN_USB_HOST_LEFT_PWR_EN) || \
+     !defined(PIN_USB_HOST_RIGHT_PWR_EN) || \
+     PIN_USB_HOST_LEFT_PWR_EN == PIN_USB_HOST_RIGHT_PWR_EN)
+  #error "USB host port power switches require an onboard hub and distinct left/right enable pins"
+#endif
+#if defined(ADAPT_HAS_ONBOARD_USB_HUB_RESET) && \
+    defined(ADAPT_HAS_USB_HOST_PORT_POWER_SWITCHES) && \
+    (PIN_USB_HUB_RESET == PIN_USB_HOST_LEFT_PWR_EN || \
+     PIN_USB_HUB_RESET == PIN_USB_HOST_RIGHT_PWR_EN)
+  #error "USB hub reset pin cannot collide with a port power enable pin"
+#endif
 
 #if ADAPT_ARCADE_PLAYER_COUNT > 1 && \
     (ADAPT_ARCADE_PLAYER_COUNT != 2 || MAX_USB_DEVICES != ADAPT_ARCADE_PLAYER_COUNT || \
@@ -130,6 +147,8 @@
      defined(ADAPT_HAS_USB_HOST_STACK) || \
      defined(ADAPT_HAS_USB_AUTH_SIDECAR) || \
      defined(ADAPT_HAS_ONBOARD_USB_HUB) || \
+     defined(ADAPT_HAS_ONBOARD_USB_HUB_RESET) || \
+     defined(ADAPT_HAS_USB_HOST_PORT_POWER_SWITCHES) || \
      defined(ADAPT_HAS_NFC_BRIDGE) || defined(ADAPT_HAS_RAIL_MONITOR))
   #error "Hardware stubs cannot claim fitted peripherals"
 #endif

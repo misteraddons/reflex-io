@@ -131,6 +131,7 @@ void usb_host_service_task();
 void usb_host_service_request_start();
 bool usb_host_service_force_root_reset();
 bool usb_host_service_force_hub_port_reset(uint8_t port);
+bool usb_host_service_force_hub_port_bus_reset(uint8_t port);
 bool usb_host_service_hub_recovery_active();
 // The onboard hub port being recovered, 0 when none is.
 uint8_t usb_host_service_hub_recovery_port();

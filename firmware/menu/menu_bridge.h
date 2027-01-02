@@ -16,6 +16,7 @@ bool finishSystemMenuEditorForHold(bool save);
 // The save that follows could not store a remap. The next feedback says so.
 void noteMenuSaveFailed();
 void showMenuActionFeedback(MenuActionFeedback feedback);
+void dismissMenuActionFeedback();
 bool renderMenuActionFeedback();
 void forceMainDisplayRefresh();
 void renderMainDisplay();

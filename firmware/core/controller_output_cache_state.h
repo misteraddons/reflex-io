@@ -26,6 +26,7 @@ struct RawAnalogInputSnapshot {
 void captureRawAnalogInputSnapshots(DeviceEnum mode);
 bool getRawAnalogInputSnapshot(DeviceEnum mode, uint8_t port,
                                RawAnalogInputSnapshot& snapshot);
+uint32_t controllerProcessedDigitalButtons(uint8_t port);
 
 extern uint32_t raw_input_buttons[MAX_USB_OUT];
 extern uint32_t pre_remap_buttons[MAX_USB_OUT];

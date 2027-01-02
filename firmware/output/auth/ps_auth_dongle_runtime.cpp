@@ -19,6 +19,7 @@ uint8_t ps_auth_dongle_s5_proxy_poll(uint8_t* buffer, uint16_t* len) {
 }
 void ps_auth_dongle_s5_proxy_cancel() {}
 uint8_t ps_auth_dongle_s5_phase() { return 0; }
+bool ps_auth_dongle_s5_bench_probe() { return false; }
 size_t ps_auth_dongle_s5_format_status(char* buffer, size_t size) {
   if (buffer != nullptr && size != 0) buffer[0] = '\0';
   return 0;

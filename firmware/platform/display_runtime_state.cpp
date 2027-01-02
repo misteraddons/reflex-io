@@ -6,7 +6,7 @@
 CooperativeOledAscii display(Wire);
 CooperativeOledU8g2 u8g2;
 #else
-SSD1306AsciiWire display(Wire);
+SSD1306AsciiWire display(ADAPT_DISPLAY_WIRE);
 U8G2_SSD1306_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0, /* reset=*/ U8X8_PIN_NONE);
 #endif
 namespace {
@@ -27,6 +27,12 @@ uint8_t u8g2GpioAndPowerUpDelay(u8x8_t* u8x8, uint8_t message, uint8_t argument,
 // Defined after u8g2 in this file, so it runs after u8g2's constructor.
 struct U8g2OledMirrorInstall {
   U8g2OledMirrorInstall() {
+#if ADAPT_OLED_I2C1
+#ifndef U8X8_HAVE_2ND_HW_I2C
+#error "The display requires U8g2 support for Wire1"
+#endif
+    u8g2.getU8x8()->byte_cb = u8x8_byte_arduino_2nd_hw_i2c;
+#endif
     installU8g2OledMirror(u8g2.getU8x8());
 #if !ADAPT_POLICY_COOPERATIVE_OLED
     u8g2.getU8x8()->gpio_and_delay_cb = u8g2GpioAndPowerUpDelay;
@@ -52,8 +58,8 @@ bool displayRuntimeAvailable() {
 #ifdef USE_I2C_DISPLAY
   if (!displayPresenceChecked) {
     beginDisplayWire();
-    Wire.beginTransmission(I2C_ADDRESS);
-    displayPresent = Wire.endTransmission() == 0;
+    ADAPT_DISPLAY_WIRE.beginTransmission(I2C_ADDRESS);
+    displayPresent = ADAPT_DISPLAY_WIRE.endTransmission() == 0;
     endDisplayWire();
     displayPresenceChecked = true;
   }

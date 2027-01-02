@@ -180,6 +180,11 @@ void JVSIO_close(struct JVSIO_Lib* lib);
 #if !defined(__NO_JVS_HOST__)
 // Get host state for debugging (returns enum State value)
 uint8_t JVSIO_getHostState(struct JVSIO_Lib* lib);
+// An observer owns coin interpretation. While installed, the host only reads
+// counters and never sends CoinSub. Pair bytes are valid during this call.
+typedef void (*JVSIO_CoinObserver)(uint8_t device, uint8_t first_player, uint8_t players,
+                                  uint8_t slots, const uint8_t* pairs);
+void JVSIO_setCoinObserver(struct JVSIO_Lib* lib, JVSIO_CoinObserver observer);
 // The state in which startup last failed, or 0 if it has not. Lost polls that
 // recover do not change it.
 uint8_t JVSIO_getHostFaultStep(struct JVSIO_Lib* lib);

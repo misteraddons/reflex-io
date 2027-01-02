@@ -77,13 +77,18 @@ bool ps5UsbDetachedForReconnect = false;
 uint32_t ps5UsbDetachedAtMs = 0;
 
 void servicePs5UsbReconnect() {
-  if (get_effective_output_mode() != OUTPUT_PS5 ||
-      !productOutputTransportAllowsUsbConnect()) {
+  const outputMode_t mode = get_effective_output_mode();
+#if defined(ADAPT_FEATURE_PS4_ARCADE_SIDECAR)
+  const bool arcade = mode == OUTPUT_PS4;
+#else
+  constexpr bool arcade = false;
+#endif
+  if ((!arcade && mode != OUTPUT_PS5) || !productOutputTransportAllowsUsbConnect()) {
     return;
   }
   if (ps5UsbDetachedForReconnect) {
     if (millis() - ps5UsbDetachedAtMs < kPs5UsbDisconnectMs ||
-        !ps_auth_dongle_ps5_signer_connected()) {
+        (!arcade && !ps_auth_dongle_ps5_signer_connected())) {
       return;
     }
     UsbDeviceLock lock;
@@ -91,13 +96,18 @@ void servicePs5UsbReconnect() {
     ps5UsbDetachedForReconnect = false;
     return;
   }
-  if (tud_mounted() && !tud_suspended() &&
-      ps_auth_dongle_take_ps5_usb_reconnect()) {
-    UsbDeviceLock lock;
-    tud_disconnect();
-    ps5UsbDetachedForReconnect = true;
-    ps5UsbDetachedAtMs = millis();
-  }
+  if (!tud_mounted() || tud_suspended()) return;
+#if defined(ADAPT_FEATURE_PS4_ARCADE_SIDECAR)
+  if (arcade && !ps_auth_dongle_arcade_definition_changed()) return;
+#endif
+  if (!arcade && !ps_auth_dongle_take_ps5_usb_reconnect()) return;
+  UsbDeviceLock lock;
+  tud_disconnect();
+#if defined(ADAPT_FEATURE_PS4_ARCADE_SIDECAR)
+  if (arcade) ps_auth_dongle_arcade_host_detached();
+#endif
+  ps5UsbDetachedForReconnect = true;
+  ps5UsbDetachedAtMs = millis();
 }
 #endif
 #ifdef ADAPT_OUTPUT_USB_DEVICE
@@ -240,6 +250,9 @@ extern "C" void tud_mount_cb(void) {
 }
 
 extern "C" void tud_umount_cb(void) {
+#if defined(ADAPT_FEATURE_PS4_ARCADE_SIDECAR)
+  if (outputMode == OUTPUT_PS4) ps_auth_dongle_arcade_host_detached();
+#endif
   tud_sof_cb_enable(false);
   usbDeviceDiag.umount_count++;
   usbWakeState = UsbWakeState::Idle;

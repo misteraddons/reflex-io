@@ -42,6 +42,7 @@ static_assert(CFG_TUH_REFLEX_XINPUT_EPIN_BUFSIZE <=
 #include "../../output/out_report.h"
 #include "../../output/output_runtime_state.h"
 #include "usb_host_flash_quiesce.h"
+#include "usb_host_hub_power_control.h"
 #if defined(ADAPT_USB_HOST_SWITCHED_VBUS)
 #include "../../platform/usb_host_vbus.h"
 #endif
@@ -206,7 +207,8 @@ enum UsbHostHubRecoveryResult : uint8_t {
 
 constexpr uint32_t kUsbHostHubQueryTimeoutMs = 500;
 constexpr uint32_t kUsbHostHubRemoveSettleMs = 100;
-constexpr uint32_t kUsbHostHubPowerOffMs = 100;
+constexpr uint32_t kUsbHostHubPowerOffMs =
+    usb_host_hub_power_control::kPortPowerOffMs;
 constexpr uint32_t kUsbHostHubPowerOnSettleMs = 250;
 constexpr uint32_t kUsbHostHubReadyTimeoutMs = 4000;
 constexpr uint32_t kUsbHostBootRecoveryWindowMs = 30000;
@@ -216,6 +218,7 @@ constexpr uint32_t kUsbHostHubAutomaticRetryDelayMs = 100;
 volatile bool usbHostHubRecoveryRequested = false;
 volatile uint8_t usbHostHubRecoveryRequestedPort = 0;
 volatile bool usbHostHubRecoveryRequestedAutomatic = false;
+volatile bool usbHostHubRecoveryRequestedAllowPowerCycle = true;
 volatile uint8_t usbHostHubRecoveryPhase = USB_HOST_HUB_RECOVERY_IDLE;
 volatile bool usbHostHubQueryComplete = false;
 volatile bool usbHostHubQuerySuccess = false;
@@ -229,6 +232,8 @@ volatile uint8_t usbHostHubRecoveryLastResult = USB_HOST_HUB_RECOVERY_NONE;
 volatile uint8_t usbHostHubRecoveryHubAddr = 0;
 volatile uint8_t usbHostHubRecoveryPort = 0;
 volatile bool usbHostHubRecoveryAutomatic = false;
+volatile bool usbHostHubRecoveryAllowPowerCycle = true;
+volatile bool usbHostHubRecoveryPowerCycleDone = false;
 volatile uint8_t usbHostHubAutomaticAttemptCount = 0;
 volatile uint32_t usbHostHubAutomaticNextAttemptMs = 0;
 volatile uint32_t usbHostHubRecoveryRequestCount = 0;
@@ -237,6 +242,11 @@ volatile uint32_t usbHostHubRecoveryFailureCount = 0;
 volatile uint32_t usbHostHubRecoveryStartedAtMs = 0;
 volatile uint32_t usbHostHubRecoveryLastRequestMs = 0;
 volatile uint32_t usbHostHubRecoveryNextActionMs = 0;
+volatile uint32_t usbHostHubHardwareResetCount = 0;
+volatile uint32_t usbHostHubLastHardwareResetMs = 0;
+volatile uint32_t usbHostPortPowerCycleCount = 0;
+volatile bool usbHostLeftPortPowerEnabled = true;
+volatile bool usbHostRightPortPowerEnabled = true;
 tusb_control_request_t usbHostHubStatusRequest = {};
 uint8_t usbHostHubStatusBuffer[sizeof(hub_port_status_response_t)] = {};
 
@@ -277,6 +287,78 @@ uint8_t usbHostPioLineState() {
   return (dm << 1) | dp;
 }
 #endif
+
+void initOnboardUsbHubHardwarePins() {
+#if defined(ADAPT_HAS_ONBOARD_USB_HUB_RESET)
+  gpio_init(PIN_USB_HUB_RESET);
+  gpio_disable_pulls(PIN_USB_HUB_RESET);
+  gpio_put(PIN_USB_HUB_RESET, 1);
+  gpio_set_dir(PIN_USB_HUB_RESET, GPIO_OUT);
+#endif
+#if defined(ADAPT_HAS_USB_HOST_PORT_POWER_SWITCHES)
+  gpio_init(PIN_USB_HOST_LEFT_PWR_EN);
+  gpio_disable_pulls(PIN_USB_HOST_LEFT_PWR_EN);
+  gpio_put(PIN_USB_HOST_LEFT_PWR_EN, 1);
+  gpio_set_dir(PIN_USB_HOST_LEFT_PWR_EN, GPIO_OUT);
+
+  gpio_init(PIN_USB_HOST_RIGHT_PWR_EN);
+  gpio_disable_pulls(PIN_USB_HOST_RIGHT_PWR_EN);
+  gpio_put(PIN_USB_HOST_RIGHT_PWR_EN, 1);
+  gpio_set_dir(PIN_USB_HOST_RIGHT_PWR_EN, GPIO_OUT);
+#endif
+  __atomic_store_n(&usbHostLeftPortPowerEnabled, true, __ATOMIC_RELEASE);
+  __atomic_store_n(&usbHostRightPortPowerEnabled, true, __ATOMIC_RELEASE);
+}
+
+void setPhysicalHubPortPower(uint8_t port, bool enabled) {
+#if defined(ADAPT_HAS_USB_HOST_PORT_POWER_SWITCHES)
+  const uint8_t pin = usb_host_hub_power_control::portPowerPinForHubPort(
+      port,
+      ADAPT_USB_HOST_LEFT_ROOT_PORT,
+      ADAPT_USB_HOST_RIGHT_ROOT_PORT,
+      PIN_USB_HOST_LEFT_PWR_EN,
+      PIN_USB_HOST_RIGHT_PWR_EN);
+  if (pin == usb_host_hub_power_control::kInvalidPin) {
+    return;
+  }
+  const bool wasEnabled = (pin == PIN_USB_HOST_LEFT_PWR_EN)
+      ? __atomic_load_n(&usbHostLeftPortPowerEnabled, __ATOMIC_ACQUIRE)
+      : __atomic_load_n(&usbHostRightPortPowerEnabled, __ATOMIC_ACQUIRE);
+  gpio_put(pin, enabled ? 1 : 0);
+  if (pin == PIN_USB_HOST_LEFT_PWR_EN) {
+    __atomic_store_n(&usbHostLeftPortPowerEnabled, enabled, __ATOMIC_RELEASE);
+  } else if (pin == PIN_USB_HOST_RIGHT_PWR_EN) {
+    __atomic_store_n(&usbHostRightPortPowerEnabled, enabled, __ATOMIC_RELEASE);
+  }
+  if (wasEnabled && !enabled) {
+    usbHostPortPowerCycleCount++;
+  }
+#else
+  (void)port;
+  (void)enabled;
+#endif
+}
+
+void restoreAllPhysicalHubPortPower() {
+#if defined(ADAPT_HAS_USB_HOST_PORT_POWER_SWITCHES)
+  gpio_put(PIN_USB_HOST_LEFT_PWR_EN, 1);
+  gpio_put(PIN_USB_HOST_RIGHT_PWR_EN, 1);
+#endif
+  __atomic_store_n(&usbHostLeftPortPowerEnabled, true, __ATOMIC_RELEASE);
+  __atomic_store_n(&usbHostRightPortPowerEnabled, true, __ATOMIC_RELEASE);
+}
+
+void pulseOnboardHubHardwareReset() {
+#if defined(ADAPT_HAS_ONBOARD_USB_HUB_RESET)
+  restoreAllPhysicalHubPortPower();
+  gpio_put(PIN_USB_HUB_RESET, 0);
+  delay(usb_host_hub_power_control::kHubResetPulseMs);
+  gpio_put(PIN_USB_HUB_RESET, 1);
+  delay(usb_host_hub_power_control::kHubResetSettleMs);
+  usbHostHubHardwareResetCount++;
+  usbHostHubLastHardwareResetMs = millis();
+#endif
+}
 
 uint8_t findOnboardHubAddress() {
 #if defined(ADAPT_HAS_ONBOARD_USB_HUB)
@@ -416,6 +498,7 @@ bool submitHubPortConnectionChangeClear(uint8_t hubAddress, uint8_t port) {
 
 
 void finishHubPortRecovery(uint8_t result) {
+  restoreAllPhysicalHubPortPower();
   usbHostHubRecoveryLastResult = result;
   if (result == USB_HOST_HUB_RECOVERY_SUCCESS) {
     usbHostHubRecoverySuccessCount++;
@@ -435,11 +518,16 @@ void finishHubPortRecovery(uint8_t result) {
                                       millis());
   } else if (result == USB_HOST_HUB_RECOVERY_CONTROL_BUSY ||
              result == USB_HOST_HUB_RECOVERY_QUERY_FAILED) {
-    // Nothing was reset. A manual reset (serial, or after a learned map is
-    // saved) is retried as one.
-    usbHostEnumWatchdog.scheduleRetry(usbHostHubRecoveryHubAddr,
-                                      usbHostHubRecoveryPort,
-                                      !usbHostHubRecoveryAutomatic, millis());
+    // Nothing was reset when powerCycleDone is still false. A refused manual
+    // reset before power-cycling is retried as manual; after a power cycle has
+    // already executed (or when a bus-only reset was requested), retry without
+    // cycling power.
+    usbHostEnumWatchdog.scheduleRetry(
+        usbHostHubRecoveryHubAddr,
+        usbHostHubRecoveryPort,
+        !usbHostHubRecoveryAutomatic && usbHostHubRecoveryAllowPowerCycle &&
+            !usbHostHubRecoveryPowerCycleDone,
+        millis());
   }
 #endif
   usbHostHubRecoveryPhase = USB_HOST_HUB_RECOVERY_IDLE;
@@ -447,6 +535,7 @@ void finishHubPortRecovery(uint8_t result) {
   usbHostHubQuerySuccess = false;
   usbHostHubPowerComplete = false;
   usbHostHubPowerSuccess = false;
+  usbHostHubRecoveryPowerCycleDone = false;
   usbHostHubRecoveryNextActionMs = 0;
 }
 
@@ -458,7 +547,9 @@ bool hubPortRecoverySatisfied() {
       usbHostHubRecoveryHubAddr, usbHostHubRecoveryPort);
 }
 
-bool beginHubPortRecovery(uint8_t port, bool automatic) {
+bool beginHubPortRecovery(uint8_t port,
+                          bool automatic,
+                          bool allowPowerCycle = true) {
   if (usbHostHubRecoveryPhase != USB_HOST_HUB_RECOVERY_IDLE || port == 0) {
     return false;
   }
@@ -469,6 +560,8 @@ bool beginHubPortRecovery(uint8_t port, bool automatic) {
   usbHostHubRecoveryHubAddr = hubAddress;
   usbHostHubRecoveryPort = port;
   usbHostHubRecoveryAutomatic = automatic;
+  usbHostHubRecoveryAllowPowerCycle = allowPowerCycle;
+  usbHostHubRecoveryPowerCycleDone = false;
   usbHostHubRecoveryLastResult = USB_HOST_HUB_RECOVERY_NONE;
   usbHostHubPortConnected = false;
   usbHostHubPortConnectionChanged = false;
@@ -502,7 +595,9 @@ void serviceHubPortRecovery() {
           &usbHostHubRecoveryRequestedPort, __ATOMIC_ACQUIRE);
       const bool automatic = __atomic_load_n(
           &usbHostHubRecoveryRequestedAutomatic, __ATOMIC_ACQUIRE);
-      beginHubPortRecovery(port, automatic);
+      const bool allowPowerCycle = __atomic_load_n(
+          &usbHostHubRecoveryRequestedAllowPowerCycle, __ATOMIC_ACQUIRE);
+      beginHubPortRecovery(port, automatic, allowPowerCycle);
     }
     return;
   }
@@ -552,11 +647,15 @@ void serviceHubPortRecovery() {
     }
     const uint16_t portStatusBits = __atomic_load_n(
         &usbHostHubPortStatusBits, __ATOMIC_ACQUIRE);
-    if ((portStatusBits & (1u << HUB_FEATURE_PORT_ENABLE)) != 0) {
-      // The previous reset can leave a connected device enabled after an EP0
-      // submission failure. With no pending connection change, retry the
-      // native attach/reset sequence directly instead of cycling a ganged-power
-      // FE1.1S port that never drops downstream VBUS.
+    if (!usb_host_hub_power_control::shouldPowerCyclePortOnQuery(
+            usbHostHubRecoveryAutomatic,
+            usbHostHubRecoveryPowerCycleDone,
+            portStatusBits,
+            static_cast<uint16_t>(1u << HUB_FEATURE_PORT_ENABLE),
+            usbHostHubRecoveryAllowPowerCycle)) {
+      // Automatic recovery on a port that is still enabled (e.g. after a
+      // transient EP0 submission failure), or any recovery that has already
+      // completed its power cycle, retries attach directly.
       queueHubPortConnectionEvent(
           usbHostHubRecoveryHubAddr,
           usbHostHubRecoveryPort,
@@ -566,14 +665,16 @@ void serviceHubPortRecovery() {
       return;
     }
     // The onboard hub and downstream VBUS remain powered across an RP2040
-    // firmware reboot. Logically power-cycle only this connected,
-    // unenumerated port to produce a connection change, then query and
-    // acknowledge that change before asking TinyUSB to enumerate it.
+    // firmware reboot on V1.0/V1.1, while V1.2 switches downstream VBUS per
+    // port. Power-cycle only this connected, unenumerated port once, then
+    // query and acknowledge any connection change before asking TinyUSB to
+    // enumerate it.
     if (!submitHubPortPower(
             usbHostHubRecoveryHubAddr, usbHostHubRecoveryPort, false)) {
       finishHubPortRecovery(USB_HOST_HUB_RECOVERY_CONTROL_BUSY);
       return;
     }
+    usbHostHubRecoveryPowerCycleDone = true;
     usbHostHubRecoveryStartedAtMs = now;
     usbHostHubRecoveryPhase = USB_HOST_HUB_RECOVERY_WAIT_POWER_OFF;
     return;
@@ -591,6 +692,7 @@ void serviceHubPortRecovery() {
       finishHubPortRecovery(USB_HOST_HUB_RECOVERY_QUERY_FAILED);
       return;
     }
+    setPhysicalHubPortPower(usbHostHubRecoveryPort, false);
     usbHostHubRecoveryNextActionMs = now + kUsbHostHubPowerOffMs;
     usbHostHubRecoveryPhase = USB_HOST_HUB_RECOVERY_WAIT_POWER_ON_SUBMIT;
     return;
@@ -600,6 +702,7 @@ void serviceHubPortRecovery() {
     if (static_cast<int32_t>(now - usbHostHubRecoveryNextActionMs) < 0) {
       return;
     }
+    setPhysicalHubPortPower(usbHostHubRecoveryPort, true);
     if (!submitHubPortPower(
             usbHostHubRecoveryHubAddr, usbHostHubRecoveryPort, true)) {
       if ((now - usbHostHubRecoveryStartedAtMs) >=
@@ -634,9 +737,20 @@ void serviceHubPortRecovery() {
     if (static_cast<int32_t>(now - usbHostHubRecoveryNextActionMs) < 0) {
       return;
     }
+    if (hubPortRecoverySatisfied()) {
+      finishHubPortRecovery(USB_HOST_HUB_RECOVERY_SUCCESS);
+      return;
+    }
     usbHostHubRecoveryStartedAtMs = now;
     if (!submitHubPortStatusQuery(
             usbHostHubRecoveryHubAddr, usbHostHubRecoveryPort)) {
+      // After a power cycle, EP0 busy typically means the hub interrupt
+      // endpoint already triggered native enumeration for this port. Wait for
+      // it to mount instead of aborting and cycling power again.
+      if (usbHostHubRecoveryPowerCycleDone) {
+        usbHostHubRecoveryPhase = USB_HOST_HUB_RECOVERY_WAIT_READY;
+        return;
+      }
       finishHubPortRecovery(USB_HOST_HUB_RECOVERY_CONTROL_BUSY);
       return;
     }
@@ -683,8 +797,10 @@ void serviceHubPortRecovery() {
   }
 }
 
-void issueRootReconnectKick(bool resetKickBudget) {
+void issueRootReconnectKick(bool resetKickBudget,
+                            bool hardwareHubReset = false) {
 #if defined(ADAPT_USB_HOST_NATIVE_RHPORT)
+  (void)hardwareHubReset;
   if (resetKickBudget) {
     usbHostAttachKickCount = 0;
   }
@@ -697,6 +813,7 @@ void issueRootReconnectKick(bool resetKickBudget) {
   usbHostAttachKickCount++;
 #else
   root_port_t* root = &pio_usb_root_port[0];
+  restoreAllPhysicalHubPortPower();
   __atomic_store_n(&usbHostHubRecoveryRequested, false, __ATOMIC_RELEASE);
   usbHostHubRecoveryPhase = USB_HOST_HUB_RECOVERY_IDLE;
   usbHostHubQueryComplete = false;
@@ -709,6 +826,9 @@ void issueRootReconnectKick(bool resetKickBudget) {
   }
 
   hcd_event_device_remove(kUsbHostRhport, false);
+  if (hardwareHubReset) {
+    pulseOnboardHubHardwareReset();
+  }
   pio_usb_host_port_reset_start(0);
   delay(30);
   pio_usb_host_port_reset_end(0);
@@ -762,17 +882,26 @@ void serviceStaleRootAttachKick() {
   if (usbHostStartedAtMs == 0 || (now - usbHostStartedAtMs) < 250) {
     return;
   }
+  const uint32_t kickCooldownMs =
+      (usbHostHubLastHardwareResetMs != 0 &&
+       (now - usbHostHubLastHardwareResetMs) <
+           usb_host_hub_power_control::kPostHardwareHubResetKickCooldownMs)
+          ? usb_host_hub_power_control::kPostHardwareHubResetKickCooldownMs
+          : 500u;
   if (usbHostAttachKickCount >= 4 ||
-      (usbHostLastAttachKickMs != 0 && (now - usbHostLastAttachKickMs) < 500)) {
+      (usbHostLastAttachKickMs != 0 &&
+       (now - usbHostLastAttachKickMs) < kickCooldownMs)) {
     return;
   }
 
   // A firmware reboot leaves downstream dongles powered, so PIO-USB can miss
   // the attach edge that a physical reinsert would generate. Re-queue a clean
   // root-hub remove/attach without deinitializing TinyUSB device-side CDC.
-  // Hold SE0 briefly first; some BT dongles stay in an awkward powered-but-not
-  // enumerating state until the host delivers a real bus reset.
-  issueRootReconnectKick(false);
+  // Hold SE0 briefly first; escalate to a hardware FE1.1S XRSTJ pulse if an
+  // earlier soft kick failed to enumerate the onboard hub.
+  const bool hardHubReset = usb_host_hub_power_control::shouldHardwareResetHub(
+      false, false, usbHostAttachKickCount);
+  issueRootReconnectKick(false, hardHubReset);
 #endif
 }
 
@@ -819,7 +948,10 @@ void serviceOnboardHubSilenceWatchdog() {
         (lastRecoverMs == 0 || (uint32_t)(now - lastRecoverMs) >= 2000u)) {
       lastRecoverMs = now;
       trackedHubAddr = 0;
-      issueRootReconnectKick(false);
+      issueRootReconnectKick(
+          false,
+          usb_host_hub_power_control::shouldHardwareResetHub(
+              false, true, usbHostAttachKickCount));
     }
     return;
   }
@@ -1127,6 +1259,7 @@ void usb_host_service_setup() {
 
   usbHostSetupCount++;
   usbHostSetupPhase = 1;
+  initOnboardUsbHubHardwarePins();
 #if defined(USB_HOST_PREINIT_LINES) && \
     !defined(ADAPT_USB_HOST_NATIVE_RHPORT)
   gpio_init(PIN_USB_HOST_DP);
@@ -1235,7 +1368,7 @@ bool usb_host_service_force_root_reset() {
   return true;
 }
 
-bool usb_host_service_force_hub_port_reset(uint8_t port) {
+bool queueForcedHubPortReset(uint8_t port, bool allowPowerCycle) {
 #if defined(ADAPT_HAS_ONBOARD_USB_HUB)
   if (!usbHostStarted || !tuh_inited() || port == 0 || port > 4 ||
       usbHostHubRecoveryPhase != USB_HOST_HUB_RECOVERY_IDLE ||
@@ -1246,12 +1379,24 @@ bool usb_host_service_force_hub_port_reset(uint8_t port) {
       &usbHostHubRecoveryRequestedPort, port, __ATOMIC_RELEASE);
   __atomic_store_n(
       &usbHostHubRecoveryRequestedAutomatic, false, __ATOMIC_RELEASE);
+  __atomic_store_n(
+      &usbHostHubRecoveryRequestedAllowPowerCycle, allowPowerCycle,
+      __ATOMIC_RELEASE);
   __atomic_store_n(&usbHostHubRecoveryRequested, true, __ATOMIC_RELEASE);
   return true;
 #else
   (void)port;
+  (void)allowPowerCycle;
   return false;
 #endif
+}
+
+bool usb_host_service_force_hub_port_reset(uint8_t port) {
+  return queueForcedHubPortReset(port, true);
+}
+
+bool usb_host_service_force_hub_port_bus_reset(uint8_t port) {
+  return queueForcedHubPortReset(port, false);
 }
 
 bool usb_host_service_hub_recovery_active() {
@@ -1342,7 +1487,10 @@ void __not_in_flash_func(usb_host_service_core1_task)() {
   if (usbHostStarted) {
     if (usbHostRootResetRequested) {
       usbHostRootResetRequested = false;
-      issueRootReconnectKick(true);
+      issueRootReconnectKick(
+          true,
+          usb_host_hub_power_control::shouldHardwareResetHub(
+              true, false, usbHostAttachKickCount));
     }
     usb_host_service_task();
   }
@@ -1683,6 +1831,16 @@ void usb_host_service_write_compact_status(Print& out) {
   out.print('/');
   out.print(usbHostEnumRetryCount);
 #endif
+#endif
+#if defined(ADAPT_HAS_ONBOARD_USB_HUB_RESET) || \
+    defined(ADAPT_HAS_USB_HOST_PORT_POWER_SWITCHES)
+  out.print(F(" HW="));
+  out.print(usbHostHubHardwareResetCount);
+  out.print('/');
+  out.print(usbHostPortPowerCycleCount);
+  out.print('/');
+  out.print(__atomic_load_n(&usbHostLeftPortPowerEnabled, __ATOMIC_ACQUIRE) ? 1 : 0);
+  out.print(__atomic_load_n(&usbHostRightPortPowerEnabled, __ATOMIC_ACQUIRE) ? 1 : 0);
 #endif
   out.print(F(" AGE="));
   out.println(hubRecovery.last_request_age_ms);

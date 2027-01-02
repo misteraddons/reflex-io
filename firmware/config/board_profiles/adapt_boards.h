@@ -181,7 +181,10 @@
         defined(PIN_ESP32_SPI_CS) || defined(PIN_ESP32_SPI_SCK) || \
         defined(PIN_ESP32_SPI_MOSI) || defined(PIN_ESP32_SPI_READY) || \
         defined(ADAPT_USB_HOST_LEFT_ROOT_PORT) || \
-        defined(ADAPT_USB_HOST_RIGHT_ROOT_PORT)
+        defined(ADAPT_USB_HOST_RIGHT_ROOT_PORT) || \
+        defined(PIN_USB_HUB_RESET) || \
+        defined(PIN_USB_HOST_LEFT_PWR_EN) || \
+        defined(PIN_USB_HOST_RIGHT_PWR_EN)
       #error "minimal MODERN2USB must not claim absent peripherals"
     #endif
   #else
@@ -228,6 +231,13 @@
     #define ADAPT_USB_HOST_LEFT_ROOT_PORT  2
     #define ADAPT_USB_HOST_RIGHT_ROOT_PORT 1
     #define ADAPT_USB_HOST_HAS_ONBOARD_HUB 1
+    // Onboard FE1.1S hardware reset (XRSTJ, active low, 10k pull-up to +3V3).
+    // Wired on V1.0, V1.1 and V1.2.
+    #define PIN_USB_HUB_RESET              5
+    // Per-port SY6280AAC VBUS enable switches (active high, 10k pull-ups to
+    // +3V3) fitted on V1.2; unconnected on V1.0/V1.1 so driving them is safe.
+    #define PIN_USB_HOST_LEFT_PWR_EN       11
+    #define PIN_USB_HOST_RIGHT_PWR_EN      28
   #endif
 #endif
 

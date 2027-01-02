@@ -1805,7 +1805,7 @@ uint32_t getJvsioDisplayMaskForPlayer(uint8_t player, bool useOutputState) {
   if (useOutputState) {
     return buildJvsioDisplayMaskFromButtons(post_remap_buttons[player]);
   }
-  return buildJvsioDisplayMaskFromButtons(controllerFrameConst(player).digital_buttons);
+  return buildJvsioDisplayMaskFromButtons(controllerProcessedDigitalButtons(player));
 }
 
 bool isJvsioXbox360HostMode(outputMode_t outputMode) {

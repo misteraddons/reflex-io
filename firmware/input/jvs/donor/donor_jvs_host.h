@@ -34,6 +34,7 @@ typedef struct {
 } donor_jvs_board_info_t;
 
 void donor_jvs_host_init(void);
+void donor_jvs_host_observe_coins(JVSIO_CoinObserver observer);
 bool donor_jvs_host_run(void);
 void donor_jvs_host_sync(void);
 

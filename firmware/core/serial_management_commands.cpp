@@ -880,6 +880,7 @@ void printRemapListForPort(Print& out, uint8_t port, bool forceGlobal = false) {
 bool handleRemapCommand(char* text, Print& out) {
   text = serialSkipSpaces(text);
   bool forceGlobal = false;
+  bool explicitPort = false;
   uint8_t targetPort = selectedControllerPlayer();
   char* prefixRest = nullptr;
   if (serialCommandStartsWith(text, "GLOBAL", &prefixRest)) {
@@ -892,6 +893,7 @@ bool handleRemapCommand(char* text, Print& out) {
       out.println(F("ERR:BAD_REMAP_PORT"));
       return true;
     }
+    explicitPort = true;
     targetPort = static_cast<uint8_t>(parsedPort - 1);
     text = serialSkipSpaces(prefixRest);
   }
@@ -924,6 +926,10 @@ bool handleRemapCommand(char* text, Print& out) {
       return true;
     }
 #endif
+    if (explicitPort) {
+      out.println(F("ERR:NO_DEVICE_ON_PORT"));
+      return true;
+    }
     if (!writeRemapsForPair(deviceMode, configuredOutputMode, remaps)) {
       out.println(F("ERR:REMAP_STORE_FULL"));
       return true;
@@ -972,6 +978,10 @@ bool handleRemapCommand(char* text, Print& out) {
     return true;
   }
 #endif
+  if (explicitPort) {
+    out.println(F("ERR:NO_DEVICE_ON_PORT"));
+    return true;
+  }
   memcpy(remaps, active_remaps, REMAP_MAX_BUTTONS);
   remaps[source] = destination;
 #ifdef PRODUCT_MODERN2JVS_BENCH

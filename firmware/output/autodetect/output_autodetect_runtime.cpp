@@ -442,12 +442,59 @@ static void auto_detect_rearm_probe_after_no_connect() {
   auto_detect_trigger_probe_stage(AUTO_PROBE_GENERIC);
 }
 
+#if defined(ADAPT_FEATURE_PS4_ARCADE_SIDECAR)
+// Manual PS5 starts with the native interface. USB host discovery can run
+// after device setup, so use the existing one-boot hand-off to change drivers.
+static bool serviceManualPs5Accessory() {
+  static uint32_t observedAt = 0;
+  if (configuredOutputMode != OUTPUT_PS5) return false;
+  if (outputMode == OUTPUT_PS4) {
+    // If the native signer repeatedly enumerates too late, keep the recovered
+    // arcade session until the accessory is removed. Do not alternate boots.
+    if (output_autodetect_transition_reason == AUTO_TRANSITION_PS5_ARCADE_RECOVERY &&
+        ps_auth_dongle_arcade_observed()) return false;
+    if (ps_auth_dongle_ps5_provider_observed()) {
+      output_autodetect_transition_reason = AUTO_TRANSITION_PS5_NATIVE_ACCESSORY;
+      auto_detect_trigger_reenum(OUTPUT_PS5);
+      return true;
+    }
+    return false;
+  }
+  const bool waitingForNative =
+      output_autodetect_transition_reason == AUTO_TRANSITION_PS5_NATIVE_ACCESSORY;
+  if ((waitingForNative || ps_auth_dongle_arcade_observed()) &&
+      ps_auth_dongle_ps5_provider_observed()) {
+    output_autodetect_transition_reason = AUTO_TRANSITION_NONE;
+    observedAt = 0;
+    return false;
+  }
+  if (outputMode != OUTPUT_PS5 || !ps_auth_dongle_arcade_observed()) {
+    observedAt = 0;
+    return false;
+  }
+  const uint32_t now = millis();
+  // A signer that requested a reboot gets longer to come back, but may
+  // have been unplugged during that reboot.
+  if (observedAt == 0) observedAt = now;
+  if (now - observedAt < (waitingForNative ? 5000u : 1000u)) return false;
+  observedAt = 0;
+  output_autodetect_transition_reason = waitingForNative
+      ? AUTO_TRANSITION_PS5_ARCADE_RECOVERY : AUTO_TRANSITION_PS5_ARCADE_ACCESSORY;
+  auto_detect_trigger_reenum(OUTPUT_PS4);
+  return true;
+}
+#endif
+
 static void auto_detect_process_pass() {
   static uint32_t ps5_probe_started_at_ms = 0;
   static bool ps5_probe_confirmed = false;
   static uint32_t playstation_family_started_at_ms = 0;
   static uint32_t xboxone_probe_started_at_ms = 0;
   static uint32_t xboxone_announced_at_ms = 0;
+
+#if defined(ADAPT_FEATURE_PS4_ARCADE_SIDECAR)
+  if (serviceManualPs5Accessory()) return;
+#endif
 
 #if defined(ENABLE_OUTPUT_PS5)
   if (is_auto_output_mode_selected() &&

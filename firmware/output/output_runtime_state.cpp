@@ -363,12 +363,16 @@ bool is_ps5_timing_quiet_mode_active() {
 #endif
 }
 
-void auto_detect_clear_scratch_state() {
+void auto_detect_clear_scratch_registers() {
   watchdog_hw->scratch[AUTO_DETECT_SCRATCH_MAGIC] = 0;
   watchdog_hw->scratch[AUTO_DETECT_SCRATCH_STATE] = 0;
   auto_detect_clear_input_scratch_state();
   watchdog_hw->scratch[AUTO_PROBE_SCRATCH_STAGE] = 0;
   watchdog_hw->scratch[AUTO_PROBE_SCRATCH_AUX] = 0;
+}
+
+void auto_detect_clear_scratch_state() {
+  auto_detect_clear_scratch_registers();
   output_autodetect_probe_counters = 0;
   output_autodetect_transition_reason = AUTO_TRANSITION_NONE;
 }

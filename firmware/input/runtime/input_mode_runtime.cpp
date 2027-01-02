@@ -50,9 +50,9 @@ void cycleInputMode() {
   persistConfiguredInputMode(newMode);
 
   #ifdef USE_I2C_DISPLAY
-    Wire.setSDA(OLED_I2C_SDA);
-    Wire.setSCL(OLED_I2C_SCL);
-    Wire.begin();
+    ADAPT_DISPLAY_WIRE.setSDA(OLED_I2C_SDA);
+    ADAPT_DISPLAY_WIRE.setSCL(OLED_I2C_SCL);
+    ADAPT_DISPLAY_WIRE.begin();
     display.clear();
     display.set2X();
     display.println(F("Input Mode"));
@@ -62,7 +62,7 @@ void cycleInputMode() {
     display.set1X();
     display.println();
     display.println(F("Rebooting..."));
-    Wire.end();
+    ADAPT_DISPLAY_WIRE.end();
   #endif
 
   buzzer.playModeChange();

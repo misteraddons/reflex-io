@@ -5,6 +5,9 @@
 #include <stdio.h>
 #include <string.h>
 #include <tusb.h>
+#if defined(ADAPT_FEATURE_PS4_ARCADE_SIDECAR)
+#include <atomic>
+#endif
 #include "pico/mutex.h"
 
 #include "../../platform/usb_host_bridge.h"
@@ -16,6 +19,7 @@
 
 // Defined by the USB host service; false when no onboard hub is fitted.
 bool usb_host_service_force_hub_port_reset(uint8_t port);
+bool usb_host_service_force_hub_port_bus_reset(uint8_t port);
 
 namespace {
 auto_init_recursive_mutex(ps_auth_state_mutex);
@@ -130,6 +134,35 @@ bool authBusy = false;
 uint32_t authBusySinceUs = 0;
 bool signatureReady = false;
 bool usePs5Identity = false;
+#if defined(ADAPT_FEATURE_PS4_ARCADE_SIDECAR)
+// Booter5 and some playable pads share an ID. Require the observed right-port
+// interface shape as well as the existing PS4 provider descriptor check.
+uint8_t arcadeDev = 0;
+uint8_t arcadeInstance = 0;
+std::atomic<bool> arcadeObserved{false};
+enum class Ps4Definition : uint8_t { Unread, Gamepad, Arcade };
+Ps4Definition ps4Definition = Ps4Definition::Unread;
+bool ps4ArcadeReported = false;
+std::atomic<bool> ps4DefinitionChanged{false};
+
+Ps4Definition currentPs4Definition() {
+  return arcadeDev != 0 && authConnected && authDev == arcadeDev &&
+                 authInstance == arcadeInstance && authProtocol == AUTH_PROTOCOL_PS4
+      ? Ps4Definition::Arcade : Ps4Definition::Gamepad;
+}
+
+void updatePs4DefinitionChange() {
+  ps4DefinitionChanged = ps4Definition != Ps4Definition::Unread &&
+                         ps4Definition != currentPs4Definition();
+}
+
+bool latchArcadeDefinition() {
+  if (ps4Definition == Ps4Definition::Unread) {
+    ps4Definition = currentPs4Definition();
+  }
+  return ps4Definition == Ps4Definition::Arcade;
+}
+#endif
 uint8_t authState = AUTH_IDLE;
 uint8_t nonceId = 0;
 uint8_t noncePart = 0;
@@ -171,6 +204,23 @@ uint32_t p5LastHostReportUs = 0;
 uint32_t p5LastActiveRefreshUs = 0;
 uint32_t p5LastDongleInputUs = 0;
 uint8_t lastError = AUTH_ERR_NONE;
+#ifdef ENABLE_PS4_DONOR_ONLY_BENCH
+Ps4RejectedFrame rejectedFrame{};
+
+void recordRejectedFrame(uint8_t id, const uint8_t* report, uint16_t len,
+                         uint16_t payloadSize) {
+  const char* reason = "LENGTH";
+  if (report && len >= 4 && (len == payloadSize || len == payloadSize + 1u)) {
+    if (len != payloadSize && report[0] != id) {
+      reason = "REPORT_ID";
+    } else {
+      const uint8_t* tail = report + len - 4;
+      reason = (tail[0] | tail[1] | tail[2] | tail[3]) ? "CRC_MISMATCH" : "CRC_ZERO";
+    }
+  }
+  rejectedFrame = {rejectedFrame.count + 1u, len, id, reason};
+}
+#endif
 uint32_t getReportCount = 0;
 uint32_t setReportCount = 0;
 uint32_t sentReportCount = 0;
@@ -495,6 +545,9 @@ bool ps5SignedReportMatchesInFlight(const uint8_t* report) {
 }
 
 void resetAuthTransport() {
+#ifdef ENABLE_PS4_DONOR_ONLY_BENCH
+  rejectedFrame = {};
+#endif
   setAuthBusy(false);
   authState = AUTH_IDLE;
   noncePart = 0;
@@ -586,6 +639,9 @@ bool ps4SignerIsFree(uint16_t vid, uint16_t pid) {
 }
 
 bool protocolProvidesMode(uint8_t protocol, outputMode_t mode) {
+  if (protocol == AUTH_PROTOCOL_MAYFLASH_S5 && s5BenchProbeActive) {
+    return true;
+  }
   mode = canonicalizeOutputMode(mode);
   if (mode == OUTPUT_PS5) {
     return protocol == AUTH_PROTOCOL_P5GENERAL ||
@@ -639,6 +695,11 @@ bool parsePs4FeaturePayload(uint8_t reportId,
 
 void ps_auth_dongle_set_output_mode(outputMode_t mode) {
   PsAuthStateGuard guard;
+#if defined(ADAPT_FEATURE_PS4_ARCADE_SIDECAR)
+  ps4Definition = Ps4Definition::Unread;
+  ps4ArcadeReported = false;
+  ps4DefinitionChanged = false;
+#endif
   if (usePs5Identity != (mode == OUTPUT_PS5)) {
     ps5HostSession = Ps5HostSession::New;
   }
@@ -659,19 +720,40 @@ void ps_auth_dongle_device_connected(uint8_t dev_addr,
   const bool s5Candidate = PS_AUTH_S5_PS5_PROVIDER &&
                            mayflash_s5::matchesVidPid(vid, pid) &&
                            root_port == 1;
+  if (s5Candidate) {
+    s5ObservedDev = dev_addr;
+    s5ObservedInstance = instance;
+  }
   const bool p5GeneralCandidate = vidPidLooksLikeP5General(vid, pid);
   if (p5GeneralCandidate || s5Candidate) {
     p5GeneralObserved = true;
     p5GeneralObservedDev = dev_addr;
     p5GeneralObservedInstance = instance;
   }
-  if (!authSidecarShouldClaimDevices()) {
+  const bool s5BenchClaim = s5Candidate && s5BenchProbeActive;
+  if (!authSidecarShouldClaimDevices() && !s5BenchClaim) {
     traceEvent(TRACE_DEV_IGNORE, dev_addr, instance, vid, pid);
     return;
   }
   const bool descriptorCandidate =
     descriptorLooksLikeAuthDevice(report_desc, desc_len);
   const bool vidPidCandidate = vidPidLooksLikeAuthDevice(vid, pid);
+#if defined(ADAPT_FEATURE_PS4_ARCADE_SIDECAR)
+  const bool arcadeCandidate = descriptorCandidate && root_port == 1 &&
+      vid == 0x0F0D && pid == 0x0162 && desc_len == 160 &&
+      (configuredOutputMode == OUTPUT_AUTO || configuredOutputMode == OUTPUT_PS5);
+  if (arcadeCandidate && !arcadeDev) {
+    arcadeDev = dev_addr;
+    arcadeInstance = instance;
+    arcadeObserved = true;
+  }
+  // A manual PS5 selection may use the PS4 transport for this accessory
+  // only. Other pads stay available as inputs during the hand-off.
+  if (configuredOutputMode == OUTPUT_PS5 && outputMode == OUTPUT_PS4 &&
+      !arcadeCandidate) return;
+#else
+  const bool arcadeCandidate = false;
+#endif
   const uint8_t candidateProtocol = s5Candidate
     ? AUTH_PROTOCOL_MAYFLASH_S5
     : p5GeneralCandidate
@@ -693,7 +775,7 @@ void ps_auth_dongle_device_connected(uint8_t dev_addr,
   // occupying the single sidecar slot so connection order cannot poison it.
   if (candidateProtocol == AUTH_PROTOCOL_NONE ||
       !protocolProvidesMode(candidateProtocol, outputMode) ||
-      ps4SignerIsFree(vid, pid)) {
+      (!arcadeCandidate && ps4SignerIsFree(vid, pid))) {
     traceEvent(TRACE_DEV_IGNORE, dev_addr, instance, desc_len, lastReportCount);
     return;
   }
@@ -705,6 +787,9 @@ void ps_auth_dongle_device_connected(uint8_t dev_addr,
   authPid = pid;
   authProtocol = candidateProtocol;
   authConnected = true;
+#if defined(ADAPT_FEATURE_PS4_ARCADE_SIDECAR)
+  updatePs4DefinitionChange();
+#endif
   traceEvent(TRACE_DEV_ACCEPT, dev_addr, instance, vid, pid);
   resetAuthTransport();
   if (authProtocol == AUTH_PROTOCOL_P5GENERAL) {
@@ -723,7 +808,19 @@ void ps_auth_dongle_device_connected(uint8_t dev_addr,
 
 void ps_auth_dongle_device_disconnected(uint8_t dev_addr, uint8_t instance) {
   PsAuthStateGuard guard;
+#if defined(ADAPT_FEATURE_PS4_ARCADE_SIDECAR)
+  if (arcadeDev == dev_addr && arcadeInstance == instance) {
+    arcadeDev = 0;
+    arcadeInstance = 0;
+    arcadeObserved = false;
+    updatePs4DefinitionChange();
+  }
+#endif
   traceEvent(TRACE_DEV_DISC, dev_addr, instance, authVid, authPid);
+  if (dev_addr == s5ObservedDev && instance == s5ObservedInstance) {
+    s5ObservedDev = 0;
+    s5ObservedInstance = 0;
+  }
   if (dev_addr == p5GeneralObservedDev &&
       instance == p5GeneralObservedInstance) {
     p5GeneralObserved = false;
@@ -747,6 +844,7 @@ void ps_auth_dongle_device_disconnected(uint8_t dev_addr, uint8_t instance) {
     s5ClearSession();
     s5Phase = S5_IDLE;
     s5SessionActive = false;
+    s5BenchProbeActive = false;
     s5Unlocked = false;
   }
   authDev = 0;
@@ -786,6 +884,12 @@ bool ps_auth_dongle_is_ps5_provider_device(uint16_t vid, uint16_t pid) {
 
 bool ps_auth_dongle_is_auth_instance(uint8_t dev_addr, uint8_t instance) {
   PsAuthStateGuard guard;
+#if defined(ADAPT_FEATURE_PS4_ARCADE_SIDECAR)
+  // Reserve the exact interface while waiting to change USB drivers. It
+  // must not take the player's slot during that first second.
+  if (configuredOutputMode == OUTPUT_PS5 && outputMode == OUTPUT_PS5 &&
+      arcadeDev && dev_addr == arcadeDev && instance == arcadeInstance) return true;
+#endif
   return authConnected && authDev == dev_addr && authInstance == instance;
 }
 
@@ -793,6 +897,28 @@ bool ps_auth_dongle_ps5_provider_observed() {
   PsAuthStateGuard guard;
   return p5GeneralObserved;
 }
+
+#if defined(ADAPT_FEATURE_PS4_ARCADE_SIDECAR)
+bool ps_auth_dongle_arcade_observed() {
+  return arcadeObserved.load(std::memory_order_relaxed);
+}
+
+bool ps_auth_dongle_arcade_session() {
+  PsAuthStateGuard guard;
+  return latchArcadeDefinition();
+}
+
+bool ps_auth_dongle_arcade_definition_changed() {
+  return ps4DefinitionChanged.load(std::memory_order_relaxed);
+}
+
+void ps_auth_dongle_arcade_host_detached() {
+  PsAuthStateGuard guard;
+  ps4Definition = Ps4Definition::Unread;
+  ps4ArcadeReported = false;
+  ps4DefinitionChanged = false;
+}
+#endif
 
 bool ps_auth_dongle_ps5_signer_connected() {
   PsAuthStateGuard guard;
@@ -803,6 +929,9 @@ bool ps_auth_dongle_ps5_signer_connected() {
 
 bool ps_auth_dongle_take_ps5_usb_reconnect() {
   PsAuthStateGuard guard;
+  if (s5TakePairingUsbReconnect()) {
+    return true;
+  }
   if (ps5HostSession != Ps5HostSession::Invalidated || !authConnected ||
       authProtocol != AUTH_PROTOCOL_P5GENERAL) {
     return false;
@@ -830,7 +959,7 @@ bool ps_auth_dongle_has_provider_for_mode(outputMode_t mode) {
 
 void ps_auth_dongle_task() {
   PsAuthStateGuard guard;
-  if (usePs5Identity &&
+  if ((usePs5Identity || s5BenchProbeActive) &&
       (authProtocol == AUTH_PROTOCOL_MAYFLASH_S5 || s5Phase == S5_REMOUNT ||
        s5Phase == S5_RESET_WAIT)) {
     s5Task();
@@ -1023,10 +1152,21 @@ uint16_t ps_auth_dongle_handle_get_report(uint8_t report_id,
 
   switch (report_id) {
     case 0x03:
+#if defined(ADAPT_FEATURE_PS4_ARCADE_SIDECAR)
+      // Keep the controller category stable until USB detaches. Reading
+      // the definition again must not restart an in-flight exchange.
+      copyReport(buffer, reqlen, kOutput03Ps4, sizeof(kOutput03Ps4));
+      if (latchArcadeDefinition() && reqlen > 4) {
+        buffer[4] = 7;  // PS4 arcade stick (GP2040-CE PS4ControllerType).
+        ps4ArcadeReported = true;
+      }
+      return reqlen;
+#else
       resetAuthTransport();
       return copyReport(buffer, reqlen,
                         usePs5Identity ? kOutput03Ps5 : kOutput03Ps4,
                         sizeof(kOutput03Ps4));
+#endif
     case 0xF3:
       signatureReady = false;
       signaturePart = 0;
@@ -1210,6 +1350,9 @@ void ps_auth_dongle_handle_get_report_response(uint8_t dev_addr,
         const uint8_t* payload = nullptr;
         if (!parsePs4FeaturePayload(0xF2, report, len,
                                     kReportF2PayloadSize, 11, &payload)) {
+#ifdef ENABLE_PS4_DONOR_ONLY_BENCH
+          recordRejectedFrame(report_id, report, len, kReportF2PayloadSize);
+#endif
           lastError = (len == kReportF2PayloadSize ||
                        len == kReportF2PayloadSize + 1u)
               ? AUTH_ERR_BAD_CRC
@@ -1229,6 +1372,9 @@ void ps_auth_dongle_handle_get_report_response(uint8_t dev_addr,
         const uint8_t* payload = nullptr;
         if (!parsePs4FeaturePayload(0xF1, report, len,
                                     kReportF1PayloadSize, 59, &payload)) {
+#ifdef ENABLE_PS4_DONOR_ONLY_BENCH
+          recordRejectedFrame(report_id, report, len, kReportF1PayloadSize);
+#endif
           lastError = (len == kReportF1PayloadSize ||
                        len == kReportF1PayloadSize + 1u)
               ? AUTH_ERR_BAD_CRC
@@ -1555,6 +1701,12 @@ PsAuthDongleStatus ps_auth_dongle_status() {
     (p5HashInFlight && p5LastDongleQueueUs != 0)
       ? (uint32_t)(nowUs - p5LastDongleQueueUs)
       : 0,
+#if defined(ADAPT_FEATURE_PS4_ARCADE_SIDECAR)
+    ps4ArcadeReported,
+#endif
+#ifdef ENABLE_PS4_DONOR_ONLY_BENCH
+    rejectedFrame,
+#endif
   };
 }
 
@@ -1605,6 +1757,19 @@ uint8_t ps_auth_dongle_s5_proxy_poll(uint8_t* buffer, uint16_t* len) {
       // 63: the shortest read GP2040-CE PR #1893 substitutes.
       if (s5ProxyId == kS5FeatureFirmware && s5ProxyReplyLen >= 63) {
         memcpy(buffer + 1, kS5CurrentFirmware20, sizeof(kS5CurrentFirmware20));
+      } else if (s5ProxyId == kS5FeaturePairing && s5ProxyReplyLen >= 16) {
+        if (s5UsableHostMac(buffer + 10)) {
+          s5SavePairedHostMac(buffer + 10);
+          memcpy(s5LastReportedHostMac, buffer + 10, 6);
+        } else {
+          uint8_t cachedHostMac[6] = {};
+          if (s5LoadPairedHostMac(cachedHostMac)) {
+            memcpy(buffer + 10, cachedHostMac, 6);
+            memcpy(s5LastReportedHostMac, cachedHostMac, 6);
+          } else {
+            memset(s5LastReportedHostMac, 0, 6);
+          }
+        }
       }
       *len = s5ProxyReplyLen;
       s5Proxy = S5_PROXY_IDLE;
@@ -1637,18 +1802,61 @@ uint8_t ps_auth_dongle_s5_phase() {
   return s5Phase;
 }
 
+bool ps_auth_dongle_s5_bench_probe() {
+#if defined(ENABLE_S5_BENCH_DIAGNOSTICS)
+  PsAuthStateGuard guard;
+  if (authConnected && authProtocol == AUTH_PROTOCOL_MAYFLASH_S5) {
+    s5BenchProbeActive = true;
+    if (s5Phase == S5_IDLE || s5Phase == S5_FAILED) {
+      s5Unlocked = false;
+      s5Start();
+    } else if (s5Phase == S5_READY) {
+      memset(s5PendingReport, 0, sizeof(s5PendingReport));
+      s5PendingReport[0] = 0x01;
+      s5PendingReport[1] = 0x80;
+      s5PendingReport[2] = 0x80;
+      s5PendingReport[3] = 0x80;
+      s5PendingReport[4] = 0x80;
+      s5PendingReport[8] = 0x08;
+      s5ReportPending = true;
+    }
+    return true;
+  }
+  if (authConnected || s5ObservedDev == 0) {
+    return false;
+  }
+  s5BenchProbeActive = true;
+  authDev = s5ObservedDev;
+  authInstance = s5ObservedInstance;
+  authRootPort = 1;
+  authVid = mayflash_s5::kVid;
+  authPid = mayflash_s5::kPid;
+  authProtocol = AUTH_PROTOCOL_MAYFLASH_S5;
+  authConnected = true;
+  resetAuthTransport();
+  s5Unlocked = false;
+  s5Start();
+  return true;
+#else
+  return false;
+#endif
+}
+
 size_t ps_auth_dongle_s5_format_status(char* buffer, size_t size) {
   PsAuthStateGuard guard;
+  uint8_t cachedMac[6] = {};
+  const bool hasCachedMac = s5LoadPairedHostMac(cachedMac);
   int written = snprintf(
       buffer, size,
       "PSAUTH S5 PH=%u A=%u ID=%u UL=%lu RS=%lu F=%lu PX=%lu/%lu "
-      "FW=%lu K=%lu SG=%lu ST=%lu L=%lu R20=%u BT=%u LOG=",
+      "FW=%lu K=%lu SG=%lu ST=%lu L=%lu CACHE=%u PRC=%lu R20=%u BT=%u LOG=",
       s5Phase, s5SessionActive ? 1u : 0u, s5IdentityPresented ? 1u : 0u,
       (unsigned long)s5UnlockCount, (unsigned long)s5ResetCount,
       (unsigned long)s5FailCount, (unsigned long)s5ProxyCount,
       (unsigned long)s5ProxyStallCount, (unsigned long)s5ForwardCount,
       (unsigned long)s5KeyCount, (unsigned long)s5SignedCount,
       (unsigned long)s5SubmitCount, (unsigned long)s5LostCount,
+      hasCachedMac ? 1u : 0u, (unsigned long)s5PairingReconnectCount,
       s5FirmwareReadLen, s5BluetoothSet);
   for (uint8_t i = 0; i < s5ConsoleLogCount && written > 0 &&
                       (size_t)written < size; ++i) {
@@ -1656,6 +1864,50 @@ size_t ps_auth_dongle_s5_format_status(char* buffer, size_t size) {
                         (s5ConsoleLogSets >> i) & 1u ? 'S' : 'G',
                         s5ConsoleLog[i]);
   }
+#if defined(ENABLE_S5_BENCH_DIAGNOSTICS)
+  if ((s5DeviceFw20Len >= 46 || s5DevicePairing09Len > 0 || s5SignedCount > 0) &&
+      written > 0 && (size_t)written < size) {
+    char buildStr[21] = {};
+    uint32_t hwInfo = 0;
+    uint32_t fwVer = 0;
+    uint16_t updVer = 0;
+    if (s5DeviceFw20Len >= 46) {
+      for (uint8_t i = 0; i < 19; ++i) {
+        const uint8_t c = s5DeviceFw20[1 + i];
+        buildStr[i] = (c >= 0x20 && c <= 0x7E) ? (char)c : (i == 11 ? ' ' : '.');
+      }
+      buildStr[19] = '\0';
+      memcpy(&hwInfo, s5DeviceFw20 + 24, sizeof(hwInfo));
+      memcpy(&fwVer, s5DeviceFw20 + 28, sizeof(fwVer));
+      memcpy(&updVer, s5DeviceFw20 + 44, sizeof(updVer));
+    }
+    written += snprintf(
+        buffer + written, size - written,
+        "\nPSAUTH S5DEV FWLEN=%u BUILD=\"%s\" HW=0x%04lX FW=0x%08lX UPD=0x%04X PAIR09=",
+        s5DeviceFw20Len, buildStr, (unsigned long)hwInfo,
+        (unsigned long)fwVer, (unsigned)updVer);
+    for (uint8_t i = 0; i < s5DevicePairing09Len && written > 0 &&
+                        (size_t)written < size; ++i) {
+      written += snprintf(buffer + written, size - written, "%02X",
+                          s5DevicePairing09[i]);
+    }
+    if (s5SignedCount > 0 && written > 0 && (size_t)written < size) {
+      written += snprintf(buffer + written, size - written, " CMAC=");
+      for (uint8_t i = 0; i < 8 && written > 0 && (size_t)written < size; ++i) {
+        written += snprintf(buffer + written, size - written, "%02X",
+                            s5Signed[0x38 + i]);
+      }
+    }
+    if (hasCachedMac && written > 0 && (size_t)written < size) {
+      written += snprintf(
+          buffer + written, size - written,
+          " CACHEMAC=%02X%02X%02X%02X%02X%02X PRC=%lu",
+          cachedMac[0], cachedMac[1], cachedMac[2],
+          cachedMac[3], cachedMac[4], cachedMac[5],
+          (unsigned long)s5PairingReconnectCount);
+    }
+  }
+#endif
   return written > 0 ? (size_t)written : 0;
 }
 #else
@@ -1667,6 +1919,7 @@ uint8_t ps_auth_dongle_s5_proxy_poll(uint8_t*, uint16_t*) {
 }
 void ps_auth_dongle_s5_proxy_cancel() {}
 uint8_t ps_auth_dongle_s5_phase() { return S5_IDLE; }
+bool ps_auth_dongle_s5_bench_probe() { return false; }
 size_t ps_auth_dongle_s5_format_status(char* buffer, size_t size) {
   return (size_t)snprintf(buffer, size, "PSAUTH S5 OFF");
 }

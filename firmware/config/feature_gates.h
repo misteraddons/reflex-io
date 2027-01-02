@@ -269,6 +269,15 @@
 #elif defined(ENABLE_OUTPUT_PS5)
   #error "Native PS5 output requires a fitted and enabled USB authentication sidecar"
 #endif
+#if defined(ENABLE_OUTPUT_PS5) && defined(ADAPT_BRIDGE_USB_TO_USB) && \
+    defined(ADAPT_HAS_ONBOARD_USB_HUB) && defined(ENABLE_INPUT_USB) && \
+    !defined(ENABLE_PS4_DONOR_ONLY_BENCH) && !ADAPT_POLICY_PS5_DIAGNOSTIC_RUNTIME
+  #define ADAPT_FEATURE_PS4_ARCADE_SIDECAR 1
+  #define ADAPT_FEATURE_PS5_S5_SIDECAR 1
+  #ifndef PS_AUTH_S5_PS5_PROVIDER
+    #define PS_AUTH_S5_PS5_PROVIDER 1
+  #endif
+#endif
 #if defined(ADAPT_CAP_JVS_SLAVE_EGRESS) && !defined(ADAPT_HARDWARE_STUB)
   #define ENABLE_OUTPUT_JVS 1
 #endif

@@ -92,6 +92,7 @@ struct JVSIO_Work {
   uint8_t players[JVSIO_MAX_DEVICES];
   uint8_t buttons[JVSIO_MAX_DEVICES];
   uint8_t coin_slots[JVSIO_MAX_DEVICES];
+  JVSIO_CoinObserver coin_observer;
   uint8_t analog_ch[JVSIO_MAX_DEVICES];  // Analog channels per device.
   uint8_t output_bytes[JVSIO_MAX_DEVICES];  // Bytes that hold a device's outputs.
   uint8_t player_device[JVSIO_MAX_DEVICES];
@@ -1229,6 +1230,12 @@ static bool host(struct JVSIO_Lib* lib, struct JVSIO_HostClient* client) {
                                     ? total
                                     : JVSIO_MAX_ANALOG_CHANNELS;
       }
+      if (work->coin_observer) {
+        work->coin_observer(target_index, player_index, work->players[target_index],
+                            work->coin_slots[target_index], has_coins ? status + coin_data_index : NULL);
+        finishSync(work, client);
+        return false;
+      }
       // The board's counter queues the coins: one is taken per press, and only
       // once the previous press has been released. A coin slot past the
       // board's players belongs to its last player, not the next board's.
@@ -1387,6 +1394,7 @@ struct JVSIO_Lib* JVSIO_open(struct JVSIO_DataClient* data,
   work->sync_established = false;
   work->start_answered = false;
   work->probe_chain = true;
+  work->coin_observer = NULL;
   memset(work->coins_kept, 0, sizeof(work->coins_kept));
   memset(work->coins_before, 0, sizeof(work->coins_before));
   work->coin_asked_target = 0;
@@ -1418,6 +1426,10 @@ struct JVSIO_Lib* JVSIO_open(struct JVSIO_DataClient* data,
 void JVSIO_close(struct JVSIO_Lib* lib) {}
 
 #if !defined(__NO_JVS_HOST__)
+void JVSIO_setCoinObserver(struct JVSIO_Lib* lib, JVSIO_CoinObserver observer) {
+  lib->work->coin_observer = observer;
+}
+
 uint8_t JVSIO_getHostState(struct JVSIO_Lib* lib) {
   return (uint8_t)lib->work->state;
 }

@@ -1019,6 +1019,16 @@ bool handleSerialDebugCommand(const char* command, Print& out) {
     return true;
   }
 #endif
+#if PS_AUTH_S5_PS5_PROVIDER && defined(ENABLE_S5_BENCH_DIAGNOSTICS)
+  if (serialTextEqualsExact(command, "PSAUTH S5 PROBE") ||
+      serialTextEqualsExact(command, "AUTH S5 PROBE")) {
+    out.println(ps_auth_dongle_s5_bench_probe()
+        ? F("OK:PSAUTH_S5_PROBE")
+        : F("ERR:PSAUTH_S5_NOT_FOUND"));
+    runtimeSerialWriteAuthSidecarStatus(out);
+    return true;
+  }
+#endif
   if (serialTextEqualsExact(command, "AUTH") ||
       serialTextEqualsExact(command, "PSAUTH")) {
     runtimeSerialWriteAuthSidecarStatus(out);

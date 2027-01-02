@@ -18,7 +18,11 @@ void beginPlayableGameDisplay() {
   beginDisplayWire();
   u8g2.begin();
   u8g2.setI2CAddress(I2C_ADDRESS * 2);
+  #if ADAPT_OLED_FLIPPED
+  u8g2.setFlipMode(1);
+  #else
   u8g2.setFlipMode(0);
+  #endif
   u8g2.clearBuffer();
   u8g2.sendBuffer();
 #endif
@@ -28,6 +32,9 @@ void finishPlayableGame() {
 #ifdef USE_I2C_DISPLAY
   beginDisplayWire();
   display.begin(&Adafruit128x64, I2C_ADDRESS);
+  #if ADAPT_OLED_FLIPPED
+  restoreOledPanelOrientation();
+  #endif
   display.setContrast(display_contrast);
   display.setFont(System5x7);
   display.set1X();

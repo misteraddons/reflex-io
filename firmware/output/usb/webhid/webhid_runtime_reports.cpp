@@ -31,6 +31,12 @@ uint8_t webhid_remap_player() {
   const uint8_t players = max_devices < MAX_USB_OUT ? max_devices : MAX_USB_OUT;
   const uint8_t shown = webhid_get_input_state_player();
   if (shown < players && controllerFrameConst(shown).connected) return shown;
+#if defined(ADAPT_CAP_PER_DEVICE_OUTPUT_REMAPS)
+  if (shown < players && deviceMode == RZORD_USB &&
+      usbDeviceMappingHasPostFlushGraceForPlayer(shown)) {
+    return shown;
+  }
+#endif
   // Live View asks empty ports too while it looks for a controller. It then
   // shows the first one connected.
   for (uint8_t player = 0; player < players; ++player) {

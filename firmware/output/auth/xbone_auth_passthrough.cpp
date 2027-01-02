@@ -67,6 +67,7 @@ constexpr uint8_t kPowerOn[] = {
   0x53, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1f
 };
 constexpr uint8_t kPowerOnSingle[] = {0x00};
+constexpr uint8_t kPowerReset[] = {0x07};
 constexpr uint8_t kLedOn[] = {0x00, 0x01, 0x14};
 constexpr uint8_t kRumbleOn[] = {0x00, 0x0f, 0x00, 0x00, 0x00, 0x00, 0xff, 0x00, 0xeb};
 
@@ -81,6 +82,11 @@ volatile uint8_t consolePacketState = XBONE_AUTH_IDLE;
 volatile uint8_t donglePacketHead = 0;
 volatile uint8_t donglePacketTail = 0;
 bool dongleReceivePaused = false;
+bool descriptorlessDonorAlive = false;
+bool sessionRestarted = false;
+bool donorPowerResetAttempted = false;
+bool donorPowerResetPending = false;
+uint32_t sessionDongleReplyCount = 0;
 XGIPProtocol incoming;
 XGIPProtocol interleavedIncoming;
 XGIPProtocol outgoing;
@@ -206,12 +212,19 @@ bool queueCompletedDonglePacket() {
     status.donor_queue_high_water = status.donor_queue_depth;
   }
   status.dongle_to_console_count++;
+  sessionDongleReplyCount++;
   return true;
 }
 
 
 void processReportQueue() {
-  if (!status.mounted || queueEmpty()) {
+  if (!status.mounted) {
+    return;
+  }
+  if (queueEmpty()) {
+    if (descriptorlessDonorAlive && !status.dongle_ready) {
+      status.dongle_ready = true;
+    }
     return;
   }
 
@@ -224,6 +237,9 @@ void processReportQueue() {
   if (usb_xinput_host_send_report(status.dev_addr, status.instance, report.data, report.len)) {
     queueTail = static_cast<uint8_t>((queueTail + 1) % kReportQueueSize);
     lastQueueSendMs = now;
+    if (descriptorlessDonorAlive && !status.dongle_ready && queueEmpty()) {
+      status.dongle_ready = true;
+    }
   }
 }
 
@@ -260,6 +276,25 @@ bool queueDonorWakePacket() {
   return true;
 }
 
+bool queueDonorPowerResetPacket() {
+  if (!status.mounted) {
+    return false;
+  }
+  const uint8_t sequence = wakeSequence++;
+  if (wakeSequence == 0) {
+    wakeSequence = 1;
+  }
+  // Keep this packet independent of `outgoing` just like queueDonorWakePacket().
+  // Official Microsoft Xbox One/Series pads that stayed powered across a warm
+  // host reboot after completing a prior auth refuse a second HOST_HELLO with
+  // GIP ACK only; GIP_PWR_RESET (0x07) resets the controller so it remounts
+  // with a fresh auth session without requiring a 5V VBUS power drop.
+  XGIPProtocol resetPacket;
+  resetPacket.setAttributes(GIP_POWER_MODE_DEVICE_CONFIG, sequence, 1, 0, 0);
+  resetPacket.setData(kPowerReset, sizeof(kPowerReset));
+  return queuePacket(resetPacket);
+}
+
 bool queueDonorStartupPackets() {
   if (!status.mounted) {
     status.wake_fail_count++;
@@ -290,7 +325,7 @@ bool queueDonorStartupPackets() {
 }
 
 bool markDongleReadyIfDescriptorComplete() {
-  if (!incoming.endOfChunk() || status.dongle_ready) {
+  if ((incoming.getChunked() && !incoming.endOfChunk()) || status.dongle_ready) {
     return true;
   }
   if (queueFreeSlots() < 4) {
@@ -310,15 +345,17 @@ bool markDescriptorlessDongleReady() {
     return true;
   }
 
-  // Official Xbox Series controllers do not necessarily repeat ANNOUNCE or
-  // provide a device descriptor after a warm host attach. RetroZord treats
-  // them as usable after its ordered power/wired-mode startup train. A valid
-  // keepalive or input packet after that train has drained proves the donor is
-  // awake without weakening the gate to a merely mounted USB interface.
-  if (!queueEmpty()) {
-    return true;
+  // Official Xbox Series controllers and GIP auth dongles (e.g. PowerA /
+  // BooterX) do not necessarily repeat ANNOUNCE or provide a device descriptor
+  // after a warm host attach. RetroZord treats them as usable after its
+  // ordered power/wired-mode startup train. Latching a valid keepalive or
+  // input packet here and promoting once the queue drains (including any ACK
+  // just queued for that packet) proves the donor is awake without weakening
+  // the gate to a merely mounted USB interface.
+  descriptorlessDonorAlive = true;
+  if (queueEmpty()) {
+    status.dongle_ready = true;
   }
-  status.dongle_ready = true;
   return true;
 }
 
@@ -476,6 +513,23 @@ void removeDonorCandidate(uint8_t dev_addr, uint8_t instance) {
   }
 }
 
+void clearSessionBuffersUnlocked() {
+  consolePacketValid = false;
+  consolePacketState = XBONE_AUTH_IDLE;
+  status.state = XBONE_AUTH_IDLE;
+  donglePacketHead = 0;
+  donglePacketTail = 0;
+  status.donor_queue_depth = 0;
+  dongleReceivePaused = false;
+  dongleAckQueued = false;
+  interleavedReportPending = false;
+  sessionDongleReplyCount = 0;
+  incoming.reset();
+  interleavedIncoming.reset();
+  outgoing.reset();
+  clearQueue();
+}
+
 void clearDonorTransportUnlocked(bool preserveCompletedSession) {
   const XboxOneAuthSidecarStatus previous = status;
   const uint32_t mountCount = status.mount_count;
@@ -494,19 +548,12 @@ void clearDonorTransportUnlocked(bool preserveCompletedSession) {
     status.pid = 0;
   }
   status.candidate_count = donorCandidateCount();
+  descriptorlessDonorAlive = false;
+  sessionRestarted = false;
+  donorPowerResetPending = false;
   memset(&consolePacket, 0, sizeof(consolePacket));
   memset(donglePackets, 0, sizeof(donglePackets));
-  consolePacketValid = false;
-  consolePacketState = XBONE_AUTH_IDLE;
-  donglePacketHead = 0;
-  donglePacketTail = 0;
-  dongleReceivePaused = false;
-  dongleAckQueued = false;
-  interleavedReportPending = false;
-  incoming.reset();
-  interleavedIncoming.reset();
-  outgoing.reset();
-  clearQueue();
+  clearSessionBuffersUnlocked();
   lastQueueSendMs = 0;
   wakeSequence = 0x40;
 }
@@ -514,6 +561,10 @@ void clearDonorTransportUnlocked(bool preserveCompletedSession) {
 void activateDonorCandidate(const AuthDonorCandidate& candidate) {
   status.mounted = true;
   status.dongle_ready = false;
+  descriptorlessDonorAlive = false;
+  sessionRestarted = false;
+  donorPowerResetPending = false;
+  sessionDongleReplyCount = 0;
   status.donor_removable = false;
   status.dev_addr = candidate.dev_addr;
   status.instance = candidate.instance;
@@ -529,6 +580,7 @@ void activateDonorCandidate(const AuthDonorCandidate& candidate) {
 void xbone_auth_passthrough_reset() {
   XboneAuthStateGuard guard;
   memset(donorCandidates, 0, sizeof(donorCandidates));
+  donorPowerResetAttempted = false;
   clearDonorTransportUnlocked(false);
 }
 
@@ -537,11 +589,16 @@ void xbone_auth_passthrough_task() {
   if (!authDonorOutputActive()) {
     if (status.mounted || donorCandidateCount() != 0) {
       memset(donorCandidates, 0, sizeof(donorCandidates));
+      donorPowerResetAttempted = false;
       clearDonorTransportUnlocked(false);
     }
     return;
   }
   processConsolePacket();
+  if (donorPowerResetPending && consolePacketState == XBONE_AUTH_IDLE &&
+      queueDonorPowerResetPacket()) {
+    donorPowerResetPending = false;
+  }
   processReportQueue();
 }
 
@@ -713,6 +770,9 @@ void xbone_auth_passthrough_mark_authenticated() {
   XboneAuthStateGuard guard;
   status.auth_completed = true;
   status.donor_removable = true;
+  sessionRestarted = false;
+  donorPowerResetAttempted = false;
+  donorPowerResetPending = false;
   // Authentication makes every standby candidate inert; only the mounted
   // donor remains claimed until it is removed.
   status.candidate_count = status.mounted ? 1 : 0;
@@ -727,12 +787,11 @@ void xbone_auth_passthrough_restart_session() {
   // last sign-in may reach the new one.
   status.auth_completed = false;
   status.donor_removable = false;
+  sessionRestarted = true;
+  donorPowerResetAttempted = false;
+  donorPowerResetPending = false;
   status.candidate_count = donorCandidateCount();
-  consolePacketValid = false;
-  consolePacketState = XBONE_AUTH_IDLE;
-  status.state = XBONE_AUTH_IDLE;
-  donglePacketHead = donglePacketTail = 0;
-  status.donor_queue_depth = 0;
+  clearSessionBuffersUnlocked();
 }
 
 bool xbone_auth_passthrough_submit_console_packet(uint8_t command, uint8_t sequence, const uint8_t* data, uint16_t len) {
@@ -743,6 +802,13 @@ bool xbone_auth_passthrough_submit_console_packet(uint8_t command, uint8_t seque
   if (consolePacketValid || consolePacketState != XBONE_AUTH_IDLE) {
     status.console_backpressure_count++;
     return false;
+  }
+  if (command == GIP_AUTH && len == 2 && data != nullptr &&
+      data[0] == 0x01 && data[1] == 0x01 &&
+      (descriptorlessDonorAlive || sessionRestarted) &&
+      !donorPowerResetAttempted && sessionDongleReplyCount == 0) {
+    donorPowerResetAttempted = true;
+    donorPowerResetPending = true;
   }
   setPacket(consolePacket, command, sequence, data, len);
   recordAuthTraceUnlocked(XBONE_TRACE_CONSOLE_AGGREGATE, nullptr, 0,

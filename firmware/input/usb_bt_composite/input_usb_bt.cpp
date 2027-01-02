@@ -422,14 +422,14 @@ const char* RZInputUsbBt::getDescription() {
 void RZInputUsbBt::captureSourceFrames(
     controller_state_t (&destination)[MAX_USB_OUT]) {
   for (uint8_t slot = 0; slot < MAX_USB_OUT; ++slot) {
-    destination[slot] = inputFrame(slot);
+    destination[slot] = controllerFrameConst(slot);
   }
 }
 
 void RZInputUsbBt::restoreSourceFrames(
     const controller_state_t (&source)[MAX_USB_OUT]) {
   for (uint8_t slot = 0; slot < MAX_USB_OUT; ++slot) {
-    inputFrame(slot) = source[slot];
+    controllerFrame(slot) = source[slot];
   }
 }
 
@@ -560,37 +560,37 @@ void RZInputUsbBt::setup() {
   }
 
   setInputPortCount(USB_BT_COMPOSITE_PLAYER_COUNT);
-  restoreSourceFrames(usb_frames_);
-  usb_input_.setup();
-  captureSourceFrames(usb_frames_);
+  {
+    ScopedInputFrameBuffer usbScope(usb_frames_);
+    usb_input_.setup();
+  }
 
   setInputPortCount(USB_BT_COMPOSITE_PLAYER_COUNT);
-  restoreSourceFrames(bluetooth_frames_);
-  bluetooth_input_.setup();
-  captureSourceFrames(bluetooth_frames_);
+  {
+    ScopedInputFrameBuffer btScope(bluetooth_frames_);
+    bluetooth_input_.setup();
+  }
 
   for (uint8_t slot = 0; slot < MAX_USB_OUT; ++slot) {
-    clearFrame(inputFrame(slot));
+    clearFrame(controllerFrame(slot));
   }
   setInputPortCount(USB_BT_COMPOSITE_PLAYER_COUNT);
   pollInterval = 1000;
 }
 
 void RZInputUsbBt::setup2() {
-  controller_state_t aggregate[MAX_USB_OUT];
-  captureSourceFrames(aggregate);
+  setInputPortCount(USB_BT_COMPOSITE_PLAYER_COUNT);
+  {
+    ScopedInputFrameBuffer usbScope(usb_frames_);
+    usb_input_.setup2();
+  }
 
   setInputPortCount(USB_BT_COMPOSITE_PLAYER_COUNT);
-  restoreSourceFrames(usb_frames_);
-  usb_input_.setup2();
-  captureSourceFrames(usb_frames_);
+  {
+    ScopedInputFrameBuffer btScope(bluetooth_frames_);
+    bluetooth_input_.setup2();
+  }
 
-  setInputPortCount(USB_BT_COMPOSITE_PLAYER_COUNT);
-  restoreSourceFrames(bluetooth_frames_);
-  bluetooth_input_.setup2();
-  captureSourceFrames(bluetooth_frames_);
-
-  restoreSourceFrames(aggregate);
   setInputPortCount(USB_BT_COMPOSITE_PLAYER_COUNT);
   pollInterval = 1000;
 }
@@ -619,11 +619,13 @@ bool RZInputUsbBt::poll() {
   }
 
   setInputPortCount(USB_BT_COMPOSITE_PLAYER_COUNT);
-  restoreSourceFrames(usb_frames_);
   routeLogicalRumbleToSource(USB_BT_INPUT_USB,
                              logical_rumble_left, logical_rumble_right);
-  const bool usb_updated = usb_input_.poll();
-  captureSourceFrames(usb_frames_);
+  bool usb_updated = false;
+  {
+    ScopedInputFrameBuffer usbScope(usb_frames_);
+    usb_updated = usb_input_.poll();
+  }
 
   const bool bluetooth_updated = bluetooth_updated_pending_;
   bluetooth_updated_pending_ = false;
@@ -734,12 +736,10 @@ void RZInputUsbBt::afterOutputFrameSent(bool polled, bool updated) {
     return;
   }
 
-  controller_state_t aggregate[MAX_USB_OUT];
   uint8_t logical_rumble_left[MAX_USB_OUT];
   uint8_t logical_rumble_right[MAX_USB_OUT];
   bool prior_delivery[MAX_USB_OUT];
 
-  captureSourceFrames(aggregate);
   for (uint8_t slot = 0; slot < MAX_USB_OUT; ++slot) {
     logical_rumble_left[slot] = rumble_left[slot];
     logical_rumble_right[slot] = rumble_right[slot];
@@ -747,18 +747,19 @@ void RZInputUsbBt::afterOutputFrameSent(bool polled, bool updated) {
   }
 
   // The wired frame has already been submitted to the output transport.
-  // Service the blocking full-duplex ESP32 exchange afterward so it cannot
-  // delay USB input-to-output latency, while the resulting Bluetooth frame is
-  // ready for the next 1 ms aggregate cycle.
+  // Service the blocking full-duplex ESP32 exchange afterward directly into
+  // bluetooth_frames_ so asynchronous USBCTRL_IRQ WebHID reads never observe
+  // empty Bluetooth slots in controller_frames while SPI is in flight.
   setInputPortCount(USB_BT_COMPOSITE_PLAYER_COUNT);
-  restoreSourceFrames(bluetooth_frames_);
   routeLogicalRumbleToSource(USB_BT_INPUT_BLUETOOTH,
                              logical_rumble_left, logical_rumble_right);
-  const bool bluetooth_updated = bluetooth_input_.poll();
+  bool bluetooth_updated = false;
+  {
+    ScopedInputFrameBuffer btScope(bluetooth_frames_);
+    bluetooth_updated = bluetooth_input_.poll();
+  }
   bluetooth_updated_pending_ |= bluetooth_updated;
-  captureSourceFrames(bluetooth_frames_);
 
-  restoreSourceFrames(aggregate);
   setInputPortCount(USB_BT_COMPOSITE_PLAYER_COUNT);
   bluetooth_input_.afterOutputFrameSent(true, bluetooth_updated);
   for (uint8_t slot = 0; slot < MAX_USB_OUT; ++slot) {

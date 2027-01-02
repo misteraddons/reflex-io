@@ -65,10 +65,12 @@ static donor_jvs_board_info_t* donor_board_info_for_address(uint8_t address) {
   return &g_board_info_by_address[index];
 }
 
+#if !ADAPT_JVS_DIGITAL_SENSE
 static uint16_t donor_read_sense_adc(void) {
   adc_select_input(JVS_SENSE_ADC);
   return adc_read();
 }
+#endif
 
 // The reply in progress cannot complete: drop what is left of it.
 static void donor_abort_reply(void) {
@@ -234,13 +236,22 @@ static bool donor_sense_is_ready(struct JVSIO_SenseClient* client) {
   (void)client;
   // Low means every node has an address. The host still copes with a board
   // that never pulls it low: it probes one more address and hears nothing.
+#if ADAPT_JVS_DIGITAL_SENSE
+  g_state.ready = !gpio_get(JVS_SENSE_PIN);
+#else
   g_state.ready = jvsSenseV11() ? jvsSenseLow(jvsSenseMv())
                                 : donor_read_sense_adc() < SENSE_THRESHOLD_READY;
+#endif
   return g_state.ready;
 }
 
 static bool donor_sense_is_connected(struct JVSIO_SenseClient* client) {
   (void)client;
+#if ADAPT_JVS_DIGITAL_SENSE
+  // A high level cannot distinguish an unaddressed device from an open port.
+  // Keep polling. Only a complete reply can establish a live input source.
+  g_state.connected = !gpio_get(JVS_SENSE_PIN);
+#else
   if (jvsSenseV11()) {
     const uint16_t mv = jvsSenseMv();
     g_state.connected = jvsSenseMode() == JVS_SENSE_HOST && jvsSenseConnected(mv);
@@ -248,6 +259,7 @@ static bool donor_sense_is_connected(struct JVSIO_SenseClient* client) {
   }
   const uint16_t adc_val = donor_read_sense_adc();
   g_state.connected = adc_val < SENSE_THRESHOLD_CONNECTED;
+#endif
   return true;
 }
 
@@ -450,6 +462,10 @@ void donor_jvs_host_init(void) {
 
   donor_jvs_uart_init();
 
+#if ADAPT_JVS_DIGITAL_SENSE
+  gpio_init(JVS_SENSE_PIN);
+  gpio_disable_pulls(JVS_SENSE_PIN);
+#else
   jvsSenseInit();
   if (jvsSenseV11()) {
     if (jvsSenseAllowHost()) jvsSenseSet(JVS_SENSE_HOST);
@@ -459,6 +475,7 @@ void donor_jvs_host_init(void) {
   }
 
   sleep_ms(500);
+#endif
   donor_jvs_uart_drain_rx();
 
   g_data_client.available = donor_data_available;
@@ -496,6 +513,10 @@ void donor_jvs_host_init(void) {
   if (g_jvsio) {
     g_jvsio->begin(g_jvsio);
   }
+}
+
+void donor_jvs_host_observe_coins(JVSIO_CoinObserver observer) {
+  if (g_jvsio) JVSIO_setCoinObserver(g_jvsio, observer);
 }
 
 bool donor_jvs_host_run(void) {
@@ -567,8 +588,12 @@ uint32_t donor_jvs_host_get_bad_reply_count(void) { return g_bad_reply_count; }
 uint32_t donor_jvs_host_get_bus_reset_count(void) { return g_bus_reset_count; }
 
 uint16_t donor_jvs_host_get_sense_mv(void) {
+#if ADAPT_JVS_DIGITAL_SENSE
+  return UINT16_MAX;  // Digital pins cannot measure cable voltage.
+#else
   if (jvsSenseV11()) return jvsSenseMv();
   return (uint16_t)((donor_read_sense_adc() * 3300UL) / 4096);
+#endif
 }
 
 bool donor_jvs_host_is_tx_active(void) { return g_tx_active; }

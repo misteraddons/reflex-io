@@ -73,6 +73,20 @@ int canonicalInputFrameIndex(const controller_state_t& frame) {
   return index < MAX_USB_OUT ? static_cast<int>(index) : -1;
 }
 
+int activeInputFrameIndex(const controller_state_t& frame) {
+  const uintptr_t begin = reinterpret_cast<uintptr_t>(&inputFrameConst(0));
+  const uintptr_t address = reinterpret_cast<uintptr_t>(&frame);
+  if (address < begin) {
+    return -1;
+  }
+  const uintptr_t offset = address - begin;
+  if (offset % sizeof(controller_state_t) != 0) {
+    return -1;
+  }
+  const uintptr_t index = offset / sizeof(controller_state_t);
+  return index < MAX_USB_OUT ? static_cast<int>(index) : -1;
+}
+
 }  // namespace
 
 void neutralizeInputFrameState(controller_state_t& frame) {
@@ -102,11 +116,12 @@ void setInputFrameConnected(controller_state_t& frame, bool connected) {
     const bool hadState = frame.connected || inputFrameHasActiveState(frame);
     const int index = canonicalInputFrameIndex(frame);
     if (index >= 0) setClassicMouseInput(static_cast<uint8_t>(index), false);
+    const int activeIndex = activeInputFrameIndex(frame);
     neutralizeInputFrameState(frame);
     frame.extended_button_count = 0;
     if (hadState) {
-      if (index >= 0) {
-        markInputFrameUpdated(static_cast<uint8_t>(index));
+      if (activeIndex >= 0) {
+        markInputFrameUpdated(static_cast<uint8_t>(activeIndex));
       }
     }
   }

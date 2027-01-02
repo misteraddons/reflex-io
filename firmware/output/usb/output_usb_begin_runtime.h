@@ -68,7 +68,13 @@ static void begin_output_hid_interfaces_runtime() {
       #endif
       ) {
     ps_auth_dongle_set_output_mode(outputMode);
-    if (outputMode == OUTPUT_PS4) {
+#if defined(ADAPT_FEATURE_PS4_ARCADE_SIDECAR)
+    // Manual PS5 uses this transport only with the physical accessory.
+    const bool loadPs4Key = configuredOutputMode != OUTPUT_PS5;
+#else
+    constexpr bool loadPs4Key = true;
+#endif
+    if (outputMode == OUTPUT_PS4 && loadPs4Key) {
       ps4Auth.begin(auth_storage_active_payload_address(AUTH_KEY_TYPE_PS4));
     }
   }

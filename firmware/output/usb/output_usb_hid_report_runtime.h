@@ -50,16 +50,19 @@ uint16_t hid_device_get_report_callback(uint8_t itf, uint8_t report_id, hid_repo
   switch (effectiveOutputMode) {
     case OUTPUT_PS4:
       if (report_type == HID_REPORT_TYPE_FEATURE) {
-        const bool useStoredPs4Keys = ps4OutputAllowsStoredKeys() && ps4Auth.isReady();
-        // Hold the console's gamepad definition constant across bench runs.
+        bool useStoredPs4Keys = ps4OutputAllowsStoredKeys() && ps4Auth.isReady();
+#if defined(ADAPT_FEATURE_PS4_ARCADE_SIDECAR)
+        if (useStoredPs4Keys && ps_auth_dongle_arcade_session()) useStoredPs4Keys = false;
+#endif
+        // The donor-only benchmark holds the gamepad definition constant.
         if (!useStoredPs4Keys && (ps4OutputAllowsStoredKeys() || report_id != 0x03)) {
           const uint16_t dongleResponse =
             ps_auth_dongle_handle_get_report(report_id, buffer, reqlen);
           if (dongleResponse != 0) {
             return dongleResponse;
           }
-          }
-          switch (report_id) {
+        }
+        switch (report_id) {
           case 0x03: {
             memset(buffer, 0, reqlen);
             memcpy(buffer, ps4_gamepad_definition_report,
@@ -180,7 +183,11 @@ void hid_device_set_report_callback(uint8_t itf, uint8_t report_id, hid_report_t
       break;
     case OUTPUT_PS4:
       if (report_type == HID_REPORT_TYPE_FEATURE && report_id == 0xF0) {
-        const bool useStoredPs4Keys = ps4OutputAllowsStoredKeys() && ps4Auth.isReady();
+        bool useStoredPs4Keys = ps4OutputAllowsStoredKeys() && ps4Auth.isReady();
+#if defined(ADAPT_FEATURE_PS4_ARCADE_SIDECAR)
+        // The first SET can precede the host's definition read.
+        if (ps_auth_dongle_arcade_session()) useStoredPs4Keys = false;
+#endif
         if (useStoredPs4Keys) {
           ps4Auth.receiveNoncePage(buffer, bufsize);
         } else {

@@ -6,9 +6,9 @@
 // updaters refuse versions below core/modern2usb_update_policy.h's floor. The
 // release numbers are #17's decision.
 #define PRODUCT_VERSION_MAJOR 1
-#define PRODUCT_VERSION_MINOR 2
+#define PRODUCT_VERSION_MINOR 3
 #define PRODUCT_VERSION_PATCH 0
-#define PRODUCT_VERSION_STRING "1.2.0"
+#define PRODUCT_VERSION_STRING "1.3.0"
 #if defined(MODERN2USB_RETROZORD_PINOUT)
 #define PRODUCT_HARDWARE_TARGET "MODERN2USB_RETROZORD"
 #else
@@ -71,6 +71,8 @@
   #define ADAPT_HAS_RESET_BUTTON 1
   #define ADAPT_HAS_DEBUG_UART 1
   #define ADAPT_HAS_ONBOARD_USB_HUB 1
+  #define ADAPT_HAS_ONBOARD_USB_HUB_RESET 1
+  #define ADAPT_HAS_USB_HOST_PORT_POWER_SWITCHES 1
   #define ADAPT_HAS_ESP32_BRIDGE 1
 #endif
 

@@ -488,10 +488,14 @@ bool processConsoleIncomingPacket() {
         memcmp(incoming.getData(), kAuthReady, sizeof(kAuthReady)) == 0) {
       xbone_auth_passthrough_mark_authenticated();
       driverState = XBONE_AUTH_DONE;
-    } else if (resumedSession) {
-      // The console wants a sign-in for its new session.
+    } else if (resumedSession || xbone_auth_passthrough_authenticated()) {
+      // The console wants a sign-in for its new session (after standby wake,
+      // either with or without a USB bus reset).
       resumedSession = false;
       xbone_auth_passthrough_restart_session();
+      driverState = XBONE_SETUP_AUTH;
+    } else if (!xbone_auth_passthrough_authenticated() &&
+               driverState != XBONE_SETUP_AUTH) {
       driverState = XBONE_SETUP_AUTH;
     }
     if (!incoming.getChunked() || incoming.endOfChunk()) {

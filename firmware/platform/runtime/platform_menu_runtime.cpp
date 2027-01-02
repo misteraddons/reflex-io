@@ -149,6 +149,8 @@ void openSystemOnlyMenuFromHotkey() {
 
 void openControllerSelectorMenu() {
 #if ADAPT_POLICY_QUICK_SELECTED_CONTROLLER
+  // An explicit open supersedes any message from the previous session.
+  dismissMenuActionFeedback();
   suppressMenuControllerInputForMs(kMenuEntryInputSuppressMs);
   system_menu_only = false;
   // Holding Mode here saves every System menu row, shown or not. Load them

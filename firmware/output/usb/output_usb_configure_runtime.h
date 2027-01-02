@@ -31,6 +31,13 @@ inline bool output_mode_requires_home(outputMode_t mode) {
   }
 }
 
+inline void configure_usb_output_clear_boot_scratch() {
+  // Keep the transition reason and probe counters restored into RAM by
+  // restoreAutoOutputBootState() so post-boot no-connect re-arm (e.g. cold
+  // console boot) and manual PS5 hand-off state survive USB configuration.
+  auto_detect_clear_scratch_registers();
+}
+
 inline void configure_usb_output() {
   #if defined(ARDUINO_ARCH_RP2040) && !defined(ARDUINO_ARCH_MBED)
   const bool lateTinyUsbInit = !tud_inited();
@@ -46,7 +53,7 @@ inline void configure_usb_output() {
   dreamcastDebugCdcEnabled = false;
 #endif
 
-  auto_detect_clear_scratch_state();
+  configure_usb_output_clear_boot_scratch();
 
   use_device_hid_class = false;
   grouped_devices = 0;

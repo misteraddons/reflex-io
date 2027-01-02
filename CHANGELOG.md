@@ -4,6 +4,21 @@ User-facing changes to Reflex Adapt firmware (Adapt Classic, Adapt Modern, and
 Adapt JVS) and its tools. Versions follow the scheme in the README's Versioning
 section. The release package's `release.md` repeats the section for its version.
 
+## 1.3.0
+
+### All models
+
+- Fixed Auto staying in MiSTer mode when a console starts slowly.
+- Fixed remapped buttons flickering on the display.
+
+### Adapt Modern
+
+- Added PS5 support with the Mayflash MagicBoots S5.
+- Added experimental support for the Haute42 Booter5 on PS5.
+- Xbox sign-in with a Microsoft controller works again after a restart or when the console wakes.
+- Fixed quick Button Remap changes ending up on every controller.
+- Fixed Live View in Adapt.html dropping a controller, and its swapped Switch Pro and Joy-Con buttons.
+
 ## 1.2.0
 
 ### All models

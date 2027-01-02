@@ -58,9 +58,9 @@ uint32_t getPostSetupInputSettleMs() {
 void updateBootModuleDescriptionDisplay() {
   #ifdef USE_I2C_DISPLAY
     if (!hasActiveInputAdapter()) {
-      Wire.setSDA(OLED_I2C_SDA);
-      Wire.setSCL(OLED_I2C_SCL);
-      Wire.begin();
+      ADAPT_DISPLAY_WIRE.setSDA(OLED_I2C_SDA);
+      ADAPT_DISPLAY_WIRE.setSCL(OLED_I2C_SCL);
+      ADAPT_DISPLAY_WIRE.begin();
       display.clear();
       display.print(F("Input module is null"));
       panic("current input module is null");
@@ -69,9 +69,9 @@ void updateBootModuleDescriptionDisplay() {
       return;
     }
 
-    Wire.setSDA(OLED_I2C_SDA);
-    Wire.setSCL(OLED_I2C_SCL);
-    Wire.begin();
+    ADAPT_DISPLAY_WIRE.setSDA(OLED_I2C_SDA);
+    ADAPT_DISPLAY_WIRE.setSCL(OLED_I2C_SCL);
+    ADAPT_DISPLAY_WIRE.begin();
 
     const char* desc = activeInputAdapterDescriptionOr("ERROR");
     uint8_t str_pixel_count = strlen(desc) * 6;
@@ -87,7 +87,7 @@ void updateBootModuleDescriptionDisplay() {
       display.setRow(2);
       display.println(desc);
     }
-    Wire.end();
+    ADAPT_DISPLAY_WIRE.end();
   #endif
 }
 

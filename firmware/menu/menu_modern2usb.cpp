@@ -30,6 +30,7 @@
 #include "../platform/runtime/platform_menu_runtime.h"
 #include "menu.h"
 #include "menu_auth_status.h"
+#include "menu_bridge.h"
 #include "menu_mode_labels.h"
 
 namespace {
@@ -935,6 +936,9 @@ bool handleModern2UsbMenuPage(
     bool bottomRight) {
   if (activePage == MODERN2USB_PAGE_NONE) return false;
   if (!initialized) {
+    // Quick Settings returns directly to the selector, bypassing Home's
+    // acknowledgement. Let it finish before clearing the panel for the list.
+    if (controllerSelectorRoot && renderMenuActionFeedback()) return true;
     clearMenuDisplay();
     if (activePage == MODERN2USB_PAGE_CONTROLLER_LEDS) {
       captureControllerFeedbackSnapshot();

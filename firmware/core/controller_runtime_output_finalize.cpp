@@ -245,6 +245,15 @@ __attribute__((noinline)) void applyNegconInputPressesToProcessedFrames() {
 void cacheProcessedControllerOutputStateInternal() {
   for (uint8_t i = 0; i < max_devices && i < MAX_USB_OUT; ++i) {
     const controller_state_t& frame = controllerFrameConst(i);
+    // After a USB send, restorePhysicalButtonsAfterUsbSend() puts the
+    // pre-remap physical buttons back into frame.digital_buttons so the next
+    // transform pass never feeds back into itself. Read the post-transform
+    // snapshot when valid so OLED and WebHID Live View never flicker back to
+    // un-remapped buttons on passes that sent a report.
+    const uint32_t sourceDigital =
+        (frame.connected && processedButtonsValid[i])
+            ? processedButtons[i]
+            : frame.digital_buttons;
 #if ADAPT_POLICY_MIXED_RETRO_INPUT
     const auto* mixedSettings = mixedControllerSettings(i);
     const DeviceEnum deviceMode = mixedControllerMode(i);
@@ -254,7 +263,7 @@ void cacheProcessedControllerOutputStateInternal() {
 #endif
     const auto output = get_effective_output_mode();
     uint32_t buttons = applyNintendoPositionButtonMap(
-      applyZButtonOutputMode(frame.digital_buttons, frame),
+      applyZButtonOutputMode(sourceDigital, frame),
       effectivePositionButtonMap(
         deviceMode,
         output,
@@ -279,10 +288,10 @@ void cacheProcessedControllerOutputStateInternal() {
         effectiveDpadMode == DPAD_MODE_RIGHT_STICK) {
       int16_t dpad_x = 0;
       int16_t dpad_y = 0;
-      if (frame.PAD_L) dpad_x = -127;
-      if (frame.PAD_R) dpad_x = 127;
-      if (frame.PAD_U) dpad_y = -127;
-      if (frame.PAD_D) dpad_y = 127;
+      if (sourceDigital & INPUT_PAD_L) dpad_x = -127;
+      if (sourceDigital & INPUT_PAD_R) dpad_x = 127;
+      if (sourceDigital & INPUT_PAD_U) dpad_y = -127;
+      if (sourceDigital & INPUT_PAD_D) dpad_y = 127;
 
       if (effectiveDpadMode == DPAD_MODE_LEFT_STICK) {
         lx = dpad_x;
@@ -640,4 +649,18 @@ void __not_in_flash_func(restorePhysicalButtonsBeforeInputPoll)() {
   }
 }
 
+uint32_t processedDigitalButtonsForPort(uint8_t port) {
+  if (port >= MAX_USB_OUT) {
+    return 0;
+  }
+  const controller_state_t& frame = controllerFrameConst(port);
+  return (frame.connected && processedButtonsValid[port])
+             ? processedButtons[port]
+             : frame.digital_buttons;
+}
+
 }  // namespace controller_runtime_internal
+
+uint32_t controllerProcessedDigitalButtons(uint8_t port) {
+  return controller_runtime_internal::processedDigitalButtonsForPort(port);
+}
